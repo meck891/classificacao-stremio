@@ -14,7 +14,7 @@ const CATALOG_BANDS = [
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.6.0',
+  version: '4.6.1',
   name: 'Classificação Indicativa Brasil',
   description: 'Classificação indicativa brasileira e de outros países, catálogos por idade e dublado PT-BR com selo no pôster, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas.',
   resources: ['meta', 'catalog'],
@@ -444,6 +444,7 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   if (isFinishedSeries) {
     delete params.certification_country;
     params.with_status = '3'; // Ended: série encerrada, sem temporada nova
+    params.without_genres = '10763,10767'; // fora jornalismo e talk show
     params['vote_count.gte'] = '100';
   }
   if (topRatedBand) {
