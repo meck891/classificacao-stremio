@@ -14,7 +14,7 @@ const CATALOG_BANDS = [
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.9.2',
+  version: '4.9.3',
   name: 'Classificação Indicativa Brasil',
   description: 'Classificação indicativa brasileira e de outros países, catálogos por idade e dublado PT-BR com selo no pôster, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas.',
   resources: ['meta', 'catalog'],
@@ -479,6 +479,12 @@ async function getSoapByNetwork(networkKeys, skip, key, origin, fetchImpl) {
       collected = [...collected.slice(0, index), ...allYears, ...collected.slice(index + 1)];
     }
   }
+  // Organiza a fileira por ano, da novela mais antiga para a mais nova.
+  collected = [...collected].sort((a, b) => {
+    const yearA = Number(a.releaseInfo) || 9999;
+    const yearB = Number(b.releaseInfo) || 9999;
+    return yearA - yearB || a.name.localeCompare(b.name, 'pt-BR');
+  });
   return collected.slice((page - 1) * 20, page * 20);
 }
 
