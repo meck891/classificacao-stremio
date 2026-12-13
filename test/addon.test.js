@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const handler = require('../api/index.js');
-const { getMeta, classificationBlock, contentThemes, manifest } = handler;
+const { getMeta, classificationBlock, contentThemes, manifest, getCatalog, badgeSvg, compositePoster } = handler;
 
 function fakeFetch(routes) {
   return async (url) => {
@@ -109,7 +109,9 @@ test('manifesto, rotas e erro de configuração via HTTP', async () => {
   try {
     const man = await (await fetch(`${base}/manifest.json`)).json();
     assert.equal(man.id, manifest.id);
-    assert.equal(man.version, '4.1.0');
+    assert.equal(man.version, '4.2.0');
+    assert.equal(man.catalogs.length, 12);
+    assert.ok(man.catalogs.some(c => c.type === 'movie' && c.id === 'classificacao-ate-12'));
     const missing = await fetch(`${base}/meta/movie/tt0000001.json`);
     assert.equal(missing.status, 503);
     const notFound = await fetch(`${base}/qualquer`);
@@ -120,4 +122,35 @@ test('manifesto, rotas e erro de configuração via HTTP', async () => {
   } finally {
     server.close();
   }
+});
+
+test('catálogo por idade retorna metas com pôster selado e ID IMDb', async () => {
+  const routes = {
+    '/discover/movie': { results: [
+      { id: 10, title: 'Filme Livre', poster_path: '/a.jpg', release_date: '2024-01-01', overview: 'Sinopse.' },
+      { id: 11, title: 'Sem IMDb', poster_path: '/b.jpg', release_date: '2024-02-01' }
+    ] },
+    '/movie/10': { external_ids: { imdb_id: 'tt0000010' }, release_dates: { results: [{ iso_3166_1: 'BR', release_dates: [{ certification: 'L' }] }] } },
+    '/movie/11': { external_ids: {}, release_dates: { results: [] } }
+  };
+  const metas = await getCatalog('movie', 'classificacao-ate-12', 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
+  assert.equal(metas.length, 1);
+  assert.equal(metas[0].id, 'tt0000010');
+  assert.equal(metas[0].poster, 'https://exemplo.app/poster/L/w342/a.jpg');
+  assert.equal(metas[0].releaseInfo, '2024');
+});
+
+test('catálogo desconhecido retorna null', async () => {
+  assert.equal(await getCatalog('movie', 'nao-existe', 0, 'chave', 'https://exemplo.app', fakeFetch({})), null);
+});
+
+test('selo do pôster usa cor e rótulo da faixa e compõe JPEG', async () => {
+  assert.match(badgeSvg('L'), /#009444/);
+  assert.match(badgeSvg('16'), />16</);
+  const sharp = require('sharp');
+  const base = await sharp({ create: { width: 342, height: 513, channels: 3, background: { r: 40, g: 40, b: 40 } } }).jpeg().toBuffer();
+  const output = await compositePoster(base, '12');
+  const meta = await sharp(output).metadata();
+  assert.equal(meta.format, 'jpeg');
+  assert.equal(meta.width, 342);
 });

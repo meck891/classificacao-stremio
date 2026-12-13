@@ -2,15 +2,30 @@
 
 const http = require('node:http');
 
+// Faixas dos catálogos por idade. "lte" = até aquela idade (inclui as menores).
+const CATALOG_BANDS = [
+  { id: 'livre', name: 'Livre', cert: 'L', mode: 'exact' },
+  { id: 'ate-10', name: 'Até 10 anos', cert: '10', mode: 'lte' },
+  { id: 'ate-12', name: 'Até 12 anos', cert: '12', mode: 'lte' },
+  { id: 'ate-14', name: 'Até 14 anos', cert: '14', mode: 'lte' },
+  { id: 'ate-16', name: 'Até 16 anos', cert: '16', mode: 'lte' },
+  { id: '18', name: '18 anos', cert: '18', mode: 'exact' }
+];
+
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.1.0',
+  version: '4.2.0',
   name: 'Classificação Indicativa Brasil',
-  description: 'Classificação indicativa brasileira e de outros países, com explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas.',
-  resources: ['meta'],
+  description: 'Classificação indicativa brasileira e de outros países, catálogos por idade com selo no pôster, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas.',
+  resources: ['meta', 'catalog'],
   types: ['movie', 'series'],
   idPrefixes: ['tt'],
-  catalogs: [],
+  catalogs: ['movie', 'series'].flatMap(type => CATALOG_BANDS.map(band => ({
+    type,
+    id: `classificacao-${band.id}`,
+    name: `${type === 'movie' ? 'Filmes' : 'Séries'} · ${band.name} (BR)`,
+    extra: [{ name: 'skip' }]
+  }))),
   behaviorHints: { configurable: false }
 };
 
@@ -221,6 +236,82 @@ async function getMeta(type, id, key, fetchImpl = fetch) {
   return meta;
 }
 
+// Cores oficiais aproximadas dos símbolos da Classificação Indicativa.
+const BADGE_COLORS = {
+  L: { bg: '#009444', fg: '#ffffff' },
+  6: { bg: '#0072bc', fg: '#ffffff' },
+  10: { bg: '#ffd200', fg: '#000000' },
+  12: { bg: '#f7941e', fg: '#ffffff' },
+  14: { bg: '#ed1c24', fg: '#ffffff' },
+  16: { bg: '#000000', fg: '#ffffff' },
+  18: { bg: '#000000', fg: '#ffffff', border: '#ed1c24' }
+};
+
+function badgeSvg(cert, size = 92) {
+  const color = BADGE_COLORS[cert] || BADGE_COLORS[18];
+  const label = cert === 'L' ? 'L' : String(cert);
+  const fontSize = label.length > 1 ? size * 0.52 : size * 0.62;
+  const border = color.border
+    ? `<rect x="3" y="3" width="${size - 6}" height="${size - 6}" rx="10" fill="none" stroke="${color.border}" stroke-width="6"/>`
+    : '';
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}">`
+    + `<rect width="${size}" height="${size}" rx="12" fill="${color.bg}"/>${border}`
+    + `<text x="50%" y="54%" font-family="Arial, Helvetica, sans-serif" font-size="${fontSize}" font-weight="bold" fill="${color.fg}" text-anchor="middle" dominant-baseline="middle">${label}</text></svg>`;
+}
+
+async function compositePoster(imageBuffer, cert) {
+  const sharp = require('sharp');
+  const image = sharp(imageBuffer);
+  const { width = 500, height = 750 } = await image.metadata();
+  const badgeSize = Math.max(56, Math.round(width * 0.2));
+  return image
+    .composite([{ input: Buffer.from(badgeSvg(cert, badgeSize)), left: 10, top: Math.max(0, height - badgeSize - 10) }])
+    .jpeg({ quality: 85 })
+    .toBuffer();
+}
+
+async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch) {
+  if (!key) throw new Error('TMDB_API_KEY não configurada');
+  const band = CATALOG_BANDS.find(b => `classificacao-${b.id}` === catalogId);
+  if (!band) return null;
+  const kind = type === 'movie' ? 'movie' : 'tv';
+  const page = Math.floor((Number(skip) || 0) / 20) + 1;
+  const params = {
+    language: 'pt-BR',
+    region: 'BR',
+    sort_by: 'popularity.desc',
+    'vote_count.gte': '50',
+    certification_country: 'BR',
+    page: String(page)
+  };
+  if (band.mode === 'lte') params['certification.lte'] = band.cert;
+  else params.certification = band.cert;
+  const discover = await jsonFetch(tmdbUrl(`/discover/${kind}`, key, params), fetchImpl);
+  const results = (discover.results || []).filter(item => item.poster_path);
+  const append = type === 'movie' ? 'external_ids,release_dates' : 'external_ids,content_ratings';
+  const details = await Promise.all(results.map(item =>
+    jsonFetch(tmdbUrl(`/${kind}/${item.id}`, key, { append_to_response: append }), fetchImpl).catch(() => null)
+  ));
+  const metas = [];
+  results.forEach((item, index) => {
+    const detail = details[index];
+    const imdbId = detail?.external_ids?.imdb_id || detail?.imdb_id;
+    if (!imdbId) return;
+    const cert = (detail ? certificate(detail, type).toUpperCase() : '') || band.cert;
+    const date = item.release_date || item.first_air_date || '';
+    metas.push({
+      id: imdbId,
+      type,
+      name: item.title || item.name || imdbId,
+      poster: `${origin}/poster/${cert}/w342${item.poster_path}`,
+      posterShape: 'poster',
+      releaseInfo: date ? date.slice(0, 4) : undefined,
+      description: item.overview || undefined
+    });
+  });
+  return metas;
+}
+
 function send(res, status, value) {
   res.statusCode = status;
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -236,9 +327,40 @@ async function handler(req, res) {
   if (req.method !== 'GET') return send(res, 405, { error: 'Método não permitido' });
   const path = new URL(req.url, 'http://localhost').pathname;
   if (path === '/' || path === '/manifest.json') return send(res, 200, manifest);
+  const posterMatch = path.match(/^\/poster\/(L|6|10|12|14|16|18)\/(w185|w342|w500)(\/[\w.-]+\.jpg)$/);
+  if (posterMatch) {
+    try {
+      const response = await fetch(`https://image.tmdb.org/t/p/${posterMatch[2]}${posterMatch[3]}`, { signal: AbortSignal.timeout(10000) });
+      if (!response.ok) return send(res, 502, { error: 'Pôster indisponível' });
+      const buffer = Buffer.from(await response.arrayBuffer());
+      const output = await compositePoster(buffer, posterMatch[1]);
+      res.statusCode = 200;
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Content-Type', 'image/jpeg');
+      res.setHeader('Cache-Control', 'public, max-age=604800');
+      return res.end(output);
+    } catch (error) {
+      console.error('Falha ao gerar pôster:', error.name);
+      return send(res, 502, { error: 'Não foi possível gerar o pôster.' });
+    }
+  }
+  const catalogMatch = path.match(/^\/catalog\/(movie|series)\/([\w-]+)(?:\/skip=(\d+))?\.json$/);
   const match = path.match(/^\/meta\/(movie|series)\/(tt\d+)\.json$/);
-  if (!match) return send(res, 404, { error: 'Rota não encontrada' });
+  if (!catalogMatch && !match) return send(res, 404, { error: 'Rota não encontrada' });
   if (!process.env.TMDB_API_KEY) return send(res, 503, { error: 'TMDB_API_KEY não configurada no servidor' });
+  if (catalogMatch) {
+    try {
+      const proto = req.headers['x-forwarded-proto'] || 'https';
+      const origin = `${proto}://${req.headers.host || 'localhost'}`;
+      const metas = await getCatalog(catalogMatch[1], catalogMatch[2], catalogMatch[3], process.env.TMDB_API_KEY, origin);
+      if (!metas) return send(res, 404, { error: 'Catálogo não encontrado' });
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      return send(res, 200, { metas });
+    } catch (error) {
+      console.error('Falha ao consultar catálogo:', error instanceof UpstreamError ? error.message : error.name);
+      return send(res, 502, { error: 'Não foi possível consultar o catálogo. Tente novamente.' });
+    }
+  }
   try {
     const meta = await getMeta(match[1], match[2], process.env.TMDB_API_KEY);
     if (!meta) return send(res, 404, { error: 'Título não encontrado no TMDB' });
@@ -257,6 +379,9 @@ module.exports.certificate = certificate;
 module.exports.classificationBlock = classificationBlock;
 module.exports.contentThemes = contentThemes;
 module.exports.worldRatings = worldRatings;
+module.exports.getCatalog = getCatalog;
+module.exports.badgeSvg = badgeSvg;
+module.exports.compositePoster = compositePoster;
 module.exports.manifest = manifest;
 
 if (require.main === module) {
