@@ -14,7 +14,7 @@ const CATALOG_BANDS = [
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.9.0',
+  version: '4.9.1',
   name: 'Classificação Indicativa Brasil',
   description: 'Classificação indicativa brasileira e de outros países, catálogos por idade e dublado PT-BR com selo no pôster, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas.',
   resources: ['meta', 'catalog'],
@@ -465,7 +465,21 @@ async function collectSoapByNetwork(networkKeys, key, origin, fetchImpl) {
 
 async function getSoapByNetwork(networkKeys, skip, key, origin, fetchImpl) {
   const page = Math.floor((Number(skip) || 0) / 20) + 1;
-  const collected = await collectSoapByNetwork(networkKeys, key, origin, fetchImpl);
+  let collected = await collectSoapByNetwork(networkKeys, key, origin, fetchImpl);
+  if (networkKeys.includes('globo')) {
+    // Malhação entra separada por ano dentro da fileira da Globo.
+    const index = collected.findIndex(meta => meta.name.toLowerCase() === 'malhação');
+    if (index >= 0) {
+      const years = await getMalhacao(0, key, origin, fetchImpl);
+      const allYears = [...years];
+      for (let s = 20; ; s += 20) {
+        const more = await getMalhacao(s, key, origin, fetchImpl);
+        if (!more.length) break;
+        allYears.push(...more);
+      }
+      collected = [...collected.slice(0, index), ...allYears, ...collected.slice(index + 1)];
+    }
+  }
   return collected.slice((page - 1) * 20, page * 20);
 }
 
