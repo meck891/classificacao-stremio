@@ -14,7 +14,7 @@ const CATALOG_BANDS = [
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.2.1',
+  version: '4.2.2',
   name: 'Classificação Indicativa Brasil',
   description: 'Classificação indicativa brasileira e de outros países, catálogos por idade com selo no pôster, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas.',
   resources: ['meta', 'catalog'],
@@ -180,17 +180,19 @@ function contentThemes(data) {
   return themes;
 }
 
+const BAND_EMOJI = { L: '🟢', 6: '🔵', 10: '🟡', 12: '🟠', 14: '🔴', 16: '⚫', 18: '🔞' };
+
 function classificationBlock(cert, descriptors, themes, imdbId, world = []) {
   const lines = [];
   const band = BAND_INFO[cert];
   if (band) {
-    lines.push(`🔞 Classificação indicativa (Brasil): ${cert === 'L' ? 'Livre' : cert + ' anos'} — ${band.label}.`);
+    lines.push(`${BAND_EMOJI[cert] || '🎬'} Classificação indicativa (Brasil): ${cert === 'L' ? 'Livre' : cert + ' anos'} — ${band.label}.`);
     if (descriptors.length) {
       lines.push(`Motivo oficial (descritores): ${descriptors.join(', ')}.`);
     }
     lines.push(`O que essa faixa pode conter: ${band.detail}`);
   } else {
-    lines.push('🔞 Classificação indicativa (Brasil): não informada no TMDB para este título.');
+    lines.push('🎬 Classificação indicativa (Brasil): não informada no TMDB para este título.');
   }
   if (world.length) {
     lines.push(`🌍 Classificação em outros países: ${world.join(' · ')}.`);
