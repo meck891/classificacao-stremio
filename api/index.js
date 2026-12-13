@@ -14,7 +14,7 @@ const CATALOG_BANDS = [
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.8.0',
+  version: '4.8.1',
   name: 'Classificação Indicativa Brasil',
   description: 'Classificação indicativa brasileira e de outros países, catálogos por idade e dublado PT-BR com selo no pôster, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas.',
   resources: ['meta', 'catalog'],
@@ -418,7 +418,7 @@ async function getSoapByNetwork(networkKeys, skip, key, origin, fetchImpl) {
   const collected = [];
   // Varre várias páginas do catálogo geral filtrando pela emissora,
   // porque o TMDB não filtra novela por rede de forma confiável.
-  for (let discoverPage = 1; discoverPage <= 8 && collected.length < page * 20; discoverPage++) {
+  for (let discoverPage = 1; discoverPage <= 15 && collected.length < page * 20; discoverPage++) {
     const discover = await jsonFetch(tmdbUrl('/discover/tv', key, {
       language: 'pt-BR', region: 'BR', sort_by: 'popularity.desc',
       with_genres: '10766', with_original_language: 'pt', with_origin_country: 'BR',
