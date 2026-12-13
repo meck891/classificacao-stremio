@@ -14,7 +14,7 @@ const CATALOG_BANDS = [
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.3.0',
+  version: '4.3.1',
   name: 'Classificação Indicativa Brasil',
   description: 'Classificação indicativa brasileira e de outros países, catálogos por idade com selo no pôster, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas.',
   resources: ['meta', 'catalog'],
@@ -301,7 +301,7 @@ let eroticKeywordIds = null;
 async function resolveEroticKeywords(key, fetchImpl) {
   if (eroticKeywordIds) return eroticKeywordIds;
   const ids = [];
-  for (const query of ['erotic', 'sex scene']) {
+  for (const query of ['erotic', 'erotica', 'softcore', 'sex scene', 'nudity']) {
     const found = await jsonFetch(tmdbUrl('/search/keyword', key, { query }), fetchImpl).catch(() => null);
     const match = found?.results?.find(item => item.name?.toLowerCase() === query);
     if (match) ids.push(match.id);
@@ -330,6 +330,7 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   if (band.mode === 'lte') params['certification.lte'] = band.cert;
   else params.certification = band.cert;
   if (isErotic) {
+    params['vote_count.gte'] = '10';
     const keywordIds = await resolveEroticKeywords(key, fetchImpl);
     if (keywordIds.length) params.with_keywords = keywordIds.join('|');
   }
