@@ -14,7 +14,7 @@ const CATALOG_BANDS = [
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.7.0',
+  version: '4.8.0',
   name: 'Classificação Indicativa Brasil',
   description: 'Classificação indicativa brasileira e de outros países, catálogos por idade e dublado PT-BR com selo no pôster, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas.',
   resources: ['meta', 'catalog'],
@@ -36,6 +36,10 @@ const manifest = {
     { type: 'movie', id: 'classificacao-cinema-brasileiro', name: 'Filmes · Cinema Brasileiro', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-series-finalizadas', name: 'Séries · Finalizadas', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-novelas-brasileiras', name: 'Séries · Novelas Brasileiras', extra: [{ name: 'skip' }] },
+    { type: 'series', id: 'classificacao-novelas-globo', name: 'Séries · Novelas da Globo', extra: [{ name: 'skip' }] },
+    { type: 'series', id: 'classificacao-novelas-sbt', name: 'Séries · Novelas do SBT', extra: [{ name: 'skip' }] },
+    { type: 'series', id: 'classificacao-novelas-record', name: 'Séries · Novelas da Record', extra: [{ name: 'skip' }] },
+    { type: 'series', id: 'classificacao-malhacao-anos', name: 'Séries · Malhação por ano', extra: [{ name: 'skip' }] },
     ...[
       { id: 'livre', name: 'Livre' },
       { id: 'ate-12', name: 'Até 12 anos' },
@@ -403,8 +407,88 @@ async function getSearch(type, query, key, origin, fetchImpl = fetch) {
   return buildMetas(type, results, key, origin, fetchImpl);
 }
 
+const SOAP_NETWORKS = {
+  'classificacao-novelas-globo': ['globo'],
+  'classificacao-novelas-sbt': ['sbt', 'sistema brasileiro'],
+  'classificacao-novelas-record': ['record']
+};
+
+async function getSoapByNetwork(networkKeys, skip, key, origin, fetchImpl) {
+  const page = Math.floor((Number(skip) || 0) / 20) + 1;
+  const collected = [];
+  // Varre várias páginas do catálogo geral filtrando pela emissora,
+  // porque o TMDB não filtra novela por rede de forma confiável.
+  for (let discoverPage = 1; discoverPage <= 8 && collected.length < page * 20; discoverPage++) {
+    const discover = await jsonFetch(tmdbUrl('/discover/tv', key, {
+      language: 'pt-BR', region: 'BR', sort_by: 'popularity.desc',
+      with_genres: '10766', with_original_language: 'pt', with_origin_country: 'BR',
+      'vote_count.gte': '5', page: String(discoverPage)
+    }), fetchImpl);
+    const results = (discover.results || []).filter(item => item.poster_path);
+    if (!results.length) break;
+    const details = await Promise.all(results.map(item =>
+      jsonFetch(tmdbUrl(`/tv/${item.id}`, key, { append_to_response: 'external_ids,content_ratings' }), fetchImpl).catch(() => null)
+    ));
+    results.forEach((item, index) => {
+      const detail = details[index];
+      const networks = (detail?.networks || []).map(n => (n.name || '').toLowerCase());
+      if (!networks.some(name => networkKeys.some(k => name.includes(k)))) return;
+      const imdbId = detail?.external_ids?.imdb_id;
+      if (!imdbId) return;
+      const cert = certificate(detail, 'series').toUpperCase() || '12';
+      const date = item.first_air_date || '';
+      collected.push({
+        id: imdbId,
+        type: 'series',
+        name: item.name || imdbId,
+        poster: `${origin}/poster/${cert}/w342${item.poster_path}`,
+        posterShape: 'poster',
+        releaseInfo: date ? date.slice(0, 4) : undefined,
+        description: item.overview || undefined
+      });
+    });
+  }
+  return collected.slice((page - 1) * 20, page * 20);
+}
+
+let malhacaoCache = null;
+
+async function getMalhacao(skip, key, origin, fetchImpl) {
+  if (!malhacaoCache) {
+    const found = await jsonFetch(tmdbUrl('/search/tv', key, { query: 'Malhação', language: 'pt-BR' }), fetchImpl);
+    const show = (found.results || []).find(item => (item.name || '').toLowerCase() === 'malhação')
+      || (found.results || [])[0];
+    if (!show) return [];
+    const detail = await jsonFetch(tmdbUrl(`/tv/${show.id}`, key, {
+      language: 'pt-BR', append_to_response: 'external_ids,content_ratings'
+    }), fetchImpl);
+    const imdbId = detail?.external_ids?.imdb_id || `tmdb:${show.id}`;
+    const cert = certificate(detail, 'series').toUpperCase() || '12';
+    malhacaoCache = (detail.seasons || [])
+      .filter(season => season.season_number > 0 && season.air_date)
+      .sort((a, b) => a.air_date.localeCompare(b.air_date))
+      .map(season => {
+        const year = season.air_date.slice(0, 4);
+        const posterPath = season.poster_path || show.poster_path;
+        return {
+          id: imdbId,
+          type: 'series',
+          name: `Malhação ${year}`,
+          poster: posterPath ? `${origin}/poster/${cert}/w342${posterPath}` : undefined,
+          posterShape: 'poster',
+          releaseInfo: year,
+          description: season.overview || `Temporada ${season.season_number} de Malhação (${year}). Abra e escolha a temporada ${season.season_number} na lista de episódios.`
+        };
+      });
+  }
+  const page = Math.floor((Number(skip) || 0) / 20) + 1;
+  return malhacaoCache.slice((page - 1) * 20, page * 20);
+}
+
 async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch) {
   if (!key) throw new Error('TMDB_API_KEY não configurada');
+  if (SOAP_NETWORKS[catalogId]) return getSoapByNetwork(SOAP_NETWORKS[catalogId], skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-malhacao-anos') return getMalhacao(skip, key, origin, fetchImpl);
   const isErotic = catalogId === 'classificacao-eroticos-18-v2' || catalogId === 'classificacao-eroticas-18-v2';
   const isDubbed = catalogId === 'classificacao-dublado-ptbr';
   const isBrazilian = catalogId === 'classificacao-cinema-brasileiro';
