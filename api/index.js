@@ -14,18 +14,21 @@ const CATALOG_BANDS = [
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.2.2',
+  version: '4.3.0',
   name: 'Classificação Indicativa Brasil',
   description: 'Classificação indicativa brasileira e de outros países, catálogos por idade com selo no pôster, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas.',
   resources: ['meta', 'catalog'],
   types: ['movie', 'series'],
   idPrefixes: ['tt'],
-  catalogs: ['movie', 'series'].flatMap(type => CATALOG_BANDS.map(band => ({
-    type,
-    id: `classificacao-${band.id}`,
-    name: `${type === 'movie' ? 'Filmes' : 'Séries'} · ${band.name} (BR)`,
-    extra: [{ name: 'skip' }]
-  }))),
+  catalogs: [
+    ...['movie', 'series'].flatMap(type => CATALOG_BANDS.map(band => ({
+      type,
+      id: `classificacao-${band.id}`,
+      name: `${type === 'movie' ? 'Filmes' : 'Séries'} · ${band.name} (BR)`,
+      extra: [{ name: 'skip' }]
+    }))),
+    { type: 'movie', id: 'classificacao-eroticos-18', name: 'Filmes · Eróticos 18+ (BR)', extra: [{ name: 'skip' }] }
+  ],
   behaviorHints: { configurable: false }
 };
 
@@ -293,9 +296,26 @@ async function compositePoster(imageBuffer, cert) {
     .toBuffer();
 }
 
+let eroticKeywordIds = null;
+
+async function resolveEroticKeywords(key, fetchImpl) {
+  if (eroticKeywordIds) return eroticKeywordIds;
+  const ids = [];
+  for (const query of ['erotic', 'sex scene']) {
+    const found = await jsonFetch(tmdbUrl('/search/keyword', key, { query }), fetchImpl).catch(() => null);
+    const match = found?.results?.find(item => item.name?.toLowerCase() === query);
+    if (match) ids.push(match.id);
+  }
+  eroticKeywordIds = ids;
+  return ids;
+}
+
 async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch) {
   if (!key) throw new Error('TMDB_API_KEY não configurada');
-  const band = CATALOG_BANDS.find(b => `classificacao-${b.id}` === catalogId);
+  const isErotic = type === 'movie' && catalogId === 'classificacao-eroticos-18';
+  const band = isErotic
+    ? { id: 'eroticos-18', name: 'Eróticos 18+', cert: '18', mode: 'exact' }
+    : CATALOG_BANDS.find(b => `classificacao-${b.id}` === catalogId);
   if (!band) return null;
   const kind = type === 'movie' ? 'movie' : 'tv';
   const page = Math.floor((Number(skip) || 0) / 20) + 1;
@@ -309,6 +329,10 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   };
   if (band.mode === 'lte') params['certification.lte'] = band.cert;
   else params.certification = band.cert;
+  if (isErotic) {
+    const keywordIds = await resolveEroticKeywords(key, fetchImpl);
+    if (keywordIds.length) params.with_keywords = keywordIds.join('|');
+  }
   const discover = await jsonFetch(tmdbUrl(`/discover/${kind}`, key, params), fetchImpl);
   const results = (discover.results || []).filter(item => item.poster_path);
   const append = type === 'movie' ? 'external_ids,release_dates' : 'external_ids,content_ratings';

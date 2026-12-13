@@ -109,8 +109,8 @@ test('manifesto, rotas e erro de configuração via HTTP', async () => {
   try {
     const man = await (await fetch(`${base}/manifest.json`)).json();
     assert.equal(man.id, manifest.id);
-    assert.equal(man.version, '4.2.2');
-    assert.equal(man.catalogs.length, 12);
+    assert.equal(man.version, '4.3.0');
+    assert.equal(man.catalogs.length, 13);
     assert.ok(man.catalogs.some(c => c.type === 'movie' && c.id === 'classificacao-ate-12'));
     const missing = await fetch(`${base}/meta/movie/tt0000001.json`);
     assert.equal(missing.status, 503);
@@ -153,4 +153,17 @@ test('selo do pôster usa cor e rótulo da faixa e compõe JPEG', async () => {
   const meta = await sharp(output).metadata();
   assert.equal(meta.format, 'jpeg');
   assert.equal(meta.width, 342);
+});
+
+test('catálogo erótico 18+ filtra por palavra-chave e selo 18', async () => {
+  const routes = {
+    '/search/keyword': { results: [{ id: 111, name: 'erotic' }] },
+    '/discover/movie': { results: [
+      { id: 50, title: 'Filme Erótico', poster_path: '/e.jpg', release_date: '2023-01-01', overview: 'Sinopse.' }
+    ] },
+    '/movie/50': { external_ids: { imdb_id: 'tt0000050' }, release_dates: { results: [{ iso_3166_1: 'BR', release_dates: [{ certification: '18' }] }] } }
+  };
+  const metas = await getCatalog('movie', 'classificacao-eroticos-18', 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
+  assert.equal(metas.length, 1);
+  assert.equal(metas[0].poster, 'https://exemplo.app/poster/18/w342/e.jpg');
 });
