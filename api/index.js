@@ -14,7 +14,7 @@ const CATALOG_BANDS = [
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.4.1',
+  version: '4.4.2',
   name: 'Classificação Indicativa Brasil',
   description: 'Classificação indicativa brasileira e de outros países, catálogos por idade com selo no pôster, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas.',
   resources: ['meta', 'catalog'],
@@ -27,7 +27,7 @@ const manifest = {
       name: `${type === 'movie' ? 'Filmes' : 'Séries'} · ${band.name} (BR)`,
       extra: [{ name: 'skip' }]
     }))),
-    { type: 'movie', id: 'classificacao-eroticos-18', name: 'Filmes · Eróticos 18+ (BR)', extra: [{ name: 'skip' }] }
+    { type: 'movie', id: 'classificacao-eroticos-18-v2', name: 'Filmes · Eróticos 18+ (BR)', extra: [{ name: 'skip' }] }
   ],
   behaviorHints: { configurable: false }
 };
@@ -350,7 +350,7 @@ async function getEroticClassics(key, origin, fetchImpl) {
 
 async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch) {
   if (!key) throw new Error('TMDB_API_KEY não configurada');
-  const isErotic = type === 'movie' && catalogId === 'classificacao-eroticos-18';
+  const isErotic = type === 'movie' && catalogId === 'classificacao-eroticos-18-v2';
   const band = isErotic
     ? { id: 'eroticos-18', name: 'Eróticos 18+', cert: '18', mode: 'exact' }
     : CATALOG_BANDS.find(b => `classificacao-${b.id}` === catalogId);
@@ -451,7 +451,7 @@ async function handler(req, res) {
       const origin = `${proto}://${req.headers.host || 'localhost'}`;
       const metas = await getCatalog(catalogMatch[1], catalogMatch[2], catalogMatch[3], process.env.TMDB_API_KEY, origin);
       if (!metas) return send(res, 404, { error: 'Catálogo não encontrado' });
-      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.setHeader('Cache-Control', 'public, max-age=300');
       return send(res, 200, { metas });
     } catch (error) {
       console.error('Falha ao consultar catálogo:', error instanceof UpstreamError ? error.message : error.name);

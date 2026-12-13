@@ -11,7 +11,7 @@
     "start": "node api/index.js",
     "test": "node --test"
   },
-  "version": "4.4.1",
+  "version": "4.4.2",
   "dependencies": {
     "sharp": "^0.35.6"
   }
