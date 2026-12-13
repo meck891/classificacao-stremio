@@ -14,7 +14,7 @@ const CATALOG_BANDS = [
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.2.0',
+  version: '4.2.1',
   name: 'Classificação Indicativa Brasil',
   description: 'Classificação indicativa brasileira e de outros países, catálogos por idade com selo no pôster, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas.',
   resources: ['meta', 'catalog'],
@@ -247,16 +247,37 @@ const BADGE_COLORS = {
   18: { bg: '#000000', fg: '#ffffff', border: '#ed1c24' }
 };
 
+// Dígitos desenhados como vetor: o servidor não tem fontes instaladas,
+// então <text> viraria quadradinhos vazios no selo.
+const GLYPHS = {
+  '0': '<ellipse cx="30" cy="45" rx="23" ry="39"/>',
+  '1': '<path d="M18 22 L34 6 V84 M16 84 H52"/>',
+  '2': '<path d="M9 26 Q9 6 30 6 Q51 6 51 26 Q51 44 9 84 H52"/>',
+  '4': '<path d="M38 84 V6 L8 58 H54"/>',
+  '6': '<path d="M47 18 Q30 3 18 22 Q7 40 8 61 Q9 85 30 85 Q51 85 51 64 Q51 43 30 43 Q14 43 8 58"/>',
+  '8': '<ellipse cx="30" cy="26" rx="17" ry="20"/><ellipse cx="30" cy="64" rx="21" ry="21"/>',
+  'L': '<path d="M15 6 V84 H50"/>'
+};
+
 function badgeSvg(cert, size = 92) {
   const color = BADGE_COLORS[cert] || BADGE_COLORS[18];
   const label = cert === 'L' ? 'L' : String(cert);
-  const fontSize = label.length > 1 ? size * 0.52 : size * 0.62;
+  const chars = [...label];
+  const glyphW = 60;
+  const glyphH = 90;
+  const gap = 12;
+  const totalW = chars.length * glyphW + (chars.length - 1) * gap;
+  const scale = Math.min((size * 0.78) / totalW, (size * 0.78) / glyphH);
+  const offsetX = (size - totalW * scale) / 2;
+  const offsetY = (size - glyphH * scale) / 2;
+  const glyphs = chars.map((char, i) =>
+    `<g transform="translate(${offsetX + i * (glyphW + gap) * scale} ${offsetY}) scale(${scale})" fill="none" stroke="${color.fg}" stroke-width="13" stroke-linecap="round" stroke-linejoin="round">${GLYPHS[char] || ''}</g>`
+  ).join('');
   const border = color.border
     ? `<rect x="3" y="3" width="${size - 6}" height="${size - 6}" rx="10" fill="none" stroke="${color.border}" stroke-width="6"/>`
     : '';
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}">`
-    + `<rect width="${size}" height="${size}" rx="12" fill="${color.bg}"/>${border}`
-    + `<text x="50%" y="54%" font-family="Arial, Helvetica, sans-serif" font-size="${fontSize}" font-weight="bold" fill="${color.fg}" text-anchor="middle" dominant-baseline="middle">${label}</text></svg>`;
+    + `<rect width="${size}" height="${size}" rx="12" fill="${color.bg}"/>${border}${glyphs}</svg>`;
 }
 
 async function compositePoster(imageBuffer, cert) {

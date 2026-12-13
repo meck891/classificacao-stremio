@@ -109,7 +109,7 @@ test('manifesto, rotas e erro de configuração via HTTP', async () => {
   try {
     const man = await (await fetch(`${base}/manifest.json`)).json();
     assert.equal(man.id, manifest.id);
-    assert.equal(man.version, '4.2.0');
+    assert.equal(man.version, '4.2.1');
     assert.equal(man.catalogs.length, 12);
     assert.ok(man.catalogs.some(c => c.type === 'movie' && c.id === 'classificacao-ate-12'));
     const missing = await fetch(`${base}/meta/movie/tt0000001.json`);
@@ -146,7 +146,7 @@ test('catálogo desconhecido retorna null', async () => {
 
 test('selo do pôster usa cor e rótulo da faixa e compõe JPEG', async () => {
   assert.match(badgeSvg('L'), /#009444/);
-  assert.match(badgeSvg('16'), />16</);
+  assert.doesNotMatch(badgeSvg('16'), /<text/);
   const sharp = require('sharp');
   const base = await sharp({ create: { width: 342, height: 513, channels: 3, background: { r: 40, g: 40, b: 40 } } }).jpeg().toBuffer();
   const output = await compositePoster(base, '12');
