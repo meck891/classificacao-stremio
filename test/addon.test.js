@@ -22,7 +22,12 @@ const movieRoutes = {
     title: 'Filme Teste', overview: 'Sinopse do filme.', runtime: 110,
     release_date: '2024-05-01', poster_path: '/p.jpg', backdrop_path: '/b.jpg',
     genres: [{ name: 'Drama' }],
-    release_dates: { results: [{ iso_3166_1: 'BR', release_dates: [{ certification: '' }, { certification: '16' }] }] },
+    release_dates: { results: [
+      { iso_3166_1: 'BR', release_dates: [{ certification: '' }, { certification: '16' }] },
+      { iso_3166_1: 'US', release_dates: [{ certification: 'R' }] },
+      { iso_3166_1: 'PT', release_dates: [{ certification: 'M/16' }] },
+      { iso_3166_1: 'XX', release_dates: [{ certification: 'Z' }] }
+    ] },
     keywords: { keywords: [{ name: 'violence' }, { name: 'drug use' }, { name: 'based on novel' }, { name: 'violence' }] }
   },
   'cinemeta': { meta: { id: 'tt0000001', type: 'movie', name: 'Filme Teste', description: 'Old' } }
@@ -33,6 +38,8 @@ test('filme mostra faixa, explicação detalhada, temas traduzidos e link do gui
   assert.match(meta.description, /Classificação indicativa \(Brasil\): 16 anos/);
   assert.match(meta.description, /Não recomendado para menores de 16 anos/);
   assert.match(meta.description, /O que essa faixa pode conter:.*tortura/);
+  assert.match(meta.description, /Classificação em outros países: EUA R · Portugal M\/16\./);
+  assert.doesNotMatch(meta.description, /XX|Brasil 16/);
   assert.match(meta.description, /Temas de conteúdo.*violência, uso de drogas/);
   assert.doesNotMatch(meta.description, /based on novel/);
   assert.match(meta.description, /https:\/\/www\.imdb\.com\/title\/tt0000001\/parentalguide/);
@@ -102,7 +109,7 @@ test('manifesto, rotas e erro de configuração via HTTP', async () => {
   try {
     const man = await (await fetch(`${base}/manifest.json`)).json();
     assert.equal(man.id, manifest.id);
-    assert.equal(man.version, '4.0.0');
+    assert.equal(man.version, '4.1.0');
     const missing = await fetch(`${base}/meta/movie/tt0000001.json`);
     assert.equal(missing.status, 503);
     const notFound = await fetch(`${base}/qualquer`);

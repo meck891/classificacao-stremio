@@ -1,1 +1,15 @@
-{"description":"Addon de classificação indicativa brasileira detalhada para Stremio","engines":{"node":">=20"},"license":"MIT","main":"api/index.js","name":"classificacao-stremio","private":true,"scripts":{"start":"node api/index.js","test":"node --test"},"version":"4.0.0"}
+{
+  "description": "Addon de classificação indicativa brasileira detalhada para Stremio",
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT",
+  "main": "api/index.js",
+  "name": "classificacao-stremio",
+  "private": true,
+  "scripts": {
+    "start": "node api/index.js",
+    "test": "node --test"
+  },
+  "version": "4.1.0"
+}

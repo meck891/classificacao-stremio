@@ -4,9 +4,9 @@ const http = require('node:http');
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.0.0',
+  version: '4.1.0',
   name: 'Classificação Indicativa Brasil',
-  description: 'Classificação indicativa brasileira com explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas.',
+  description: 'Classificação indicativa brasileira e de outros países, com explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas.',
   resources: ['meta'],
   types: ['movie', 'series'],
   idPrefixes: ['tt'],
@@ -128,6 +128,32 @@ function officialDescriptors(data, type) {
   return list.filter(x => typeof x === 'string' && x.trim()).map(x => x.trim());
 }
 
+// Classificação nos principais sistemas do mundo, na ordem de exibição.
+const WORLD_COUNTRIES = [
+  ['US', 'EUA'], ['PT', 'Portugal'], ['ES', 'Espanha'], ['GB', 'Reino Unido'],
+  ['DE', 'Alemanha'], ['FR', 'França'], ['IT', 'Itália'], ['AR', 'Argentina'],
+  ['MX', 'México'], ['CA', 'Canadá'], ['AU', 'Austrália'], ['JP', 'Japão'],
+  ['KR', 'Coreia do Sul']
+];
+
+function worldRatings(data, type) {
+  const byCountry = {};
+  if (type === 'movie') {
+    for (const entry of data.release_dates?.results || []) {
+      const cert = entry.release_dates?.find(x => typeof x.certification === 'string' && x.certification.trim())?.certification.trim();
+      if (cert) byCountry[entry.iso_3166_1] = cert;
+    }
+  } else {
+    for (const entry of data.content_ratings?.results || []) {
+      const rating = entry.rating?.trim();
+      if (rating) byCountry[entry.iso_3166_1] = rating;
+    }
+  }
+  return WORLD_COUNTRIES
+    .filter(([code]) => byCountry[code])
+    .map(([code, name]) => `${name} ${byCountry[code]}`);
+}
+
 function contentThemes(data) {
   const raw = data.keywords?.keywords || data.keywords?.results || [];
   const themes = [];
@@ -139,7 +165,7 @@ function contentThemes(data) {
   return themes;
 }
 
-function classificationBlock(cert, descriptors, themes, imdbId) {
+function classificationBlock(cert, descriptors, themes, imdbId, world = []) {
   const lines = [];
   const band = BAND_INFO[cert];
   if (band) {
@@ -150,6 +176,9 @@ function classificationBlock(cert, descriptors, themes, imdbId) {
     lines.push(`O que essa faixa pode conter: ${band.detail}`);
   } else {
     lines.push('🔞 Classificação indicativa (Brasil): não informada no TMDB para este título.');
+  }
+  if (world.length) {
+    lines.push(`🌍 Classificação em outros países: ${world.join(' · ')}.`);
   }
   if (themes.length) {
     lines.push(`Temas de conteúdo (etiquetas da comunidade TMDB, não é o motivo oficial): ${themes.join(', ')}.`);
@@ -174,7 +203,7 @@ async function getMeta(type, id, key, fetchImpl = fetch) {
     throw new UpstreamError('Episódios indisponíveis no Cinemeta');
   }
   const cert = certificate(data, type).toUpperCase();
-  const block = classificationBlock(cert, officialDescriptors(data, type), contentThemes(data), id);
+  const block = classificationBlock(cert, officialDescriptors(data, type), contentThemes(data), id, worldRatings(data, type));
   const description = [block, data.overview || base.description || ''].filter(Boolean).join('\n\n');
   const meta = {
     ...base,
@@ -227,6 +256,7 @@ module.exports.getMeta = getMeta;
 module.exports.certificate = certificate;
 module.exports.classificationBlock = classificationBlock;
 module.exports.contentThemes = contentThemes;
+module.exports.worldRatings = worldRatings;
 module.exports.manifest = manifest;
 
 if (require.main === module) {
