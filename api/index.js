@@ -14,7 +14,7 @@ const CATALOG_BANDS = [
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.8.1',
+  version: '4.9.0',
   name: 'Classificação Indicativa Brasil',
   description: 'Classificação indicativa brasileira e de outros países, catálogos por idade e dublado PT-BR com selo no pôster, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas.',
   resources: ['meta', 'catalog'],
@@ -35,7 +35,6 @@ const manifest = {
     { type: 'series', id: 'classificacao-busca', name: 'Busca com classificação (BR)', extra: [{ name: 'search', isRequired: true }] },
     { type: 'movie', id: 'classificacao-cinema-brasileiro', name: 'Filmes · Cinema Brasileiro', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-series-finalizadas', name: 'Séries · Finalizadas', extra: [{ name: 'skip' }] },
-    { type: 'series', id: 'classificacao-novelas-brasileiras', name: 'Séries · Novelas Brasileiras', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-novelas-globo', name: 'Séries · Novelas da Globo', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-novelas-sbt', name: 'Séries · Novelas do SBT', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-novelas-record', name: 'Séries · Novelas da Record', extra: [{ name: 'skip' }] },
@@ -413,41 +412,60 @@ const SOAP_NETWORKS = {
   'classificacao-novelas-record': ['record']
 };
 
+const soapNetworkCache = {};
+
+async function collectSoapByNetwork(networkKeys, key, origin, fetchImpl) {
+  const cacheKey = networkKeys.join(',');
+  if (soapNetworkCache[cacheKey]) return soapNetworkCache[cacheKey];
+  const collected = [];
+  const seen = new Set();
+  // Duas varreduras: gênero novela e drama longo (muita novela antiga está
+  // cadastrada só como drama). Filtra pela emissora nos detalhes.
+  const passes = [
+    { with_genres: '10766', maxPages: 25, minEpisodes: 0 },
+    { with_genres: '18', maxPages: 15, minEpisodes: 40 }
+  ];
+  for (const pass of passes) {
+    for (let discoverPage = 1; discoverPage <= pass.maxPages; discoverPage++) {
+      const discover = await jsonFetch(tmdbUrl('/discover/tv', key, {
+        language: 'pt-BR', region: 'BR', sort_by: 'popularity.desc',
+        with_genres: pass.with_genres, with_original_language: 'pt', with_origin_country: 'BR',
+        'vote_count.gte': '0', page: String(discoverPage)
+      }), fetchImpl).catch(() => null);
+      const results = (discover?.results || []).filter(item => item.poster_path && !seen.has(item.id));
+      if (!results.length) break;
+      const details = await Promise.all(results.map(item =>
+        jsonFetch(tmdbUrl(`/tv/${item.id}`, key, { append_to_response: 'external_ids,content_ratings' }), fetchImpl).catch(() => null)
+      ));
+      results.forEach((item, index) => {
+        const detail = details[index];
+        const networks = (detail?.networks || []).map(n => (n.name || '').toLowerCase());
+        if (!networks.some(name => networkKeys.some(k => name.includes(k)))) return;
+        if (pass.minEpisodes && (detail?.number_of_episodes || 0) < pass.minEpisodes) return;
+        const imdbId = detail?.external_ids?.imdb_id;
+        if (!imdbId || seen.has(item.id)) return;
+        seen.add(item.id);
+        const cert = certificate(detail, 'series').toUpperCase() || '12';
+        const date = item.first_air_date || '';
+        collected.push({
+          id: imdbId,
+          type: 'series',
+          name: item.name || imdbId,
+          poster: `${origin}/poster/${cert}/w342${item.poster_path}`,
+          posterShape: 'poster',
+          releaseInfo: date ? date.slice(0, 4) : undefined,
+          description: item.overview || undefined
+        });
+      });
+    }
+  }
+  soapNetworkCache[cacheKey] = collected;
+  return collected;
+}
+
 async function getSoapByNetwork(networkKeys, skip, key, origin, fetchImpl) {
   const page = Math.floor((Number(skip) || 0) / 20) + 1;
-  const collected = [];
-  // Varre várias páginas do catálogo geral filtrando pela emissora,
-  // porque o TMDB não filtra novela por rede de forma confiável.
-  for (let discoverPage = 1; discoverPage <= 15 && collected.length < page * 20; discoverPage++) {
-    const discover = await jsonFetch(tmdbUrl('/discover/tv', key, {
-      language: 'pt-BR', region: 'BR', sort_by: 'popularity.desc',
-      with_genres: '10766', with_original_language: 'pt', with_origin_country: 'BR',
-      'vote_count.gte': '5', page: String(discoverPage)
-    }), fetchImpl);
-    const results = (discover.results || []).filter(item => item.poster_path);
-    if (!results.length) break;
-    const details = await Promise.all(results.map(item =>
-      jsonFetch(tmdbUrl(`/tv/${item.id}`, key, { append_to_response: 'external_ids,content_ratings' }), fetchImpl).catch(() => null)
-    ));
-    results.forEach((item, index) => {
-      const detail = details[index];
-      const networks = (detail?.networks || []).map(n => (n.name || '').toLowerCase());
-      if (!networks.some(name => networkKeys.some(k => name.includes(k)))) return;
-      const imdbId = detail?.external_ids?.imdb_id;
-      if (!imdbId) return;
-      const cert = certificate(detail, 'series').toUpperCase() || '12';
-      const date = item.first_air_date || '';
-      collected.push({
-        id: imdbId,
-        type: 'series',
-        name: item.name || imdbId,
-        poster: `${origin}/poster/${cert}/w342${item.poster_path}`,
-        posterShape: 'poster',
-        releaseInfo: date ? date.slice(0, 4) : undefined,
-        description: item.overview || undefined
-      });
-    });
-  }
+  const collected = await collectSoapByNetwork(networkKeys, key, origin, fetchImpl);
   return collected.slice((page - 1) * 20, page * 20);
 }
 
