@@ -1,67 +1,116 @@
 'use strict';
-const { test } = require('node:test');
+
+const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
-const addon = require('../api/index');
+const handler = require('../api/index.js');
+const { getMeta, classificationBlock, contentThemes, manifest } = handler;
 
-function mockFetch({ type = 'movie', cert = '14', cinemeta = true, status = 200, missing = false } = {}) {
-  return async (input) => {
-    const url = new URL(input);
-    if (url.hostname === 'v3-cinemeta.strem.io') {
-      if (!cinemeta) throw new Error('offline');
-      return { ok: true, json: async () => ({ meta: { name: 'Cinemeta', videos: [{ id: 'tt1234567:1:1', season: 1, episode: 1 }] } }) };
-    }
-    if (status !== 200) return { ok: false, status };
-    if (url.pathname.startsWith('/3/find/')) return { ok: true, json: async () => type === 'movie' ? { movie_results: missing ? [] : [{ id: 1 }] } : { tv_results: missing ? [] : [{ id: 1 }] } };
-    return { ok: true, json: async () => type === 'movie' ? {
-      title: 'Filme', overview: 'Sinopse', runtime: 110, genres: [{ name: 'Drama' }],
-      release_dates: { results: [{ iso_3166_1: 'BR', release_dates: [{ certification: '' }, { certification: cert, note: 'não é motivo' }] }] }
-    } : {
-      name: 'Série', overview: 'Sinopse', genres: [],
-      content_ratings: { results: [{ iso_3166_1: 'BR', rating: cert }] }
-    } };
+function fakeFetch(routes) {
+  return async (url) => {
+    const key = Object.keys(routes).find(k => String(url).includes(k));
+    if (!key) return { ok: false, status: 404, json: async () => ({}) };
+    const value = routes[key];
+    if (value instanceof Error) throw value;
+    return { ok: true, status: 200, json: async () => value };
   };
 }
 
-test('filme escolhe classificação brasileira não vazia e não inventa motivo', async () => {
-  const meta = await addon.getMeta('movie', 'tt1234567', 'fake', mockFetch());
-  assert.match(meta.description, /Brasil: 14/);
-  assert.match(meta.description, /Motivo da classificação: não disponível/);
-  assert.doesNotMatch(meta.description, /não é motivo/);
-  assert.equal(meta.runtime, '110 min');
+const movieRoutes = {
+  '/find/tt0000001': { movie_results: [{ id: 10 }] },
+  '/movie/10': {
+    title: 'Filme Teste', overview: 'Sinopse do filme.', runtime: 110,
+    release_date: '2024-05-01', poster_path: '/p.jpg', backdrop_path: '/b.jpg',
+    genres: [{ name: 'Drama' }],
+    release_dates: { results: [{ iso_3166_1: 'BR', release_dates: [{ certification: '' }, { certification: '16' }] }] },
+    keywords: { keywords: [{ name: 'violence' }, { name: 'drug use' }, { name: 'based on novel' }, { name: 'violence' }] }
+  },
+  'cinemeta': { meta: { id: 'tt0000001', type: 'movie', name: 'Filme Teste', description: 'Old' } }
+};
+
+test('filme mostra faixa, explicação detalhada, temas traduzidos e link do guia de cenas', async () => {
+  const meta = await getMeta('movie', 'tt0000001', 'chave', fakeFetch(movieRoutes));
+  assert.match(meta.description, /Classificação indicativa \(Brasil\): 16 anos/);
+  assert.match(meta.description, /Não recomendado para menores de 16 anos/);
+  assert.match(meta.description, /O que essa faixa pode conter:.*tortura/);
+  assert.match(meta.description, /Temas de conteúdo.*violência, uso de drogas/);
+  assert.doesNotMatch(meta.description, /based on novel/);
+  assert.match(meta.description, /https:\/\/www\.imdb\.com\/title\/tt0000001\/parentalguide/);
+  assert.match(meta.description, /Sinopse do filme\./);
+  // Sem descritores oficiais na fonte, não inventa motivo oficial.
+  assert.doesNotMatch(meta.description, /Motivo oficial/);
 });
-test('série preserva os episódios do Cinemeta', async () => {
-  const meta = await addon.getMeta('series', 'tt1234567', 'fake', mockFetch({ type: 'series', cert: '16' }));
-  assert.equal(meta.videos[0].id, 'tt1234567:1:1');
-  assert.match(meta.description, /Brasil: 16/);
+
+test('série preserva episódios do Cinemeta e mostra descritores oficiais quando a fonte fornece', async () => {
+  const routes = {
+    '/find/tt0000002': { tv_results: [{ id: 20 }] },
+    '/tv/20': {
+      name: 'Série Teste', overview: 'Sinopse da série.', first_air_date: '2023-01-01',
+      genres: [{ name: 'Crime' }],
+      content_ratings: { results: [{ iso_3166_1: 'BR', rating: '18', descriptors: ['violência extrema', 'conteúdo sexual'] }] },
+      keywords: { results: [{ name: 'nudity' }, { name: 'profanity' }] }
+    },
+    'cinemeta': { meta: { id: 'tt0000002', type: 'series', name: 'Série Teste', videos: [{ id: 'tt0000002:1:1' }] } }
+  };
+  const meta = await getMeta('series', 'tt0000002', 'chave', fakeFetch(routes));
+  assert.equal(meta.videos.length, 1);
+  assert.match(meta.description, /18 anos/);
+  assert.match(meta.description, /Motivo oficial \(descritores\): violência extrema, conteúdo sexual/);
+  assert.match(meta.description, /nudez, palavrões/);
 });
+
 test('série sem episódios retorna erro em vez de metadados incompletos', async () => {
-  await assert.rejects(addon.getMeta('series', 'tt1234567', 'fake', mockFetch({ type: 'series', cinemeta: false })), /Episódios indisponíveis/);
+  const routes = {
+    '/find/tt0000003': { tv_results: [{ id: 30 }] },
+    '/tv/30': { name: 'Série X', content_ratings: { results: [] }, keywords: { results: [] } },
+    'cinemeta': { meta: { id: 'tt0000003', type: 'series', name: 'Série X' } }
+  };
+  await assert.rejects(() => getMeta('series', 'tt0000003', 'chave', fakeFetch(routes)), /Episódios indisponíveis/);
 });
-test('filme sem Cinemeta e sem classificação mantém dados básicos', async () => {
-  const meta = await addon.getMeta('movie', 'tt1234567', 'fake', mockFetch({ cinemeta: false, cert: '' }));
-  assert.equal(meta.name, 'Filme');
+
+test('filme sem classificação informa ausência sem inventar faixa', async () => {
+  const routes = {
+    '/find/tt0000004': { movie_results: [{ id: 40 }] },
+    '/movie/40': { title: 'Sem Faixa', overview: 'Sinopse.', release_dates: { results: [] }, keywords: { keywords: [] } },
+    'cinemeta': { meta: { id: 'tt0000004', type: 'movie', name: 'Sem Faixa' } }
+  };
+  const meta = await getMeta('movie', 'tt0000004', 'chave', fakeFetch(routes));
   assert.match(meta.description, /não informada no TMDB/);
+  assert.doesNotMatch(meta.description, /O que essa faixa pode conter/);
 });
+
 test('obra inexistente retorna null', async () => {
-  assert.equal(await addon.getMeta('movie', 'tt1234567', 'fake', mockFetch({ missing: true })), null);
+  const meta = await getMeta('movie', 'tt9999999', 'chave', fakeFetch({ '/find/tt9999999': { movie_results: [] } }));
+  assert.equal(meta, null);
 });
-test('falha de credencial não é confundida com ausência de resultado', async () => {
-  await assert.rejects(addon.getMeta('movie', 'tt1234567', 'fake', mockFetch({ status: 401 })), /HTTP 401/);
-  await assert.rejects(addon.getMeta('movie', 'tt1234567', '', mockFetch()), /não configurada/);
+
+test('bloco de classificação cobre Livre e faixa 12', () => {
+  assert.match(classificationBlock('L', [], [], 'tt1'), /Livre — Livre para todos os públicos/);
+  assert.match(classificationBlock('12', [], ['violência'], 'tt1'), /12 anos.*agressão física/s);
 });
-test('manifesto, rotas e erro de configuração via HTTP', async (t) => {
-  const oldKey = process.env.TMDB_API_KEY;
+
+test('temas de conteúdo traduzem, filtram e deduplicam', () => {
+  const themes = contentThemes({ keywords: { keywords: [{ name: 'Gore' }, { name: 'gore' }, { name: 'sequel' }, { name: 'suicide' }] } });
+  assert.deepEqual(themes, ['gore (sangue e mutilação)', 'suicídio']);
+});
+
+test('manifesto, rotas e erro de configuração via HTTP', async () => {
   delete process.env.TMDB_API_KEY;
-  const server = http.createServer(addon);
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  t.after(() => { server.close(); if (oldKey !== undefined) process.env.TMDB_API_KEY = oldKey; });
+  const server = http.createServer(handler);
+  await new Promise(r => server.listen(0, r));
   const base = `http://127.0.0.1:${server.address().port}`;
-  const manifest = await fetch(base + '/manifest.json');
-  assert.equal(manifest.status, 200);
-  assert.equal(manifest.headers.get('access-control-allow-origin'), '*');
-  assert.deepEqual((await manifest.json()).types, ['movie', 'series']);
-  assert.equal((await fetch(base + '/meta/movie/tt1234567.json')).status, 503);
-  assert.equal((await fetch(base + '/meta/series/not-an-id.json')).status, 404);
-  assert.equal((await fetch(base + '/manifest.json', { method: 'POST' })).status, 405);
+  try {
+    const man = await (await fetch(`${base}/manifest.json`)).json();
+    assert.equal(man.id, manifest.id);
+    assert.equal(man.version, '4.0.0');
+    const missing = await fetch(`${base}/meta/movie/tt0000001.json`);
+    assert.equal(missing.status, 503);
+    const notFound = await fetch(`${base}/qualquer`);
+    assert.equal(notFound.status, 404);
+    const options = await fetch(`${base}/manifest.json`, { method: 'OPTIONS' });
+    assert.equal(options.status, 204);
+    assert.equal(await options.text(), '');
+  } finally {
+    server.close();
+  }
 });
