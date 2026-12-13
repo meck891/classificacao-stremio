@@ -14,7 +14,7 @@ const CATALOG_BANDS = [
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.5.0',
+  version: '4.6.0',
   name: 'Classificação Indicativa Brasil',
   description: 'Classificação indicativa brasileira e de outros países, catálogos por idade e dublado PT-BR com selo no pôster, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas.',
   resources: ['meta', 'catalog'],
@@ -32,7 +32,20 @@ const manifest = {
     { type: 'movie', id: 'classificacao-dublado-ptbr', name: 'Filmes · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-dublado-ptbr', name: 'Séries · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-busca', name: 'Busca com classificação (BR)', extra: [{ name: 'search', isRequired: true }] },
-    { type: 'series', id: 'classificacao-busca', name: 'Busca com classificação (BR)', extra: [{ name: 'search', isRequired: true }] }
+    { type: 'series', id: 'classificacao-busca', name: 'Busca com classificação (BR)', extra: [{ name: 'search', isRequired: true }] },
+    { type: 'movie', id: 'classificacao-cinema-brasileiro', name: 'Filmes · Cinema Brasileiro', extra: [{ name: 'skip' }] },
+    { type: 'series', id: 'classificacao-series-finalizadas', name: 'Séries · Finalizadas', extra: [{ name: 'skip' }] },
+    ...[
+      { id: 'livre', name: 'Livre' },
+      { id: 'ate-12', name: 'Até 12 anos' },
+      { id: 'ate-14', name: 'Até 14 anos' },
+      { id: 'ate-16', name: 'Até 16 anos' }
+    ].map(band => ({
+      type: 'movie',
+      id: `classificacao-bem-avaliados-${band.id}`,
+      name: `Filmes · Bem avaliados ${band.name} (BR)`,
+      extra: [{ name: 'skip' }]
+    }))
   ],
   behaviorHints: { configurable: false }
 };
@@ -393,11 +406,16 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   if (!key) throw new Error('TMDB_API_KEY não configurada');
   const isErotic = catalogId === 'classificacao-eroticos-18-v2' || catalogId === 'classificacao-eroticas-18-v2';
   const isDubbed = catalogId === 'classificacao-dublado-ptbr';
+  const isBrazilian = catalogId === 'classificacao-cinema-brasileiro';
+  const isFinishedSeries = catalogId === 'classificacao-series-finalizadas';
+  const topRatedBand = catalogId.startsWith('classificacao-bem-avaliados-')
+    ? CATALOG_BANDS.find(b => `classificacao-bem-avaliados-${b.id}` === catalogId)
+    : null;
   const band = isErotic
     ? { id: 'eroticos-18', name: 'Eróticos 18+', cert: '18', mode: 'exact' }
-    : isDubbed
-      ? { id: 'dublado-ptbr', name: 'Dublado PT-BR', cert: '', mode: 'none' }
-      : CATALOG_BANDS.find(b => `classificacao-${b.id}` === catalogId);
+    : isDubbed || isBrazilian || isFinishedSeries
+      ? { id: catalogId, name: catalogId, cert: '', mode: 'none' }
+      : topRatedBand || CATALOG_BANDS.find(b => `classificacao-${b.id}` === catalogId);
   if (!band) return null;
   const kind = type === 'movie' ? 'movie' : 'tv';
   const page = Math.floor((Number(skip) || 0) / 20) + 1;
@@ -418,6 +436,19 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
     params.with_translations = 'pt-BR';
     params.watch_region = 'BR';
     params.with_watch_monetization_types = 'flatrate';
+  }
+  if (isBrazilian) {
+    delete params.certification_country;
+    params.with_original_language = 'pt';
+  }
+  if (isFinishedSeries) {
+    delete params.certification_country;
+    params.with_status = '3'; // Ended: série encerrada, sem temporada nova
+    params['vote_count.gte'] = '100';
+  }
+  if (topRatedBand) {
+    params['vote_average.gte'] = '7.5';
+    params['vote_count.gte'] = '500';
   }
   if (isErotic) {
     // Clássicos do gênero (ex.: anos 70) muitas vezes não têm classificação
