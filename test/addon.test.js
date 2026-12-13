@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const handler = require('../api/index.js');
-const { getMeta, classificationBlock, contentThemes, manifest, getCatalog, badgeSvg, compositePoster } = handler;
+const { getMeta, classificationBlock, contentThemes, manifest, getCatalog, getSearch, badgeSvg, compositePoster } = handler;
 
 function fakeFetch(routes) {
   return async (url) => {
@@ -109,8 +109,8 @@ test('manifesto, rotas e erro de configuração via HTTP', async () => {
   try {
     const man = await (await fetch(`${base}/manifest.json`)).json();
     assert.equal(man.id, manifest.id);
-    assert.equal(man.version, '4.4.2');
-    assert.equal(man.catalogs.length, 13);
+    assert.equal(man.version, '4.5.0');
+    assert.equal(man.catalogs.length, 18);
     assert.ok(man.catalogs.some(c => c.type === 'movie' && c.id === 'classificacao-ate-12'));
     const missing = await fetch(`${base}/meta/movie/tt0000001.json`);
     assert.equal(missing.status, 503);
@@ -166,4 +166,34 @@ test('catálogo erótico 18+ filtra por palavra-chave e selo 18', async () => {
   const metas = await getCatalog('movie', 'classificacao-eroticos-18-v2', 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
   assert.equal(metas.length, 1);
   assert.equal(metas[0].poster, 'https://exemplo.app/poster/18/w342/e.jpg');
+});
+
+test('busca retorna resultados com selo da classificação', async () => {
+  const routes = {
+    '/search/movie': { results: [
+      { id: 70, title: 'Filme Buscado', poster_path: '/s.jpg', release_date: '2020-01-01', overview: 'Sinopse.' }
+    ] },
+    '/movie/70': { external_ids: { imdb_id: 'tt0000070' }, release_dates: { results: [{ iso_3166_1: 'BR', release_dates: [{ certification: '14' }] }] } }
+  };
+  const metas = await getSearch('movie', 'filme buscado', 'chave', 'https://exemplo.app', fakeFetch(routes));
+  assert.equal(metas.length, 1);
+  assert.equal(metas[0].poster, 'https://exemplo.app/poster/14/w342/s.jpg');
+});
+
+test('catálogo dublado e séries eróticas respondem', async () => {
+  const routes = {
+    '/search/keyword': { results: [{ id: 111, name: 'erotic' }] },
+    '/discover/movie': { results: [
+      { id: 80, title: 'Filme Dublado', poster_path: '/d.jpg', release_date: '2024-01-01' }
+    ] },
+    '/movie/80': { external_ids: { imdb_id: 'tt0000080' }, release_dates: { results: [{ iso_3166_1: 'BR', release_dates: [{ certification: '12' }] }] } },
+    '/discover/tv': { results: [
+      { id: 81, name: 'Série Erótica', poster_path: '/e.jpg', first_air_date: '2023-01-01' }
+    ] },
+    '/tv/81': { external_ids: { imdb_id: 'tt0000081' }, content_ratings: { results: [{ iso_3166_1: 'BR', rating: '18' }] } }
+  };
+  const dubbed = await getCatalog('movie', 'classificacao-dublado-ptbr', 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
+  assert.equal(dubbed[0].poster, 'https://exemplo.app/poster/12/w342/d.jpg');
+  const series = await getCatalog('series', 'classificacao-eroticas-18-v2', 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
+  assert.equal(series[0].poster, 'https://exemplo.app/poster/18/w342/e.jpg');
 });

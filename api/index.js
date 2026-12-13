@@ -14,9 +14,9 @@ const CATALOG_BANDS = [
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.4.2',
+  version: '4.5.0',
   name: 'Classificação Indicativa Brasil',
-  description: 'Classificação indicativa brasileira e de outros países, catálogos por idade com selo no pôster, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas.',
+  description: 'Classificação indicativa brasileira e de outros países, catálogos por idade e dublado PT-BR com selo no pôster, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas.',
   resources: ['meta', 'catalog'],
   types: ['movie', 'series'],
   idPrefixes: ['tt'],
@@ -27,7 +27,12 @@ const manifest = {
       name: `${type === 'movie' ? 'Filmes' : 'Séries'} · ${band.name} (BR)`,
       extra: [{ name: 'skip' }]
     }))),
-    { type: 'movie', id: 'classificacao-eroticos-18-v2', name: 'Filmes · Eróticos 18+ (BR)', extra: [{ name: 'skip' }] }
+    { type: 'movie', id: 'classificacao-eroticos-18-v2', name: 'Filmes · Eróticos 18+ (BR)', extra: [{ name: 'skip' }] },
+    { type: 'series', id: 'classificacao-eroticas-18-v2', name: 'Séries · Eróticas 18+ (BR)', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-dublado-ptbr', name: 'Filmes · Dublado PT-BR', extra: [{ name: 'skip' }] },
+    { type: 'series', id: 'classificacao-dublado-ptbr', name: 'Séries · Dublado PT-BR', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-busca', name: 'Busca com classificação (BR)', extra: [{ name: 'search', isRequired: true }] },
+    { type: 'series', id: 'classificacao-busca', name: 'Busca com classificação (BR)', extra: [{ name: 'search', isRequired: true }] }
   ],
   behaviorHints: { configurable: false }
 };
@@ -348,12 +353,51 @@ async function getEroticClassics(key, origin, fetchImpl) {
   return eroticClassicsCache;
 }
 
+async function buildMetas(type, results, key, origin, fetchImpl, fallbackCert = '') {
+  const kind = type === 'movie' ? 'movie' : 'tv';
+  const append = type === 'movie' ? 'external_ids,release_dates' : 'external_ids,content_ratings';
+  const details = await Promise.all(results.map(item =>
+    jsonFetch(tmdbUrl(`/${kind}/${item.id}`, key, { append_to_response: append }), fetchImpl).catch(() => null)
+  ));
+  const metas = [];
+  results.forEach((item, index) => {
+    const detail = details[index];
+    const imdbId = detail?.external_ids?.imdb_id || detail?.imdb_id;
+    if (!imdbId) return;
+    const cert = (detail ? certificate(detail, type).toUpperCase() : '') || fallbackCert;
+    const date = item.release_date || item.first_air_date || '';
+    metas.push({
+      id: imdbId,
+      type,
+      name: item.title || item.name || imdbId,
+      poster: cert ? `${origin}/poster/${cert}/w342${item.poster_path}` : `https://image.tmdb.org/t/p/w342${item.poster_path}`,
+      posterShape: 'poster',
+      releaseInfo: date ? date.slice(0, 4) : undefined,
+      description: item.overview || undefined
+    });
+  });
+  return metas;
+}
+
+async function getSearch(type, query, key, origin, fetchImpl = fetch) {
+  if (!key) throw new Error('TMDB_API_KEY não configurada');
+  const kind = type === 'movie' ? 'movie' : 'tv';
+  const found = await jsonFetch(tmdbUrl(`/search/${kind}`, key, {
+    query, language: 'pt-BR', region: 'BR', include_adult: 'false', page: '1'
+  }), fetchImpl);
+  const results = (found.results || []).filter(item => item.poster_path).slice(0, 20);
+  return buildMetas(type, results, key, origin, fetchImpl);
+}
+
 async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch) {
   if (!key) throw new Error('TMDB_API_KEY não configurada');
-  const isErotic = type === 'movie' && catalogId === 'classificacao-eroticos-18-v2';
+  const isErotic = catalogId === 'classificacao-eroticos-18-v2' || catalogId === 'classificacao-eroticas-18-v2';
+  const isDubbed = catalogId === 'classificacao-dublado-ptbr';
   const band = isErotic
     ? { id: 'eroticos-18', name: 'Eróticos 18+', cert: '18', mode: 'exact' }
-    : CATALOG_BANDS.find(b => `classificacao-${b.id}` === catalogId);
+    : isDubbed
+      ? { id: 'dublado-ptbr', name: 'Dublado PT-BR', cert: '', mode: 'none' }
+      : CATALOG_BANDS.find(b => `classificacao-${b.id}` === catalogId);
   if (!band) return null;
   const kind = type === 'movie' ? 'movie' : 'tv';
   const page = Math.floor((Number(skip) || 0) / 20) + 1;
@@ -366,7 +410,15 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
     page: String(page)
   };
   if (band.mode === 'lte') params['certification.lte'] = band.cert;
-  else params.certification = band.cert;
+  else if (band.mode === 'exact') params.certification = band.cert;
+  if (isDubbed) {
+    // O TMDB não registra faixa de áudio; o melhor sinal de dublagem é o
+    // título estar em streaming no Brasil com versão PT-BR cadastrada.
+    delete params.certification_country;
+    params.with_translations = 'pt-BR';
+    params.watch_region = 'BR';
+    params.with_watch_monetization_types = 'flatrate';
+  }
   if (isErotic) {
     // Clássicos do gênero (ex.: anos 70) muitas vezes não têm classificação
     // brasileira registrada no TMDB; sem esse filtro eles aparecem, e o selo
@@ -380,28 +432,8 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   }
   const discover = await jsonFetch(tmdbUrl(`/discover/${kind}`, key, params), fetchImpl);
   const results = (discover.results || []).filter(item => item.poster_path);
-  const append = type === 'movie' ? 'external_ids,release_dates' : 'external_ids,content_ratings';
-  const details = await Promise.all(results.map(item =>
-    jsonFetch(tmdbUrl(`/${kind}/${item.id}`, key, { append_to_response: append }), fetchImpl).catch(() => null)
-  ));
-  const metas = [];
-  results.forEach((item, index) => {
-    const detail = details[index];
-    const imdbId = detail?.external_ids?.imdb_id || detail?.imdb_id;
-    if (!imdbId) return;
-    const cert = (detail ? certificate(detail, type).toUpperCase() : '') || band.cert;
-    const date = item.release_date || item.first_air_date || '';
-    metas.push({
-      id: imdbId,
-      type,
-      name: item.title || item.name || imdbId,
-      poster: `${origin}/poster/${cert}/w342${item.poster_path}`,
-      posterShape: 'poster',
-      releaseInfo: date ? date.slice(0, 4) : undefined,
-      description: item.overview || undefined
-    });
-  });
-  if (isErotic && page === 1) {
+  const metas = await buildMetas(type, results, key, origin, fetchImpl, band.cert);
+  if (isErotic && type === 'movie' && page === 1) {
     const classics = await getEroticClassics(key, origin, fetchImpl);
     const seen = new Set(classics.map(meta => meta.id));
     return [...classics, ...metas.filter(meta => !seen.has(meta.id))];
@@ -441,7 +473,7 @@ async function handler(req, res) {
       return send(res, 502, { error: 'Não foi possível gerar o pôster.' });
     }
   }
-  const catalogMatch = path.match(/^\/catalog\/(movie|series)\/([\w-]+)(?:\/skip=(\d+))?\.json$/);
+  const catalogMatch = path.match(/^\/catalog\/(movie|series)\/([\w-]+)(?:\/(skip|search)=([^/]+))?\.json$/);
   const match = path.match(/^\/meta\/(movie|series)\/(tt\d+)\.json$/);
   if (!catalogMatch && !match) return send(res, 404, { error: 'Rota não encontrada' });
   if (!process.env.TMDB_API_KEY) return send(res, 503, { error: 'TMDB_API_KEY não configurada no servidor' });
@@ -449,7 +481,9 @@ async function handler(req, res) {
     try {
       const proto = req.headers['x-forwarded-proto'] || 'https';
       const origin = `${proto}://${req.headers.host || 'localhost'}`;
-      const metas = await getCatalog(catalogMatch[1], catalogMatch[2], catalogMatch[3], process.env.TMDB_API_KEY, origin);
+      const metas = catalogMatch[3] === 'search'
+        ? await getSearch(catalogMatch[1], decodeURIComponent(catalogMatch[4]), process.env.TMDB_API_KEY, origin)
+        : await getCatalog(catalogMatch[1], catalogMatch[2], catalogMatch[4], process.env.TMDB_API_KEY, origin);
       if (!metas) return send(res, 404, { error: 'Catálogo não encontrado' });
       res.setHeader('Cache-Control', 'public, max-age=300');
       return send(res, 200, { metas });
@@ -477,6 +511,7 @@ module.exports.classificationBlock = classificationBlock;
 module.exports.contentThemes = contentThemes;
 module.exports.worldRatings = worldRatings;
 module.exports.getCatalog = getCatalog;
+module.exports.getSearch = getSearch;
 module.exports.badgeSvg = badgeSvg;
 module.exports.compositePoster = compositePoster;
 module.exports.manifest = manifest;
