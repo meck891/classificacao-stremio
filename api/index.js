@@ -14,7 +14,7 @@ const CATALOG_BANDS = [
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.6.1',
+  version: '4.7.0',
   name: 'Classificação Indicativa Brasil',
   description: 'Classificação indicativa brasileira e de outros países, catálogos por idade e dublado PT-BR com selo no pôster, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas.',
   resources: ['meta', 'catalog'],
@@ -35,6 +35,7 @@ const manifest = {
     { type: 'series', id: 'classificacao-busca', name: 'Busca com classificação (BR)', extra: [{ name: 'search', isRequired: true }] },
     { type: 'movie', id: 'classificacao-cinema-brasileiro', name: 'Filmes · Cinema Brasileiro', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-series-finalizadas', name: 'Séries · Finalizadas', extra: [{ name: 'skip' }] },
+    { type: 'series', id: 'classificacao-novelas-brasileiras', name: 'Séries · Novelas Brasileiras', extra: [{ name: 'skip' }] },
     ...[
       { id: 'livre', name: 'Livre' },
       { id: 'ate-12', name: 'Até 12 anos' },
@@ -408,12 +409,13 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   const isDubbed = catalogId === 'classificacao-dublado-ptbr';
   const isBrazilian = catalogId === 'classificacao-cinema-brasileiro';
   const isFinishedSeries = catalogId === 'classificacao-series-finalizadas';
+  const isSoapOpera = catalogId === 'classificacao-novelas-brasileiras';
   const topRatedBand = catalogId.startsWith('classificacao-bem-avaliados-')
     ? CATALOG_BANDS.find(b => `classificacao-bem-avaliados-${b.id}` === catalogId)
     : null;
   const band = isErotic
     ? { id: 'eroticos-18', name: 'Eróticos 18+', cert: '18', mode: 'exact' }
-    : isDubbed || isBrazilian || isFinishedSeries
+    : isDubbed || isBrazilian || isFinishedSeries || isSoapOpera
       ? { id: catalogId, name: catalogId, cert: '', mode: 'none' }
       : topRatedBand || CATALOG_BANDS.find(b => `classificacao-${b.id}` === catalogId);
   if (!band) return null;
@@ -450,6 +452,14 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   if (topRatedBand) {
     params['vote_average.gte'] = '7.5';
     params['vote_count.gte'] = '500';
+  }
+  if (isSoapOpera) {
+    // Novelas de todas as emissoras: sem filtro de rede/canal.
+    delete params.certification_country;
+    params.with_genres = '10766'; // Soap
+    params.with_original_language = 'pt';
+    params.with_origin_country = 'BR';
+    params['vote_count.gte'] = '5';
   }
   if (isErotic) {
     // Clássicos do gênero (ex.: anos 70) muitas vezes não têm classificação
