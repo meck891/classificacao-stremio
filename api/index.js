@@ -14,7 +14,7 @@ const CATALOG_BANDS = [
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.4.0',
+  version: '4.4.1',
   name: 'Classificação Indicativa Brasil',
   description: 'Classificação indicativa brasileira e de outros países, catálogos por idade com selo no pôster, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas.',
   resources: ['meta', 'catalog'],
@@ -310,6 +310,44 @@ async function resolveEroticKeywords(key, fetchImpl) {
   return ids;
 }
 
+// Clássicos do gênero que o usuário pediu para garantir na fileira,
+// resolvidos pelo ID do IMDb para não depender de popularidade.
+const EROTIC_CLASSICS = [
+  'tt0068468', // Garganta Profunda (1972)
+  'tt0068278', // Atrás da Porta Verde (1972)
+  'tt0069965', // O Diabo na Carne de Miss Jones (1973)
+  'tt0071464', // Emmanuelle (1974)
+  'tt0070849', // Último Tango em Paris (1972)
+  'tt0080491', // Calígula (1979)
+  'tt0091635', // Nove Semanas e Meia de Amor (1986)
+  'tt0103772', // Instinto Selvagem (1992)
+  'tt0114436', // Showgirls (1995)
+  'tt0120663'  // De Olhos Bem Fechados (1999)
+];
+
+let eroticClassicsCache = null;
+
+async function getEroticClassics(key, origin, fetchImpl) {
+  if (eroticClassicsCache) return eroticClassicsCache;
+  const found = await Promise.all(EROTIC_CLASSICS.map(async imdbId => {
+    const data = await jsonFetch(tmdbUrl(`/find/${imdbId}`, key, { external_source: 'imdb_id', language: 'pt-BR' }), fetchImpl).catch(() => null);
+    const item = data?.movie_results?.[0];
+    if (!item?.poster_path) return null;
+    const date = item.release_date || '';
+    return {
+      id: imdbId,
+      type: 'movie',
+      name: item.title || imdbId,
+      poster: `${origin}/poster/18/w342${item.poster_path}`,
+      posterShape: 'poster',
+      releaseInfo: date ? date.slice(0, 4) : undefined,
+      description: item.overview || undefined
+    };
+  }));
+  eroticClassicsCache = found.filter(Boolean);
+  return eroticClassicsCache;
+}
+
 async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch) {
   if (!key) throw new Error('TMDB_API_KEY não configurada');
   const isErotic = type === 'movie' && catalogId === 'classificacao-eroticos-18';
@@ -363,6 +401,11 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
       description: item.overview || undefined
     });
   });
+  if (isErotic && page === 1) {
+    const classics = await getEroticClassics(key, origin, fetchImpl);
+    const seen = new Set(classics.map(meta => meta.id));
+    return [...classics, ...metas.filter(meta => !seen.has(meta.id))];
+  }
   return metas;
 }
 
