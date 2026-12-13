@@ -14,7 +14,7 @@ const CATALOG_BANDS = [
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.9.1',
+  version: '4.9.2',
   name: 'Classificação Indicativa Brasil',
   description: 'Classificação indicativa brasileira e de outros países, catálogos por idade e dublado PT-BR com selo no pôster, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas.',
   resources: ['meta', 'catalog'],
@@ -38,7 +38,6 @@ const manifest = {
     { type: 'series', id: 'classificacao-novelas-globo', name: 'Séries · Novelas da Globo', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-novelas-sbt', name: 'Séries · Novelas do SBT', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-novelas-record', name: 'Séries · Novelas da Record', extra: [{ name: 'skip' }] },
-    { type: 'series', id: 'classificacao-malhacao-anos', name: 'Séries · Malhação por ano', extra: [{ name: 'skip' }] },
     ...[
       { id: 'livre', name: 'Livre' },
       { id: 'ate-12', name: 'Até 12 anos' },
