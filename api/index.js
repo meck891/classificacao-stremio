@@ -14,7 +14,7 @@ const CATALOG_BANDS = [
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.9.3',
+  version: '4.10.0',
   name: 'Classificação Indicativa Brasil',
   description: 'Classificação indicativa brasileira e de outros países, catálogos por idade e dublado PT-BR com selo no pôster, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas.',
   resources: ['meta', 'catalog'],
@@ -34,6 +34,7 @@ const manifest = {
     { type: 'movie', id: 'classificacao-busca', name: 'Busca com classificação (BR)', extra: [{ name: 'search', isRequired: true }] },
     { type: 'series', id: 'classificacao-busca', name: 'Busca com classificação (BR)', extra: [{ name: 'search', isRequired: true }] },
     { type: 'movie', id: 'classificacao-cinema-brasileiro', name: 'Filmes · Cinema Brasileiro', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-nostalgia-80-90', name: 'Filmes · Nostalgia Anos 80 e 90', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-series-finalizadas', name: 'Séries · Finalizadas', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-novelas-globo', name: 'Séries · Novelas da Globo', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-novelas-sbt', name: 'Séries · Novelas do SBT', extra: [{ name: 'skip' }] },
@@ -529,6 +530,7 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   const isErotic = catalogId === 'classificacao-eroticos-18-v2' || catalogId === 'classificacao-eroticas-18-v2';
   const isDubbed = catalogId === 'classificacao-dublado-ptbr';
   const isBrazilian = catalogId === 'classificacao-cinema-brasileiro';
+  const isNostalgia = catalogId === 'classificacao-nostalgia-80-90';
   const isFinishedSeries = catalogId === 'classificacao-series-finalizadas';
   const isSoapOpera = catalogId === 'classificacao-novelas-brasileiras';
   const topRatedBand = catalogId.startsWith('classificacao-bem-avaliados-')
@@ -536,7 +538,7 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
     : null;
   const band = isErotic
     ? { id: 'eroticos-18', name: 'Eróticos 18+', cert: '18', mode: 'exact' }
-    : isDubbed || isBrazilian || isFinishedSeries || isSoapOpera
+    : isDubbed || isBrazilian || isFinishedSeries || isSoapOpera || isNostalgia
       ? { id: catalogId, name: catalogId, cert: '', mode: 'none' }
       : topRatedBand || CATALOG_BANDS.find(b => `classificacao-${b.id}` === catalogId);
   if (!band) return null;
@@ -563,6 +565,12 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   if (isBrazilian) {
     delete params.certification_country;
     params.with_original_language = 'pt';
+  }
+  if (isNostalgia) {
+    delete params.certification_country;
+    params['primary_release_date.gte'] = '1980-01-01';
+    params['primary_release_date.lte'] = '1999-12-31';
+    params['vote_count.gte'] = '200';
   }
   if (isFinishedSeries) {
     delete params.certification_country;
