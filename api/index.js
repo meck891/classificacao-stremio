@@ -12,9 +12,41 @@ const CATALOG_BANDS = [
   { id: '18', name: '18 anos', cert: '18', mode: 'exact' }
 ];
 
+
+// Fileira especial que muda com a época do ano.
+function currentSpecial(now = new Date()) {
+  const month = now.getMonth() + 1;
+  const day = now.getDate();
+  if (month === 12 || (month === 11 && day >= 15) || (month === 1 && day <= 6)) {
+    return { name: 'Filmes · Especial de Natal', keywords: ['christmas', 'christmas movie'] };
+  }
+  if (month === 10 && day <= 12) {
+    return { name: 'Filmes · Dia das Crianças', kids: true };
+  }
+  if (month === 10) {
+    return { name: 'Filmes · Especial Halloween', keywords: ['halloween'] };
+  }
+  if (month === 5) {
+    return { name: 'Filmes · Dia das Mães', keywords: ['mother', 'motherhood'] };
+  }
+  if (month === 8) {
+    return { name: 'Filmes · Dia dos Pais', keywords: ['father', 'fatherhood'] };
+  }
+  return { name: 'Filmes · Para Ver em Família', kids: true };
+}
+
+const SAGAS = {
+  'classificacao-saga-harry-potter': { name: 'Harry Potter', query: 'Harry Potter' },
+  'classificacao-saga-senhor-dos-aneis': { name: 'O Senhor dos Anéis', query: 'The Lord of the Rings' },
+  'classificacao-saga-velozes': { name: 'Velozes e Furiosos', query: 'Fast & Furious' },
+  'classificacao-saga-john-wick': { name: 'John Wick', query: 'John Wick' },
+  'classificacao-saga-matrix': { name: 'Matrix', query: 'The Matrix' },
+  'classificacao-saga-jurassic': { name: 'Jurassic Park', query: 'Jurassic Park' }
+};
+
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.14.0',
+  version: '4.15.0',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, fileiras por idade e dublado PT-BR com selo no pôster, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -36,6 +68,10 @@ const manifest = {
     { type: 'movie', id: 'classificacao-cinema-brasileiro', name: 'Filmes · Cinema Brasileiro', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-nostalgia-80-90', name: 'Filmes · Nostalgia Anos 80 e 90', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-series-finalizadas', name: 'Séries · Finalizadas', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-especial', name: currentSpecial().name, extra: [{ name: 'skip' }] },
+    ...Object.entries(SAGAS).map(([id, saga]) => ({
+      type: 'movie', id, name: `Filmes · Saga ${saga.name} (em ordem)`, extra: [{ name: 'skip' }]
+    })),
     { type: 'series', id: 'classificacao-novelas-globo', name: 'Séries · Novelas da Globo', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-novelas-sbt', name: 'Séries · Novelas do SBT', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-em-alta-brasil', name: 'Filmes · Em alta no Brasil', extra: [{ name: 'skip' }] },
@@ -579,9 +615,26 @@ async function getMalhacao(skip, key, origin, fetchImpl) {
   return malhacaoCache.slice((page - 1) * 20, page * 20);
 }
 
+const sagaCache = new Map();
+
+async function getSaga(saga, key, origin, fetchImpl = fetch) {
+  if (!sagaCache.has(saga.query)) {
+    const found = await jsonFetch(tmdbUrl('/search/collection', key, { query: saga.query, language: 'pt-BR' }), fetchImpl).catch(() => null);
+    const collection = (found?.results || []).find(item => item.name?.toLowerCase().includes(saga.query.toLowerCase())) || (found?.results || [])[0];
+    if (!collection) return [];
+    const detail = await jsonFetch(tmdbUrl(`/collection/${collection.id}`, key, { language: 'pt-BR' }), fetchImpl).catch(() => null);
+    const parts = (detail?.parts || [])
+      .filter(part => part.poster_path && part.release_date)
+      .sort((a, b) => a.release_date.localeCompare(b.release_date));
+    sagaCache.set(saga.query, await buildMetas('movie', parts, key, origin, fetchImpl));
+  }
+  return sagaCache.get(saga.query);
+}
+
 async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch) {
   if (!key) throw new Error('TMDB_API_KEY não configurada');
   if (SOAP_NETWORKS[catalogId]) return getSoapByNetwork(SOAP_NETWORKS[catalogId], skip, key, origin, fetchImpl);
+  if (SAGAS[catalogId]) return getSaga(SAGAS[catalogId], key, origin, fetchImpl);
   if (catalogId === 'classificacao-malhacao-anos') return getMalhacao(skip, key, origin, fetchImpl);
   const isErotic = catalogId === 'classificacao-eroticos-18-v2' || catalogId === 'classificacao-eroticas-18-v2';
   const isDubbed = catalogId === 'classificacao-dublado-ptbr';
@@ -594,12 +647,13 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   const isTrueStory = catalogId === 'classificacao-fatos-reais';
   const decadeMatch = catalogId.match(/^classificacao-classicos-(70|80|90|2000)$/);
   const decadeStart = decadeMatch ? (decadeMatch[1] === '2000' ? 2000 : 1900 + Number(decadeMatch[1])) : null;
+  const isSpecial = catalogId === 'classificacao-especial';
   const topRatedBand = catalogId.startsWith('classificacao-bem-avaliados-')
     ? CATALOG_BANDS.find(b => `classificacao-bem-avaliados-${b.id}` === catalogId)
     : null;
   const band = isErotic
     ? { id: 'eroticos-18', name: 'Eróticos 18+', cert: '18', mode: 'exact' }
-    : isDubbed || isBrazilian || isFinishedSeries || isSoapOpera || isNostalgia || isTrendingBR || isAnimeDubbed || isTrueStory || decadeStart
+    : isDubbed || isBrazilian || isFinishedSeries || isSoapOpera || isNostalgia || isTrendingBR || isAnimeDubbed || isTrueStory || decadeStart || isSpecial
       ? { id: catalogId, name: catalogId, cert: '', mode: 'none' }
       : topRatedBand || CATALOG_BANDS.find(b => `classificacao-${b.id}` === catalogId);
   if (!band) return null;
@@ -680,6 +734,18 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
     params['primary_release_date.lte'] = `${decadeStart + 9}-12-31`;
     params['vote_count.gte'] = '200';
     params['vote_average.gte'] = '7';
+  }
+  if (isSpecial) {
+    const special = currentSpecial();
+    if (special.kids) {
+      params.with_genres = '16,10751';
+      params['certification.lte'] = '10';
+    } else {
+      delete params.certification_country;
+      const keywordIds = await resolveKeywords(`special-${special.name}`, special.keywords || [], key, fetchImpl);
+      if (keywordIds.length) params.with_keywords = keywordIds.join('|');
+      params['vote_count.gte'] = '20';
+    }
   }
   if (isErotic) {
     // Clássicos do gênero (ex.: anos 70) muitas vezes não têm classificação
