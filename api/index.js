@@ -62,7 +62,7 @@ const SAGAS = {
   'classificacao-saga-era-do-gelo': { name: 'A Era do Gelo', query: 'Ice Age' },
   'classificacao-saga-resident-evil': { name: 'Resident Evil', query: 'Resident Evil' },
   'classificacao-saga-invocacao-do-mal': { name: 'Invocação do Mal', query: 'The Conjuring' },
-  'classificacao-saga-panico': { name: 'Pânico', query: 'Pânico' },
+  'classificacao-saga-panico-v2': { name: 'Pânico', query: 'Pânico' },
   'classificacao-saga-halloween': { name: 'Halloween', query: 'Halloween' },
   'classificacao-saga-sexta-feira-13': { name: 'Sexta-Feira 13', query: 'Sexta-Feira 13' },
   'classificacao-saga-a-hora-do-pesadelo': { name: 'A Hora do Pesadelo', query: 'A Nightmare on Elm Street' },
