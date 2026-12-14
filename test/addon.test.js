@@ -111,7 +111,7 @@ test('manifesto, rotas e erro de configuração via HTTP', async () => {
     assert.equal(man.id, manifest.id);
     assert.equal(man.version, '4.26.0');
     assert.equal(man.catalogs.length, 22);
-    assert.ok(man.catalogs.some(c => c.type === 'movie' && c.id === 'classificacao-ate-12'));
+    assert.ok(man.catalogs.some(c => c.type === 'movie' && c.id === 'classificacao-filmes-idade'));
     const missing = await fetch(`${base}/meta/movie/tt0000001.json`);
     assert.equal(missing.status, 503);
     const notFound = await fetch(`${base}/qualquer`);
