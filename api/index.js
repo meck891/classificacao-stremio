@@ -89,7 +89,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.20.0',
+  version: '4.21.0',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, fileiras por idade e dublado PT-BR com selo no pôster, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -706,51 +706,212 @@ async function getCollectionMeta(slug, key, origin, fetchImpl = fetch) {
   };
 }
 
-// Clássicos da TV aberta brasileira, curadoria manual por ID do IMDb.
+// Clássicos da TV aberta brasileira, curadoria manual por título e ano.
 const PINNED_CATALOGS = {
   'classificacao-sessao-da-tarde': [
-    'tt0091042', // Curtindo a Vida Adoidado
-    'tt0099785', // Esqueceram de Mim
-    'tt0086960', // Um Tira da Pesada
-    'tt0088763', // De Volta para o Futuro
-    'tt0099653', // Ghost: Do Outro Lado da Vida
-    'tt0100405', // Uma Linda Mulher
-    'tt0092890', // Dirty Dancing
-    'tt0087538', // Karatê Kid
-    'tt0089218', // Os Goonies
-    'tt0080464', // A Lagoa Azul
-    'tt0099487', // Edward Mãos de Tesoura
-    'tt0105417', // Mudança de Hábito
-    'tt0110475', // O Máskara
-    'tt0106977', // Ace Ventura
-    'tt0109686', // Debi & Loide
-    'tt0113497', // Jumanji
-    'tt0117008', // Matilda
-    'tt0103786', // Beethoven
-    'tt0106965', // Free Willy
-    'tt0101272'  // A Família Addams
+    ['Ferris Bueller\'s Day Off', 1986],
+    ['Home Alone', 1990],
+    ['Beverly Hills Cop', 1984],
+    ['Back to the Future', 1985],
+    ['Ghost', 1990],
+    ['Pretty Woman', 1990],
+    ['Dirty Dancing', 1987],
+    ['The Karate Kid', 1984],
+    ['The Goonies', 1985],
+    ['The Blue Lagoon', 1980],
+    ['Edward Scissorhands', 1990],
+    ['Sister Act', 1992],
+    ['The Mask', 1994],
+    ['Ace Ventura: Pet Detective', 1994],
+    ['Dumb and Dumber', 1994],
+    ['Jumanji', 1995],
+    ['Matilda', 1996],
+    ['Beethoven', 1992],
+    ['Free Willy', 1993],
+    ['The Addams Family', 1991],
+    ['Mrs. Doubtfire', 1993],
+    ['Hook', 1991],
+    ['Honey, I Shrunk the Kids', 1989],
+    ['The NeverEnding Story', 1984],
+    ['Labyrinth', 1986],
+    ['Willow', 1988],
+    ['Short Circuit', 1986],
+    ['Batteries Not Included', 1987],
+    ['Cocoon', 1985],
+    ['Mannequin', 1987],
+    ['Overboard', 1987],
+    ['Planes, Trains and Automobiles', 1987],
+    ['Uncle Buck', 1989],
+    ['The Great Outdoors', 1988],
+    ['Twins', 1988],
+    ['Kindergarten Cop', 1990],
+    ['Problem Child', 1990],
+    ['Look Who\'s Talking', 1989],
+    ['Three Men and a Baby', 1987],
+    ['Big', 1988],
+    ['Splash', 1984],
+    ['Teen Wolf', 1985],
+    ['Weird Science', 1985],
+    ['Sixteen Candles', 1984],
+    ['The Breakfast Club', 1985],
+    ['St. Elmo\'s Fire', 1985],
+    ['Footloose', 1984],
+    ['Flashdance', 1983],
+    ['Top Gun', 1986],
+    ['Cocktail', 1988],
+    ['Days of Thunder', 1990],
+    ['The Bodyguard', 1992],
+    ['Sleepless in Seattle', 1993],
+    ['Groundhog Day', 1993],
+    ['Father of the Bride', 1991],
+    ['Home Alone 2: Lost in New York', 1992],
+    ['Dennis the Menace', 1993],
+    ['The Sandlot', 1993],
+    ['Angels in the Outfield', 1994],
+    ['Richie Rich', 1994],
+    ['Casper', 1995],
+    ['Babe', 1995],
+    ['101 Dalmatians', 1996],
+    ['Space Jam', 1996],
+    ['Flubber', 1997],
+    ['George of the Jungle', 1997],
+    ['The Parent Trap', 1998],
+    ['Inspector Gadget', 1999],
+    ['Stuart Little', 1999],
+    ['My Girl', 1991],
+    ['Now and Then', 1995],
+    ['Hocus Pocus', 1993],
+    ['The Witches', 1990],
+    ['Beetlejuice', 1988],
+    ['Gremlins', 1984],
+    ['E.T. the Extra-Terrestrial', 1982],
+    ['The Princess Bride', 1987],
+    ['Stand by Me', 1986],
+    ['Flight of the Navigator', 1986],
+    ['Explorers', 1985],
+    ['The Last Starfighter', 1984],
+    ['WarGames', 1983],
+    ['Tron', 1982],
+    ['Short Circuit 2', 1988],
+    ['Harry and the Hendersons', 1987],
+    ['Mac and Me', 1988],
+    ['The Monster Squad', 1987],
+    ['Little Monsters', 1989],
+    ['Drop Dead Fred', 1991],
+    ['Coneheads', 1993],
+    ['The Flintstones', 1994],
+    ['Baby\'s Day Out', 1994],
+    ['Blank Check', 1994],
+    ['Andre', 1994],
+    ['Black Beauty', 1994],
+    ['Lassie', 1994],
+    ['Monkey Trouble', 1994],
+    ['Getting Even with Dad', 1994],
+    ['North', 1994],
+    ['Little Big League', 1994],
+    ['The Next Karate Kid', 1994]
   ],
   'classificacao-cinema-em-casa-v3': [
-    'tt0083944', // Rambo: Programado para Matar
-    'tt0075148', // Rocky: Um Lutador
-    'tt0088247', // O Exterminador do Futuro
-    'tt0093773', // O Predador
-    'tt0095016', // Duro de Matar
-    'tt0093409', // Máquina Mortífera
-    'tt0093870', // RoboCop
-    'tt0088944', // Comando para Matar
-    'tt0090859', // Cobra
-    'tt0097659', // Kickboxer
-    'tt0092675', // O Grande Dragão Branco
-    'tt0093692', // Falcão: O Campeão dos Campeões
-    'tt0098439', // Tango & Cash
-    'tt0105690', // Força em Alerta
-    'tt0103064', // O Exterminador do Futuro 2
-    'tt0105698', // Soldado Universal
-    'tt0107362', // O Último Grande Herói
-    'tt0110912', // Pulp Fiction
-    'tt0113277', // Fogo Contra Fogo
-    'tt0111257'  // Speed: Velocidade Máxima
+    ['First Blood', 1982],
+    ['Rocky', 1976],
+    ['The Terminator', 1984],
+    ['Predator', 1987],
+    ['Die Hard', 1988],
+    ['Lethal Weapon', 1987],
+    ['RoboCop', 1987],
+    ['Commando', 1985],
+    ['Cobra', 1986],
+    ['Kickboxer', 1989],
+    ['Bloodsport', 1988],
+    ['Over the Top', 1987],
+    ['Tango & Cash', 1989],
+    ['Under Siege', 1992],
+    ['Terminator 2: Judgment Day', 1991],
+    ['Universal Soldier', 1992],
+    ['Last Action Hero', 1993],
+    ['Pulp Fiction', 1994],
+    ['Heat', 1995],
+    ['Speed', 1994],
+    ['Rambo: First Blood Part II', 1985],
+    ['Rambo III', 1988],
+    ['Rocky II', 1979],
+    ['Rocky III', 1982],
+    ['Rocky IV', 1985],
+    ['Predator 2', 1990],
+    ['Die Hard 2', 1990],
+    ['Lethal Weapon 2', 1989],
+    ['Lethal Weapon 3', 1992],
+    ['RoboCop 2', 1990],
+    ['Total Recall', 1990],
+    ['The Running Man', 1987],
+    ['Red Heat', 1988],
+    ['Raw Deal', 1986],
+    ['Death Wish', 1974],
+    ['Missing in Action', 1984],
+    ['Invasion U.S.A.', 1985],
+    ['The Delta Force', 1986],
+    ['American Ninja', 1985],
+    ['Enter the Dragon', 1973],
+    ['The Big Boss', 1971],
+    ['Fist of Fury', 1972],
+    ['Way of the Dragon', 1972],
+    ['Game of Death', 1978],
+    ['Police Story', 1985],
+    ['Project A', 1983],
+    ['Armour of God', 1986],
+    ['Twin Dragons', 1992],
+    ['Hard Boiled', 1992],
+    ['The Killer', 1989],
+    ['A Better Tomorrow', 1986],
+    ['Once a Thief', 1991],
+    ['City Hunter', 1993],
+    ['Rumble in the Bronx', 1995],
+    ['First Strike', 1996],
+    ['Mr. Nice Guy', 1997],
+    ['Rush Hour', 1998],
+    ['Lethal Weapon 4', 1998],
+    ['Blade', 1998],
+    ['The Matrix', 1999],
+    ['Face/Off', 1997],
+    ['Con Air', 1997],
+    ['The Rock', 1996],
+    ['Broken Arrow', 1996],
+    ['Eraser', 1996],
+    ['Executive Decision', 1996],
+    ['The Long Kiss Goodnight', 1996],
+    ['Die Hard: With a Vengeance', 1995],
+    ['Bad Boys', 1995],
+    ['Desperado', 1995],
+    ['GoldenEye', 1995],
+    ['True Lies', 1994],
+    ['The Specialist', 1994],
+    ['Demolition Man', 1993],
+    ['Cliffhanger', 1993],
+    ['Hard Target', 1993],
+    ['Point Break', 1991],
+    ['Out for Justice', 1991],
+    ['Marked for Death', 1990],
+    ['Hard to Kill', 1990],
+    ['Road House', 1989],
+    ['Lock Up', 1989],
+    ['Above the Law', 1988],
+    ['Action Jackson', 1988],
+    ['The Presidio', 1988],
+    ['Extreme Prejudice', 1987],
+    ['Wanted: Dead or Alive', 1986],
+    ['The Hitcher', 1986],
+    ['Runaway Train', 1985],
+    ['Year of the Dragon', 1985],
+    ['Beverly Hills Cop II', 1987],
+    ['48 Hrs.', 1982],
+    ['Another 48 Hrs.', 1990],
+    ['Red Scorpion', 1988],
+    ['The Punisher', 1989],
+    ['Darkman', 1990],
+    ['Timecop', 1994],
+    ['Sudden Death', 1995],
+    ['The Quest', 1996],
+    ['Maximum Risk', 1996]
   ]
 };
 
@@ -758,11 +919,15 @@ const pinnedCache = new Map();
 
 async function getPinned(catalogId, skip, key, origin, fetchImpl = fetch) {
   if (!pinnedCache.has(catalogId)) {
-    const items = await Promise.all(PINNED_CATALOGS[catalogId].map(async imdbId => {
-      const data = await jsonFetch(tmdbUrl(`/find/${imdbId}`, key, { external_source: 'imdb_id', language: 'pt-BR' }), fetchImpl).catch(() => null);
-      return data?.movie_results?.[0] || null;
+    const items = await Promise.all(PINNED_CATALOGS[catalogId].map(async ([title, year]) => {
+      const data = await jsonFetch(tmdbUrl('/search/movie', key, { query: title, year: String(year), language: 'pt-BR' }), fetchImpl).catch(() => null);
+      const results = data?.results || [];
+      return results.find(item => item.poster_path && (item.release_date || '').startsWith(String(year)))
+        || results.find(item => item.poster_path) || null;
     }));
-    pinnedCache.set(catalogId, await buildMetas('movie', items.filter(item => item?.poster_path), key, origin, fetchImpl));
+    const seen = new Set();
+    const unique = items.filter(item => item && !seen.has(item.id) && seen.add(item.id));
+    pinnedCache.set(catalogId, await buildMetas('movie', unique, key, origin, fetchImpl));
   }
   const metas = pinnedCache.get(catalogId);
   const page = Math.floor((Number(skip) || 0) / 20);
