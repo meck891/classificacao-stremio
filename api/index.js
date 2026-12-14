@@ -89,7 +89,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.27.0',
+  version: '4.28.0',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, fileiras por idade e dublado PT-BR com selo no pôster, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -113,7 +113,7 @@ const manifest = {
     { type: 'movie', id: 'classificacao-especial', name: currentSpecial().name, extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-sessao-da-tarde', name: 'Filmes · Sessão da Tarde', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-cinema-em-casa-v3', name: 'Filmes · Cinema em Casa', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-por-genero', name: 'Filmes por Gênero', extra: [{ name: 'genre', options: ['Slasher (assassino em série)', 'Terror', 'Pra Chorar', 'Comédia', 'Ação', 'Suspense', 'Ficção Científica', 'Fantasia', 'Animação', 'Para a Família', 'Crime e Máfia', 'Guerra', 'Faroeste', 'Romance', 'Musical', 'Documentários', 'Super-Heróis', 'Zumbis', 'Vampiros', 'Artes Marciais', 'Baseado em Livro', 'Viagem no Tempo', 'Fim do Mundo', 'Tubarões e Monstros do Mar', 'Prisão e Fuga', 'Vingança', 'Serial Killer', 'Exorcismo e Possessão', 'Casa Mal-Assombrada', 'Palhaço Assassino', 'Boneco Assassino', 'Dinossauros', 'Robôs e Inteligência Artificial', 'Alienígenas e Invasão', 'Pandemia e Vírus', 'Assalto e Roubo', 'Sobrevivência', 'Ilha Deserta e Náufrago', 'Desastre Natural', 'Avião Caindo', 'Esporte', 'Futebol', 'Filmes de Cachorro', 'Piratas e Tesouro', 'Samurai', 'Colegial e Adolescente', 'Segunda Guerra Mundial', 'Amor Proibido', 'Mãe e Filho (pra chorar)', 'Pai e Filho', 'Superação', 'Mente, Sonho e Realidade', 'Amor e Tempo', 'Halloween', 'Filmes de Natal'] }, { name: 'skip' }] },
+    { type: 'series', id: 'classificacao-generos', name: 'Filmes por Gênero (coletâneas)', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-colecoes', name: 'Coleções de Filmes (sagas completas)', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-novelas-estrangeiras-dubladas', name: 'Séries · Novelas Estrangeiras Dubladas', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-novelas-globo', name: 'Séries · Novelas da Globo', extra: [{ name: 'skip' }] },
@@ -1299,10 +1299,7 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   }
   if (SOAP_NETWORKS[catalogId]) return getSoapByNetwork(SOAP_NETWORKS[catalogId], skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-colecoes') return getCollections(skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-por-genero') {
-    const slug = Object.entries(GENRES).find(([, g]) => g.name === skip)?.[0] || 'terror';
-    return getGenreFilms(slug, key, origin, fetchImpl);
-  }
+  if (catalogId === 'classificacao-generos') return getGenres(skip, key, origin, fetchImpl);
   if (PINNED_CATALOGS[catalogId]) return getPinned(catalogId, skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-novelas-estrangeiras-dubladas') return getForeignSoaps(skip, key, origin, fetchImpl);
   if (SAGAS[catalogId]) return getSaga(SAGAS[catalogId], key, origin, fetchImpl);
