@@ -89,7 +89,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.24.0',
+  version: '4.24.1',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, fileiras por idade e dublado PT-BR com selo no pôster, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -1245,7 +1245,7 @@ async function getGenreFilms(slug, key, origin, fetchImpl = fetch) {
   const genre = GENRES[slug];
   if (!genre) return [];
   const params = {
-    language: 'pt-BR', region: 'BR', sort_by: 'popularity.desc',
+    language: 'pt-BR', region: 'BR', sort_by: 'vote_count.desc',
     'vote_count.gte': '200', page: '1'
   };
   if (genre.genres) params.with_genres = genre.genres;
