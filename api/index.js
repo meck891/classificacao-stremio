@@ -14,7 +14,7 @@ const CATALOG_BANDS = [
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.12.1',
+  version: '4.13.0',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, fileiras por idade e dublado PT-BR com selo no pôster, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -51,8 +51,27 @@ const manifest = {
       extra: [{ name: 'skip' }]
     }))
   ],
+  logo: 'https://classificacao-stremio.vercel.app/logo.svg',
+  background: 'https://classificacao-stremio.vercel.app/logo.svg',
   behaviorHints: { configurable: false }
 };
+
+const LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+<stop offset="0" stop-color="#241447"/><stop offset="1" stop-color="#0e0a24"/>
+</linearGradient></defs>
+<rect width="512" height="512" rx="96" fill="url(#g)"/>
+<circle cx="256" cy="205" r="118" fill="none" stroke="#ffffff" stroke-opacity="0.25" stroke-width="6"/>
+<polygon points="228,150 228,260 322,205" fill="#ffffff"/>
+<text x="256" y="395" font-family="Arial, Helvetica, sans-serif" font-size="72" font-weight="bold" fill="#ffffff" text-anchor="middle" letter-spacing="6">BR</text>
+<g font-family="Arial, Helvetica, sans-serif" font-size="26" font-weight="bold" text-anchor="middle">
+<rect x="56" y="425" width="58" height="48" rx="10" fill="#00a651"/><text x="85" y="458" fill="#ffffff">L</text>
+<rect x="124" y="425" width="58" height="48" rx="10" fill="#0095d9"/><text x="153" y="458" fill="#ffffff">10</text>
+<rect x="192" y="425" width="58" height="48" rx="10" fill="#f7941e"/><text x="221" y="458" fill="#ffffff">12</text>
+<rect x="260" y="425" width="58" height="48" rx="10" fill="#ed1c24"/><text x="289" y="458" fill="#ffffff">14</text>
+<rect x="328" y="425" width="58" height="48" rx="10" fill="#111111" stroke="#ffffff" stroke-opacity="0.4"/><text x="357" y="458" fill="#ffffff">16</text>
+<rect x="396" y="425" width="58" height="48" rx="10" fill="#111111" stroke="#ed1c24" stroke-width="3"/><text x="425" y="458" fill="#ffffff">18</text>
+</g></svg>`;
 
 class UpstreamError extends Error {}
 
@@ -653,6 +672,13 @@ async function handler(req, res) {
   const path = rawPath.replace(/^\/publico(?=\/)/, '');
   if (rawPath.startsWith('/publico/') && path.includes('erotic')) return send(res, 404, { error: 'Rota não encontrada' });
   if (path === '/' || path === '/manifest.json') return send(res, 200, manifest);
+  if (path === '/logo.svg') {
+    res.statusCode = 200;
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Content-Type', 'image/svg+xml');
+    res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
+    return res.end(LOGO_SVG);
+  }
   const posterMatch = path.match(/^\/poster\/(L|6|10|12|14|16|18)\/(w185|w342|w500)(\/[\w.-]+\.jpg)$/);
   if (posterMatch) {
     try {
