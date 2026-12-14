@@ -89,7 +89,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.24.1',
+  version: '4.24.2',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, fileiras por idade e dublado PT-BR com selo no pôster, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -1460,7 +1460,7 @@ async function handler(req, res) {
   if (rawPath === '/stats.json') return send(res, 200, accessStats);
   countAccess(rawPath);
   if (rawPath === '/publico' || rawPath === '/publico/' || rawPath === '/publico/manifest.json') return send(res, 200, manifestPublic);
-  const path = rawPath.replace(/^\/publico(?=\/)/, '');
+  const path = decodeURIComponent(rawPath.replace(/^\/publico(?=\/)/, ''));
   if (rawPath.startsWith('/publico/') && path.includes('erotic')) return send(res, 404, { error: 'Rota não encontrada' });
   if (path === '/' || path === '/manifest.json') return send(res, 200, manifest);
   if (path === '/logo.svg') {
