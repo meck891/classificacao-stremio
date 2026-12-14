@@ -89,12 +89,12 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.22.0',
+  version: '4.23.0',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, fileiras por idade e dublado PT-BR com selo no pôster, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
   types: ['movie', 'series'],
-  idPrefixes: ['tt', 'colecao:'],
+  idPrefixes: ['tt', 'colecao:', 'genero:'],
   catalogs: [
     ...['movie', 'series'].flatMap(type => CATALOG_BANDS.map(band => ({
       type,
@@ -113,6 +113,7 @@ const manifest = {
     { type: 'movie', id: 'classificacao-especial', name: currentSpecial().name, extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-sessao-da-tarde', name: 'Filmes · Sessão da Tarde', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-cinema-em-casa-v3', name: 'Filmes · Cinema em Casa', extra: [{ name: 'skip' }] },
+    { type: 'series', id: 'classificacao-generos', name: 'Filmes por Gênero (coletâneas)', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-colecoes', name: 'Coleções de Filmes (sagas completas)', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-novelas-estrangeiras-dubladas', name: 'Séries · Novelas Estrangeiras Dubladas', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-novelas-globo', name: 'Séries · Novelas da Globo', extra: [{ name: 'skip' }] },
@@ -1159,10 +1160,105 @@ async function getForeignSoaps(skip, key, origin, fetchImpl = fetch) {
   return metas.slice(page * 20, page * 20 + 20);
 }
 
+// Coletâneas por gênero/tema: uma fileira só, clicou abre os mais famosos.
+const GENRES = {
+  slasher: { name: 'Slasher (assassino em série)', keywords: ['slasher'] },
+  terror: { name: 'Terror', genres: '27' },
+  'pra-chorar': { name: 'Pra Chorar', genres: '18,10749', voteAverage: '7.5' },
+  comedia: { name: 'Comédia', genres: '35' },
+  acao: { name: 'Ação', genres: '28' },
+  suspense: { name: 'Suspense', genres: '53' },
+  'ficcao-cientifica': { name: 'Ficção Científica', genres: '878' },
+  fantasia: { name: 'Fantasia', genres: '14' },
+  animacao: { name: 'Animação', genres: '16' },
+  familia: { name: 'Para a Família', genres: '10751' },
+  crime: { name: 'Crime e Máfia', genres: '80' },
+  guerra: { name: 'Guerra', genres: '10752' },
+  faroeste: { name: 'Faroeste', genres: '37' },
+  romance: { name: 'Romance', genres: '10749' },
+  musical: { name: 'Musical', genres: '10402' },
+  documentario: { name: 'Documentários', genres: '99' },
+  'super-heroi': { name: 'Super-Heróis', keywords: ['superhero'] },
+  zumbi: { name: 'Zumbis', keywords: ['zombie'] },
+  vampiro: { name: 'Vampiros', keywords: ['vampire'] },
+  'artes-marciais': { name: 'Artes Marciais', keywords: ['martial arts'] },
+  'baseado-livro': { name: 'Baseado em Livro', keywords: ['based on novel or book'] },
+  'viagem-tempo': { name: 'Viagem no Tempo', keywords: ['time travel'] },
+  'fim-do-mundo': { name: 'Fim do Mundo', keywords: ['post-apocalyptic', 'apocalypse'] },
+  tubarao: { name: 'Tubarões e Monstros do Mar', keywords: ['shark'] },
+  natal: { name: 'Filmes de Natal', keywords: ['christmas'] }
+};
+
+async function getGenres(skip, key, origin, fetchImpl = fetch) {
+  const entries = Object.entries(GENRES);
+  const page = Math.floor((Number(skip) || 0) / 20);
+  const slice = entries.slice(page * 20, page * 20 + 20);
+  const metas = [];
+  for (const [slug, genre] of slice) {
+    const films = await getGenreFilms(slug, key, origin, fetchImpl);
+    metas.push({
+      id: `genero:${slug}`,
+      type: 'series',
+      name: genre.name,
+      poster: films[0]?.poster,
+      posterShape: 'poster',
+      description: `Os filmes mais famosos de ${genre.name.toLowerCase()}, em ordem de popularidade. Abra para ver a coletânea.`
+    });
+  }
+  return metas;
+}
+
+const genreCache = new Map();
+
+async function getGenreFilms(slug, key, origin, fetchImpl = fetch) {
+  if (genreCache.has(slug)) return genreCache.get(slug);
+  const genre = GENRES[slug];
+  if (!genre) return [];
+  const params = {
+    language: 'pt-BR', region: 'BR', sort_by: 'popularity.desc',
+    'vote_count.gte': '200', page: '1'
+  };
+  if (genre.genres) params.with_genres = genre.genres;
+  if (genre.voteAverage) params['vote_average.gte'] = genre.voteAverage;
+  if (genre.keywords) {
+    const ids = await resolveKeywords(`genre-${slug}`, genre.keywords, key, fetchImpl);
+    if (ids.length) params.with_keywords = ids.join('|');
+  }
+  const discover = await jsonFetch(tmdbUrl('/discover/movie', key, params), fetchImpl);
+  const results = (discover.results || []).filter(item => item.poster_path);
+  const metas = await buildMetas('movie', results, key, origin, fetchImpl);
+  genreCache.set(slug, metas);
+  return metas;
+}
+
+async function getGenreMeta(slug, key, origin, fetchImpl = fetch) {
+  const genre = GENRES[slug];
+  if (!genre) return null;
+  const films = await getGenreFilms(slug, key, origin, fetchImpl);
+  return {
+    id: `genero:${slug}`,
+    type: 'series',
+    name: genre.name,
+    poster: films[0]?.poster,
+    posterShape: 'poster',
+    description: `Coletânea de ${genre.name.toLowerCase()}: os mais famosos primeiro, com selo de classificação indicativa no pôster.`,
+    videos: films.map((film, index) => ({
+      id: film.id,
+      title: film.name,
+      season: 1,
+      episode: index + 1,
+      released: film.releaseInfo ? `${film.releaseInfo}-01-01T00:00:00.000Z` : undefined,
+      thumbnail: film.poster,
+      overview: film.description
+    }))
+  };
+}
+
 async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch) {
   if (!key) throw new Error('TMDB_API_KEY não configurada');
   if (SOAP_NETWORKS[catalogId]) return getSoapByNetwork(SOAP_NETWORKS[catalogId], skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-colecoes') return getCollections(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-generos') return getGenres(skip, key, origin, fetchImpl);
   if (PINNED_CATALOGS[catalogId]) return getPinned(catalogId, skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-novelas-estrangeiras-dubladas') return getForeignSoaps(skip, key, origin, fetchImpl);
   if (SAGAS[catalogId]) return getSaga(SAGAS[catalogId], key, origin, fetchImpl);
@@ -1364,7 +1460,8 @@ async function handler(req, res) {
   const catalogMatch = path.match(/^\/catalog\/(movie|series)\/([\w-]+)(?:\/(skip|search)=([^/]+))?\.json$/);
   const match = path.match(/^\/meta\/(movie|series)\/(tt\d+)\.json$/);
   const collectionMatch = path.match(/^\/meta\/series\/colecao:([\w-]+)\.json$/);
-  if (!catalogMatch && !match && !collectionMatch) return send(res, 404, { error: 'Rota não encontrada' });
+  const genreMatch = path.match(/^\/meta\/series\/genero:([\w-]+)\.json$/);
+  if (!catalogMatch && !match && !collectionMatch && !genreMatch) return send(res, 404, { error: 'Rota não encontrada' });
   if (!process.env.TMDB_API_KEY) return send(res, 503, { error: 'TMDB_API_KEY não configurada no servidor' });
   if (catalogMatch) {
     try {
@@ -1386,7 +1483,9 @@ async function handler(req, res) {
     const origin = `${proto}://${req.headers.host || 'localhost'}`;
     const meta = collectionMatch
       ? await getCollectionMeta(collectionMatch[1], process.env.TMDB_API_KEY, origin)
-      : await getMeta(match[1], match[2], process.env.TMDB_API_KEY);
+      : genreMatch
+        ? await getGenreMeta(genreMatch[1], process.env.TMDB_API_KEY, origin)
+        : await getMeta(match[1], match[2], process.env.TMDB_API_KEY);
     if (!meta) return send(res, 404, { error: 'Título não encontrado no TMDB' });
     res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400');
     return send(res, 200, { meta });
