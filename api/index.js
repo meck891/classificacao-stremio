@@ -89,14 +89,14 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.28.2',
+  version: '4.28.3',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, fileiras por idade e dublado PT-BR com selo no pôster, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
   types: ['movie', 'series'],
   idPrefixes: ['tt', 'colecao:', 'genero:'],
   catalogs: [
-    { type: 'series', id: 'classificacao-generos', name: 'Filmes por Gênero (coletâneas)', extra: [{ name: 'skip' }] },
+    { type: 'series', id: 'classificacao-generos-v2', name: 'Filmes por Gênero (coletâneas)', extra: [{ name: 'skip' }] },
     ...['movie', 'series'].flatMap(type => CATALOG_BANDS.map(band => ({
       type,
       id: `classificacao-${band.id}`,
@@ -1298,7 +1298,7 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   }
   if (SOAP_NETWORKS[catalogId]) return getSoapByNetwork(SOAP_NETWORKS[catalogId], skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-colecoes') return getCollections(skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-generos') return getGenres(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-generos-v2') return getGenres(skip, key, origin, fetchImpl);
   if (PINNED_CATALOGS[catalogId]) return getPinned(catalogId, skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-novelas-estrangeiras-dubladas') return getForeignSoaps(skip, key, origin, fetchImpl);
   if (SAGAS[catalogId]) return getSaga(SAGAS[catalogId], key, origin, fetchImpl);
