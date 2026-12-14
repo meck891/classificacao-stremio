@@ -1,8 +1,15 @@
 # Classificação Indicativa Brasil — addon para Stremio
 
-Addon de metadados para Stremio/Nuvio que mostra, no topo da descrição de
-filmes e séries, a classificação indicativa brasileira com o máximo de
-detalhe disponível em fontes legítimas:
+Addon de catálogo e metadados para Stremio/Nuvio que mostra, no topo da
+descrição de filmes e séries, a classificação indicativa brasileira com o
+máximo de detalhe disponível em fontes legítimas, além de fileiras por
+idade com selo no pôster, dublado PT-BR, cinema brasileiro, novelas
+brasileiras por emissora organizadas por ano, bem avaliados por idade,
+séries finalizadas e nostalgia anos 80 e 90.
+
+> Este addon é apenas um catálogo: não contém, não hospeda e não transmite
+> filmes ou séries. As fontes de reprodução vêm dos outros addons que você
+> já tem instalados.
 
 - **Faixa etária brasileira** (Livre, 6, 10, 12, 14, 16 ou 18 anos), buscada
   no TMDB pelo ID IMDb.
@@ -47,3 +54,21 @@ detalhe disponível em fontes legítimas:
 Ao receber dados do Cinemeta, o addon os preserva, incluindo episódios de
 séries. Se os episódios de uma série não estiverem disponíveis no Cinemeta,
 o addon retorna um erro temporário em vez de apresentar uma série incompleta.
+
+## Apoie o projeto
+
+Este addon é gratuito e vai continuar sendo. Ele é mantido nas horas
+vagas, e os custos de servidor e das consultas de dados saem do meu bolso.
+
+Se ele te ajudou a escolher um filme em família, a saber a idade certa
+para as crianças ou a reencontrar uma novela antiga, considere apoiar com
+qualquer valor via Pix. Não é pagamento pelo addon — é só um café para
+quem mantém ele no ar.
+
+**Chave Pix:** `a51dea70-8237-4f3a-9ac3-d040fda78770`
+
+E se tiver uma ideia de fileira nova, uma novela que faltou ou qualquer
+sugestão de melhoria, abra uma issue aqui no repositório — estou aberto a
+sugestões e leio todas. Várias fileiras daqui nasceram de pedidos assim.
+
+Obrigado por usar e por compartilhar com quem possa gostar.
