@@ -14,7 +14,7 @@ const CATALOG_BANDS = [
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.13.0',
+  version: '4.14.0',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, fileiras por idade e dublado PT-BR com selo no pôster, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -38,6 +38,16 @@ const manifest = {
     { type: 'series', id: 'classificacao-series-finalizadas', name: 'Séries · Finalizadas', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-novelas-globo', name: 'Séries · Novelas da Globo', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-novelas-sbt', name: 'Séries · Novelas do SBT', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-em-alta-brasil', name: 'Filmes · Em alta no Brasil', extra: [{ name: 'skip' }] },
+    { type: 'series', id: 'classificacao-em-alta-brasil', name: 'Séries · Em alta no Brasil', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-anime-dublado', name: 'Filmes · Anime Dublado PT-BR', extra: [{ name: 'skip' }] },
+    { type: 'series', id: 'classificacao-anime-dublado', name: 'Séries · Anime Dublado PT-BR', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-fatos-reais', name: 'Filmes · Baseado em Fatos Reais', extra: [{ name: 'skip' }] },
+    { type: 'series', id: 'classificacao-fatos-reais', name: 'Séries · Baseado em Fatos Reais', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-classicos-70', name: 'Filmes · Clássicos Anos 70', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-classicos-80', name: 'Filmes · Clássicos Anos 80', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-classicos-90', name: 'Filmes · Clássicos Anos 90', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-classicos-2000', name: 'Filmes · Clássicos Anos 2000', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-novelas-record', name: 'Séries · Novelas da Record', extra: [{ name: 'skip' }] },
     ...[
       { id: 'livre', name: 'Livre' },
@@ -344,18 +354,22 @@ async function compositePoster(imageBuffer, cert) {
     .toBuffer();
 }
 
-let eroticKeywordIds = null;
+const keywordCache = new Map();
 
-async function resolveEroticKeywords(key, fetchImpl) {
-  if (eroticKeywordIds) return eroticKeywordIds;
+async function resolveKeywords(cacheKey, queries, key, fetchImpl) {
+  if (keywordCache.has(cacheKey)) return keywordCache.get(cacheKey);
   const ids = [];
-  for (const query of ['erotic', 'erotica', 'softcore', 'hardcore', 'pornographic film', 'sexploitation', 'adult film', 'sex scene', 'nudity']) {
+  for (const query of queries) {
     const found = await jsonFetch(tmdbUrl('/search/keyword', key, { query }), fetchImpl).catch(() => null);
     const match = found?.results?.find(item => item.name?.toLowerCase() === query);
     if (match) ids.push(match.id);
   }
-  eroticKeywordIds = ids;
+  keywordCache.set(cacheKey, ids);
   return ids;
+}
+
+function resolveEroticKeywords(key, fetchImpl) {
+  return resolveKeywords('erotic', ['erotic', 'erotica', 'softcore', 'hardcore', 'pornographic film', 'sexploitation', 'adult film', 'sex scene', 'nudity'], key, fetchImpl);
 }
 
 // Clássicos do gênero que o usuário pediu para garantir na fileira,
@@ -575,12 +589,17 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   const isNostalgia = catalogId === 'classificacao-nostalgia-80-90';
   const isFinishedSeries = catalogId === 'classificacao-series-finalizadas';
   const isSoapOpera = catalogId === 'classificacao-novelas-brasileiras';
+  const isTrendingBR = catalogId === 'classificacao-em-alta-brasil';
+  const isAnimeDubbed = catalogId === 'classificacao-anime-dublado';
+  const isTrueStory = catalogId === 'classificacao-fatos-reais';
+  const decadeMatch = catalogId.match(/^classificacao-classicos-(70|80|90|2000)$/);
+  const decadeStart = decadeMatch ? (decadeMatch[1] === '2000' ? 2000 : 1900 + Number(decadeMatch[1])) : null;
   const topRatedBand = catalogId.startsWith('classificacao-bem-avaliados-')
     ? CATALOG_BANDS.find(b => `classificacao-bem-avaliados-${b.id}` === catalogId)
     : null;
   const band = isErotic
     ? { id: 'eroticos-18', name: 'Eróticos 18+', cert: '18', mode: 'exact' }
-    : isDubbed || isBrazilian || isFinishedSeries || isSoapOpera || isNostalgia
+    : isDubbed || isBrazilian || isFinishedSeries || isSoapOpera || isNostalgia || isTrendingBR || isAnimeDubbed || isTrueStory || decadeStart
       ? { id: catalogId, name: catalogId, cert: '', mode: 'none' }
       : topRatedBand || CATALOG_BANDS.find(b => `classificacao-${b.id}` === catalogId);
   if (!band) return null;
@@ -631,6 +650,36 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
     params.with_original_language = 'pt';
     params.with_origin_country = 'BR';
     params['vote_count.gte'] = '5';
+  }
+  if (isTrendingBR) {
+    // Popularidade entre o que está em streaming no Brasil (flatrate):
+    // aproxima "o que o país está assistindo" com os dados do TMDB.
+    delete params.certification_country;
+    params.watch_region = 'BR';
+    params.with_watch_monetization_types = 'flatrate';
+  }
+  if (isAnimeDubbed) {
+    // Animação japonesa em streaming no Brasil com versão PT-BR cadastrada
+    // (mesmo sinal de dublagem da fileira Dublado PT-BR).
+    delete params.certification_country;
+    params.with_genres = '16';
+    params.with_original_language = 'ja';
+    params.with_translations = 'pt-BR';
+    params.watch_region = 'BR';
+    params.with_watch_monetization_types = 'flatrate';
+    params['vote_count.gte'] = '20';
+  }
+  if (isTrueStory) {
+    delete params.certification_country;
+    const keywordIds = await resolveKeywords('true-story', ['based on true story', 'true story', 'based on a true story'], key, fetchImpl);
+    if (keywordIds.length) params.with_keywords = keywordIds.join('|');
+  }
+  if (decadeStart) {
+    delete params.certification_country;
+    params['primary_release_date.gte'] = `${decadeStart}-01-01`;
+    params['primary_release_date.lte'] = `${decadeStart + 9}-12-31`;
+    params['vote_count.gte'] = '200';
+    params['vote_average.gte'] = '7';
   }
   if (isErotic) {
     // Clássicos do gênero (ex.: anos 70) muitas vezes não têm classificação
