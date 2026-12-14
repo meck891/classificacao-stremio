@@ -2,10 +2,12 @@
 
 Addon de catálogo e metadados para Stremio/Nuvio que mostra, no topo da
 descrição de filmes e séries, a classificação indicativa brasileira com o
-máximo de detalhe disponível em fontes legítimas, além de fileiras por
-idade com selo no pôster, dublado PT-BR, cinema brasileiro, novelas
-brasileiras por emissora organizadas por ano, bem avaliados por idade,
-séries finalizadas e nostalgia anos 80 e 90.
+máximo de detalhe disponível em fontes legítimas, além de 81 fileiras na
+versão pública: por idade com selo no pôster, dublado PT-BR, anime
+dublado, em alta no Brasil, 49 sagas completas em ordem de lançamento,
+cinema brasileiro, novelas brasileiras por emissora organizadas por ano,
+séries finalizadas, baseado em fatos reais, clássicos por década e uma
+fileira de datas especiais que muda com a época do ano.
 
 > Este addon é apenas um catálogo: não contém, não hospeda e não transmite
 > filmes ou séries. As fontes de reprodução vêm dos outros addons que você
