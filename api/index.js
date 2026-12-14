@@ -89,7 +89,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.17.0',
+  version: '4.18.0',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, fileiras por idade e dublado PT-BR com selo no pôster, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -810,10 +810,29 @@ function send(res, status, value) {
   res.end(JSON.stringify(value));
 }
 
+// Contagem anônima de acessos: só o caminho acessado e o dia, sem IP nem
+// dado de usuário. Fica na memória do servidor (zera quando ele reinicia
+// ou em novo deploy) e subconta de propósito: respostas servidas pelo
+// cache da Vercel nem chegam aqui.
+const accessStats = { startedAt: new Date().toISOString(), days: {} };
+
+function countAccess(path) {
+  const day = new Date().toISOString().slice(0, 10);
+  const bucket = accessStats.days[day] || (accessStats.days[day] = {});
+  const key = path
+    .replace(/^\/publico(?=\/)/, '')
+    .replace(/\/(skip|search)=[^/]+/, '/$1')
+    .replace(/^\/meta\/(movie|series)\/tt\d+\.json$/, '/meta/$1')
+    .replace(/^\/poster\/.*$/, '/poster');
+  bucket[key] = (bucket[key] || 0) + 1;
+}
+
 async function handler(req, res) {
   if (req.method === 'OPTIONS') return send(res, 204, null);
   if (req.method !== 'GET') return send(res, 405, { error: 'Método não permitido' });
   const rawPath = new URL(req.url, 'http://localhost').pathname;
+  if (rawPath === '/stats.json') return send(res, 200, accessStats);
+  countAccess(rawPath);
   if (rawPath === '/publico' || rawPath === '/publico/' || rawPath === '/publico/manifest.json') return send(res, 200, manifestPublic);
   const path = rawPath.replace(/^\/publico(?=\/)/, '');
   if (rawPath.startsWith('/publico/') && path.includes('erotic')) return send(res, 404, { error: 'Rota não encontrada' });
