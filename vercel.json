@@ -1,1 +1,1 @@
-{"rewrites":[{"destination":"/api/index","source":"/(.*)"}]}
+{"headers":[{"headers":[{"key":"Cache-Control","value":"public, max-age=3600, s-maxage=21600, stale-while-revalidate=86400"}],"source":"/catalog/(.*)"},{"headers":[{"key":"Cache-Control","value":"public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400"}],"source":"/meta/(.*)"},{"headers":[{"key":"Cache-Control","value":"public, max-age=604800, s-maxage=604800, immutable"}],"source":"/poster/(.*)"}],"rewrites":[{"destination":"/api/index","source":"/(.*)"}]}
