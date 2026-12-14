@@ -112,7 +112,7 @@ const manifest = {
     { type: 'series', id: 'classificacao-series-finalizadas', name: 'Séries · Finalizadas', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-especial', name: currentSpecial().name, extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-sessao-da-tarde', name: 'Filmes · Sessão da Tarde', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-cinema-em-casa', name: 'Filmes · Cinema em Casa', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-cinema-em-casa-v2', name: 'Filmes · Cinema em Casa', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-colecoes', name: 'Coleções de Filmes (sagas completas)', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-novelas-globo', name: 'Séries · Novelas da Globo', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-novelas-sbt', name: 'Séries · Novelas do SBT', extra: [{ name: 'skip' }] },
@@ -730,7 +730,7 @@ const PINNED_CATALOGS = {
     'tt0106965', // Free Willy
     'tt0101272'  // A Família Addams
   ],
-  'classificacao-cinema-em-casa': [
+  'classificacao-cinema-em-casa-v2': [
     'tt0083944', // Rambo: Programado para Matar
     'tt0075148', // Rocky: Um Lutador
     'tt0088247', // O Exterminador do Futuro
@@ -742,12 +742,12 @@ const PINNED_CATALOGS = {
     'tt0090859', // Cobra
     'tt0097659', // Kickboxer
     'tt0092675', // O Grande Dragão Branco
-    'tt0091064', // Falcão: O Campeão dos Campeões
-    'tt0095747', // Tango & Cash
-    'tt0099422', // Força em Alerta
+    'tt0093692', // Falcão: O Campeão dos Campeões
+    'tt0098439', // Tango & Cash
+    'tt0105696', // Força em Alerta
     'tt0103064', // O Exterminador do Futuro 2
-    'tt0105112', // Soldado Universal
-    'tt0105435', // O Último Grande Herói
+    'tt0105698', // Soldado Universal
+    'tt0107362', // O Último Grande Herói
     'tt0110912', // Pulp Fiction
     'tt0113277', // Fogo Contra Fogo
     'tt0111257'  // Speed: Velocidade Máxima
