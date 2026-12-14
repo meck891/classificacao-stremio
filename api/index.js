@@ -14,7 +14,7 @@ const CATALOG_BANDS = [
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.10.0',
+  version: '4.11.0',
   name: 'Classificação Indicativa Brasil',
   description: 'Classificação indicativa brasileira e de outros países, catálogos por idade e dublado PT-BR com selo no pôster, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas.',
   resources: ['meta', 'catalog'],
@@ -370,12 +370,28 @@ async function getEroticClassics(key, origin, fetchImpl) {
   return eroticClassicsCache;
 }
 
+// Cache em memória dos detalhes por título: evita repetir consultas ao TMDB
+// para o mesmo filme/série entre fileiras e usuários.
+const detailCache = new Map();
+const DETAIL_CACHE_TTL = 24 * 60 * 60 * 1000;
+const DETAIL_CACHE_MAX = 5000;
+
+async function fetchDetail(kind, id, append, key, fetchImpl) {
+  const cacheKey = `${kind}:${id}`;
+  const cached = detailCache.get(cacheKey);
+  if (cached && Date.now() - cached.at < DETAIL_CACHE_TTL) return cached.value;
+  const value = await jsonFetch(tmdbUrl(`/${kind}/${id}`, key, { append_to_response: append }), fetchImpl).catch(() => null);
+  if (value) {
+    if (detailCache.size >= DETAIL_CACHE_MAX) detailCache.clear();
+    detailCache.set(cacheKey, { at: Date.now(), value });
+  }
+  return value;
+}
+
 async function buildMetas(type, results, key, origin, fetchImpl, fallbackCert = '') {
   const kind = type === 'movie' ? 'movie' : 'tv';
   const append = type === 'movie' ? 'external_ids,release_dates' : 'external_ids,content_ratings';
-  const details = await Promise.all(results.map(item =>
-    jsonFetch(tmdbUrl(`/${kind}/${item.id}`, key, { append_to_response: append }), fetchImpl).catch(() => null)
-  ));
+  const details = await Promise.all(results.map(item => fetchDetail(kind, item.id, append, key, fetchImpl)));
   const metas = [];
   results.forEach((item, index) => {
     const detail = details[index];
@@ -656,7 +672,7 @@ async function handler(req, res) {
         ? await getSearch(catalogMatch[1], decodeURIComponent(catalogMatch[4]), process.env.TMDB_API_KEY, origin)
         : await getCatalog(catalogMatch[1], catalogMatch[2], catalogMatch[4], process.env.TMDB_API_KEY, origin);
       if (!metas) return send(res, 404, { error: 'Catálogo não encontrado' });
-      res.setHeader('Cache-Control', 'public, max-age=300');
+      res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=21600, stale-while-revalidate=86400');
       return send(res, 200, { metas });
     } catch (error) {
       console.error('Falha ao consultar catálogo:', error instanceof UpstreamError ? error.message : error.name);
@@ -666,7 +682,7 @@ async function handler(req, res) {
   try {
     const meta = await getMeta(match[1], match[2], process.env.TMDB_API_KEY);
     if (!meta) return send(res, 404, { error: 'Título não encontrado no TMDB' });
-    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400');
     return send(res, 200, { meta });
   } catch (error) {
     // Never log request URLs: TMDB credentials are in the query string.
