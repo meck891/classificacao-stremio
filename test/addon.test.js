@@ -109,7 +109,7 @@ test('manifesto, rotas e erro de configuração via HTTP', async () => {
   try {
     const man = await (await fetch(`${base}/manifest.json`)).json();
     assert.equal(man.id, manifest.id);
-    assert.equal(man.version, '4.11.1');
+    assert.equal(man.version, '4.12.0');
     assert.equal(man.catalogs.length, 28);
     assert.ok(man.catalogs.some(c => c.type === 'movie' && c.id === 'classificacao-ate-12'));
     const missing = await fetch(`${base}/meta/movie/tt0000001.json`);
@@ -196,4 +196,11 @@ test('catálogo dublado e séries eróticas respondem', async () => {
   assert.equal(dubbed[0].poster, 'https://exemplo.app/poster/12/w342/d.jpg');
   const series = await getCatalog('series', 'classificacao-eroticas-18-v2', 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
   assert.equal(series[0].poster, 'https://exemplo.app/poster/18/w342/e.jpg');
+});
+
+test('versão pública não lista fileiras eróticas', () => {
+  const pub = handler.manifestPublic;
+  assert.equal(pub.id, 'community.classificacao.detalhada.publico');
+  assert.ok(pub.catalogs.length < manifest.catalogs.length);
+  assert.ok(pub.catalogs.every(c => !c.id.includes('erotic')));
 });

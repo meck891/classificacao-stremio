@@ -14,7 +14,7 @@ const CATALOG_BANDS = [
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.11.1',
+  version: '4.12.0',
   name: 'Classificação Indicativa Brasil',
   description: 'Classificação indicativa brasileira e de outros países, catálogos por idade e dublado PT-BR com selo no pôster, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas.',
   resources: ['meta', 'catalog'],
@@ -55,6 +55,13 @@ const manifest = {
 };
 
 class UpstreamError extends Error {}
+
+// Versão pública para listagem na comunidade: mesmas fileiras, sem as eróticas.
+const manifestPublic = {
+  ...manifest,
+  id: 'community.classificacao.detalhada.publico',
+  catalogs: manifest.catalogs.filter(catalog => !catalog.id.includes('erotic'))
+};
 
 // Explicação detalhada de cada faixa, resumida dos critérios oficiais da
 // Classificação Indicativa (violência, sexo/nudez e drogas). Descreve o que
@@ -641,7 +648,10 @@ function send(res, status, value) {
 async function handler(req, res) {
   if (req.method === 'OPTIONS') return send(res, 204, null);
   if (req.method !== 'GET') return send(res, 405, { error: 'Método não permitido' });
-  const path = new URL(req.url, 'http://localhost').pathname;
+  const rawPath = new URL(req.url, 'http://localhost').pathname;
+  if (rawPath === '/publico' || rawPath === '/publico/' || rawPath === '/publico/manifest.json') return send(res, 200, manifestPublic);
+  const path = rawPath.replace(/^\/publico(?=\/)/, '');
+  if (rawPath.startsWith('/publico/') && path.includes('erotic')) return send(res, 404, { error: 'Rota não encontrada' });
   if (path === '/' || path === '/manifest.json') return send(res, 200, manifest);
   const posterMatch = path.match(/^\/poster\/(L|6|10|12|14|16|18)\/(w185|w342|w500)(\/[\w.-]+\.jpg)$/);
   if (posterMatch) {
@@ -702,6 +712,7 @@ module.exports.getSearch = getSearch;
 module.exports.badgeSvg = badgeSvg;
 module.exports.compositePoster = compositePoster;
 module.exports.manifest = manifest;
+module.exports.manifestPublic = manifestPublic;
 
 if (require.main === module) {
   const port = Number(process.env.PORT) || 3000;
