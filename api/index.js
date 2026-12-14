@@ -89,7 +89,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.28.0',
+  version: '4.28.1',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, fileiras por idade e dublado PT-BR com selo no pôster, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -1223,18 +1223,17 @@ async function getGenres(skip, key, origin, fetchImpl = fetch) {
   const entries = Object.entries(GENRES);
   const page = Math.floor((Number(skip) || 0) / 20);
   const slice = entries.slice(page * 20, page * 20 + 20);
-  const metas = [];
-  for (const [slug, genre] of slice) {
+  const metas = await Promise.all(slice.map(async ([slug, genre]) => {
     const films = await getGenreFilms(slug, key, origin, fetchImpl);
-    metas.push({
+    return {
       id: `genero:${slug}`,
       type: 'series',
       name: genre.name,
       poster: films[0]?.poster,
       posterShape: 'poster',
       description: `Os filmes mais famosos de ${genre.name.toLowerCase()}, em ordem de popularidade. Abra para ver a coletânea.`
-    });
-  }
+    };
+  }));
   return metas;
 }
 
