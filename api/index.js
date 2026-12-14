@@ -748,7 +748,7 @@ const PINNED_CATALOGS = {
     'tt0103064', // O Exterminador do Futuro 2
     'tt0105112', // Soldado Universal
     'tt0105435', // O Último Grande Herói
-    'tt0110917', // Pulp Fiction
+    'tt0110912', // Pulp Fiction
     'tt0113277', // Fogo Contra Fogo
     'tt0111257'  // Speed: Velocidade Máxima
   ]
