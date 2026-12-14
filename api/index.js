@@ -89,7 +89,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.19.0',
+  version: '4.20.0',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, fileiras por idade e dublado PT-BR com selo no pôster, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -111,6 +111,8 @@ const manifest = {
     { type: 'movie', id: 'classificacao-cinema-brasileiro', name: 'Filmes · Cinema Brasileiro', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-series-finalizadas', name: 'Séries · Finalizadas', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-especial', name: currentSpecial().name, extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-sessao-da-tarde', name: 'Filmes · Sessão da Tarde', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-cinema-em-casa', name: 'Filmes · Cinema em Casa', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-colecoes', name: 'Coleções de Filmes (sagas completas)', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-novelas-globo', name: 'Séries · Novelas da Globo', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-novelas-sbt', name: 'Séries · Novelas do SBT', extra: [{ name: 'skip' }] },
@@ -704,10 +706,74 @@ async function getCollectionMeta(slug, key, origin, fetchImpl = fetch) {
   };
 }
 
+// Clássicos da TV aberta brasileira, curadoria manual por ID do IMDb.
+const PINNED_CATALOGS = {
+  'classificacao-sessao-da-tarde': [
+    'tt0091042', // Curtindo a Vida Adoidado
+    'tt0099785', // Esqueceram de Mim
+    'tt0086960', // Um Tira da Pesada
+    'tt0088763', // De Volta para o Futuro
+    'tt0099653', // Ghost: Do Outro Lado da Vida
+    'tt0100405', // Uma Linda Mulher
+    'tt0092890', // Dirty Dancing
+    'tt0087538', // Karatê Kid
+    'tt0089218', // Os Goonies
+    'tt0080464', // A Lagoa Azul
+    'tt0099487', // Edward Mãos de Tesoura
+    'tt0105417', // Mudança de Hábito
+    'tt0110475', // O Máskara
+    'tt0106977', // Ace Ventura
+    'tt0109686', // Debi & Loide
+    'tt0113497', // Jumanji
+    'tt0117008', // Matilda
+    'tt0103786', // Beethoven
+    'tt0106965', // Free Willy
+    'tt0101272'  // A Família Addams
+  ],
+  'classificacao-cinema-em-casa': [
+    'tt0083944', // Rambo: Programado para Matar
+    'tt0075148', // Rocky: Um Lutador
+    'tt0088247', // O Exterminador do Futuro
+    'tt0093773', // O Predador
+    'tt0095016', // Duro de Matar
+    'tt0093409', // Máquina Mortífera
+    'tt0093870', // RoboCop
+    'tt0088944', // Comando para Matar
+    'tt0090859', // Cobra
+    'tt0097659', // Kickboxer
+    'tt0092675', // O Grande Dragão Branco
+    'tt0091064', // Falcão: O Campeão dos Campeões
+    'tt0095747', // Tango & Cash
+    'tt0099422', // Força em Alerta
+    'tt0103064', // O Exterminador do Futuro 2
+    'tt0105112', // Soldado Universal
+    'tt0105435', // O Último Grande Herói
+    'tt0110917', // Pulp Fiction
+    'tt0113277', // Fogo Contra Fogo
+    'tt0111257'  // Speed: Velocidade Máxima
+  ]
+};
+
+const pinnedCache = new Map();
+
+async function getPinned(catalogId, skip, key, origin, fetchImpl = fetch) {
+  if (!pinnedCache.has(catalogId)) {
+    const items = await Promise.all(PINNED_CATALOGS[catalogId].map(async imdbId => {
+      const data = await jsonFetch(tmdbUrl(`/find/${imdbId}`, key, { external_source: 'imdb_id', language: 'pt-BR' }), fetchImpl).catch(() => null);
+      return data?.movie_results?.[0] || null;
+    }));
+    pinnedCache.set(catalogId, await buildMetas('movie', items.filter(item => item?.poster_path), key, origin, fetchImpl));
+  }
+  const metas = pinnedCache.get(catalogId);
+  const page = Math.floor((Number(skip) || 0) / 20);
+  return metas.slice(page * 20, page * 20 + 20);
+}
+
 async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch) {
   if (!key) throw new Error('TMDB_API_KEY não configurada');
   if (SOAP_NETWORKS[catalogId]) return getSoapByNetwork(SOAP_NETWORKS[catalogId], skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-colecoes') return getCollections(skip, key, origin, fetchImpl);
+  if (PINNED_CATALOGS[catalogId]) return getPinned(catalogId, skip, key, origin, fetchImpl);
   if (SAGAS[catalogId]) return getSaga(SAGAS[catalogId], key, origin, fetchImpl);
   if (catalogId === 'classificacao-malhacao-anos') return getMalhacao(skip, key, origin, fetchImpl);
   const isErotic = catalogId === 'classificacao-eroticos-18-v2' || catalogId === 'classificacao-eroticas-18-v2';
