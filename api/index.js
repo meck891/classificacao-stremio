@@ -89,12 +89,12 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.18.0',
+  version: '4.19.0',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, fileiras por idade e dublado PT-BR com selo no pôster, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
   types: ['movie', 'series'],
-  idPrefixes: ['tt'],
+  idPrefixes: ['tt', 'colecao:'],
   catalogs: [
     ...['movie', 'series'].flatMap(type => CATALOG_BANDS.map(band => ({
       type,
@@ -111,9 +111,7 @@ const manifest = {
     { type: 'movie', id: 'classificacao-cinema-brasileiro', name: 'Filmes · Cinema Brasileiro', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-series-finalizadas', name: 'Séries · Finalizadas', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-especial', name: currentSpecial().name, extra: [{ name: 'skip' }] },
-    ...Object.entries(SAGAS).map(([id, saga]) => ({
-      type: 'movie', id, name: `Filmes · Saga ${saga.name} (em ordem)`, extra: [{ name: 'skip' }]
-    })),
+    { type: 'series', id: 'classificacao-colecoes', name: 'Coleções de Filmes (sagas completas)', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-novelas-globo', name: 'Séries · Novelas da Globo', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-novelas-sbt', name: 'Séries · Novelas do SBT', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-em-alta-brasil', name: 'Filmes · Em alta no Brasil', extra: [{ name: 'skip' }] },
@@ -662,9 +660,54 @@ async function getSaga(saga, key, origin, fetchImpl = fetch) {
   return sagaCache.get(saga.query);
 }
 
+async function getCollections(skip, key, origin, fetchImpl = fetch) {
+  const entries = Object.entries(SAGAS);
+  const page = Math.floor((Number(skip) || 0) / 20);
+  const slice = entries.slice(page * 20, page * 20 + 20);
+  const metas = [];
+  for (const [id, saga] of slice) {
+    const found = await jsonFetch(tmdbUrl('/search/collection', key, { query: saga.query, language: 'pt-BR' }), fetchImpl).catch(() => null);
+    const collection = (found?.results || []).find(item => item.name?.toLowerCase().includes(saga.query.toLowerCase())) || (found?.results || [])[0];
+    metas.push({
+      id: `colecao:${id.replace('classificacao-saga-', '')}`,
+      type: 'series',
+      name: `Saga ${saga.name}`,
+      poster: collection?.poster_path ? `https://image.tmdb.org/t/p/w342${collection.poster_path}` : undefined,
+      posterShape: 'poster',
+      description: `Todos os filmes da saga ${saga.name}, em ordem de lançamento. Abra para ver a coletânea completa.`
+    });
+  }
+  return metas;
+}
+
+async function getCollectionMeta(slug, key, origin, fetchImpl = fetch) {
+  const entry = Object.entries(SAGAS).find(([id]) => id.replace('classificacao-saga-', '') === slug);
+  if (!entry) return null;
+  const [, saga] = entry;
+  const films = await getSaga(saga, key, origin, fetchImpl);
+  return {
+    id: `colecao:${slug}`,
+    type: 'series',
+    name: `Saga ${saga.name}`,
+    poster: films[0]?.poster,
+    posterShape: 'poster',
+    description: `Coletânea completa da saga ${saga.name}: ${films.length} filmes em ordem de lançamento, com selo de classificação indicativa no pôster.`,
+    videos: films.map((film, index) => ({
+      id: film.id,
+      title: film.name,
+      season: 1,
+      episode: index + 1,
+      released: film.releaseInfo ? `${film.releaseInfo}-01-01T00:00:00.000Z` : undefined,
+      thumbnail: film.poster,
+      overview: film.description
+    }))
+  };
+}
+
 async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch) {
   if (!key) throw new Error('TMDB_API_KEY não configurada');
   if (SOAP_NETWORKS[catalogId]) return getSoapByNetwork(SOAP_NETWORKS[catalogId], skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-colecoes') return getCollections(skip, key, origin, fetchImpl);
   if (SAGAS[catalogId]) return getSaga(SAGAS[catalogId], key, origin, fetchImpl);
   if (catalogId === 'classificacao-malhacao-anos') return getMalhacao(skip, key, origin, fetchImpl);
   const isErotic = catalogId === 'classificacao-eroticos-18-v2' || catalogId === 'classificacao-eroticas-18-v2';
@@ -863,7 +906,8 @@ async function handler(req, res) {
   }
   const catalogMatch = path.match(/^\/catalog\/(movie|series)\/([\w-]+)(?:\/(skip|search)=([^/]+))?\.json$/);
   const match = path.match(/^\/meta\/(movie|series)\/(tt\d+)\.json$/);
-  if (!catalogMatch && !match) return send(res, 404, { error: 'Rota não encontrada' });
+  const collectionMatch = path.match(/^\/meta\/series\/colecao:([\w-]+)\.json$/);
+  if (!catalogMatch && !match && !collectionMatch) return send(res, 404, { error: 'Rota não encontrada' });
   if (!process.env.TMDB_API_KEY) return send(res, 503, { error: 'TMDB_API_KEY não configurada no servidor' });
   if (catalogMatch) {
     try {
@@ -881,7 +925,11 @@ async function handler(req, res) {
     }
   }
   try {
-    const meta = await getMeta(match[1], match[2], process.env.TMDB_API_KEY);
+    const proto = req.headers['x-forwarded-proto'] || 'https';
+    const origin = `${proto}://${req.headers.host || 'localhost'}`;
+    const meta = collectionMatch
+      ? await getCollectionMeta(collectionMatch[1], process.env.TMDB_API_KEY, origin)
+      : await getMeta(match[1], match[2], process.env.TMDB_API_KEY);
     if (!meta) return send(res, 404, { error: 'Título não encontrado no TMDB' });
     res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400');
     return send(res, 200, { meta });
