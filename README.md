@@ -38,22 +38,30 @@ séries finalizadas e nostalgia anos 80 e 90.
   instalar este addon não garante que a descrição dele seja a exibida.
   Confira a ordem dos addons no aplicativo.
 
-## Configuração
+## Como instalar
 
-1. Obtenha uma chave de API do TMDB em https://www.themoviedb.org/settings/api.
-   Use uma chave nova se alguma chave anterior foi exposta no histórico
-   público deste repositório — a chave removida do código continua no
-   histórico do Git e precisa ser revogada no TMDB.
-2. Na Vercel, importe este repositório, configure `TMDB_API_KEY` nas
-   variáveis de ambiente (nunca no código) e faça o deploy.
-3. Abra `https://SEU-DOMINIO/manifest.json` e instale esse endereço como
-   addon no Stremio/Nuvio.
-4. Para rodar localmente (Node.js 20+): `TMDB_API_KEY=sua-chave npm start`
-   e `npm test` para os testes.
+1. Copie o link do addon:
+   `https://classificacao-stremio.vercel.app/publico/manifest.json`
+2. No Stremio ou no Nuvio, abra a área de addons e escolha instalar por
+   link/URL.
+3. Cole o link copiado e confirme a instalação.
+4. Deixe este addon no topo da lista de addons, para a classificação
+   aparecer na página dos filmes e séries. No Nuvio, ative também a opção
+   de preferir os metadados de addon externo nas configurações da página
+   de detalhes.
+5. Feche e reabra o aplicativo. As fileiras do catálogo aparecem na tela
+   inicial.
 
-Ao receber dados do Cinemeta, o addon os preserva, incluindo episódios de
-séries. Se os episódios de uma série não estiverem disponíveis no Cinemeta,
-o addon retorna um erro temporário em vez de apresentar uma série incompleta.
+Não precisa de conta, senha nem configuração: é só instalar e usar.
+
+### Para desenvolvedores
+
+Quem quiser rodar uma cópia própria precisa de uma chave de API do TMDB
+(https://www.themoviedb.org/settings/api), configurada na variável de
+ambiente `TMDB_API_KEY` do servidor — nunca no código. Localmente
+(Node.js 20+): `TMDB_API_KEY=sua-chave npm start`, e `npm test` para os
+testes. Se alguma chave antiga foi exposta no histórico público de um
+repositório, revogue-a no TMDB e gere uma nova.
 
 ## Apoie o projeto
 
