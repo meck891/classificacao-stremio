@@ -89,7 +89,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.16.0',
+  version: '4.17.0',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, fileiras por idade e dublado PT-BR com selo no pôster, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -109,7 +109,6 @@ const manifest = {
     { type: 'movie', id: 'classificacao-busca', name: 'Busca com classificação (BR)', extra: [{ name: 'search', isRequired: true }] },
     { type: 'series', id: 'classificacao-busca', name: 'Busca com classificação (BR)', extra: [{ name: 'search', isRequired: true }] },
     { type: 'movie', id: 'classificacao-cinema-brasileiro', name: 'Filmes · Cinema Brasileiro', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-nostalgia-80-90', name: 'Filmes · Nostalgia Anos 80 e 90', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-series-finalizadas', name: 'Séries · Finalizadas', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-especial', name: currentSpecial().name, extra: [{ name: 'skip' }] },
     ...Object.entries(SAGAS).map(([id, saga]) => ({
@@ -127,18 +126,7 @@ const manifest = {
     { type: 'movie', id: 'classificacao-classicos-80', name: 'Filmes · Clássicos Anos 80', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-classicos-90', name: 'Filmes · Clássicos Anos 90', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-classicos-2000', name: 'Filmes · Clássicos Anos 2000', extra: [{ name: 'skip' }] },
-    { type: 'series', id: 'classificacao-novelas-record', name: 'Séries · Novelas da Record', extra: [{ name: 'skip' }] },
-    ...[
-      { id: 'livre', name: 'Livre' },
-      { id: 'ate-12', name: 'Até 12 anos' },
-      { id: 'ate-14', name: 'Até 14 anos' },
-      { id: 'ate-16', name: 'Até 16 anos' }
-    ].map(band => ({
-      type: 'movie',
-      id: `classificacao-bem-avaliados-${band.id}`,
-      name: `Filmes · Bem avaliados ${band.name} (BR)`,
-      extra: [{ name: 'skip' }]
-    }))
+    { type: 'series', id: 'classificacao-novelas-record', name: 'Séries · Novelas da Record', extra: [{ name: 'skip' }] }
   ],
   logo: 'https://classificacao-stremio.vercel.app/logo.svg',
   background: 'https://classificacao-stremio.vercel.app/logo.svg',
