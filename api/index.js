@@ -89,7 +89,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.28.3',
+  version: '4.29.0',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, fileiras por idade e dublado PT-BR com selo no pôster, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -1253,8 +1253,11 @@ async function getGenreFilms(slug, key, origin, fetchImpl = fetch) {
     const ids = await resolveKeywords(`genre-${slug}`, genre.keywords, key, fetchImpl);
     if (ids.length) params.with_keywords = ids.join('|');
   }
-  const discover = await jsonFetch(tmdbUrl('/discover/movie', key, params), fetchImpl);
-  const results = (discover.results || []).filter(item => item.poster_path);
+  const pages = await Promise.all([1, 2, 3, 4, 5].map(page =>
+    jsonFetch(tmdbUrl('/discover/movie', key, { ...params, page: String(page) }), fetchImpl).catch(() => null)));
+  const seenIds = new Set();
+  const results = pages.flatMap(data => data?.results || [])
+    .filter(item => item.poster_path && !seenIds.has(item.id) && seenIds.add(item.id));
   const metas = await buildMetas('movie', results, key, origin, fetchImpl);
   genreCache.set(slug, metas);
   return metas;
