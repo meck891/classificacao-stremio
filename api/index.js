@@ -89,7 +89,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.33.3',
+  version: '4.33.4',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -107,7 +107,7 @@ const manifest = {
     { type: 'series', id: 'classificacao-eroticas-18-v2', name: 'Séries · Eróticas 18+ (BR)', extra: [{ name: 'skip' }] },
     // Privada (só versão completa): o id contém "erotic" de propósito,
     // para o filtro do manifesto público e o 404 público excluírem a fileira.
-    { type: 'movie', id: 'classificacao-pornochanchadas-erotic-18-v3', name: 'Filmes · Pornochanchadas 18+ (BR)', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-pornochanchadas-erotic-18-v4', name: 'Filmes · Pornochanchadas 18+ (BR)', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-ptbr', name: 'Filmes · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-dublado-ptbr', name: 'Séries · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-familia-12-v2', name: 'Filmes · Dublado para Família (até 12 anos)', extra: [{ name: 'skip' }] },
@@ -797,7 +797,27 @@ const PORNOCHANCHADA_CLASSICS = [
   ['Convite ao Prazer', 1980], ['Noite das Taras', 1980], ['Palácio de Vênus', 1981],
   ['O Império do Desejo', 1981], ['Eros, o Deus do Amor', 1981], ['Mulher Objeto', 1981],
   ['Coisas Eróticas', 1982], ['Amor Estranho Amor', 1982], ['A Reencarnação do Sexo', 1982],
-  ['Volúpia de Mulher', 1984]
+  ['Volúpia de Mulher', 1984],
+  // Segunda leva curada, de filmografias acadêmicas do gênero:
+  ['Lua de Mel e Amendoim', 1971], ['O Enterro da Cafetina', 1971],
+  ['Quando as Mulheres Paqueram', 1972], ['A Infidelidade ao Alcance de Todos', 1972],
+  ['Karina, Objeto de Prazer', 1972], ['Os Garotos Virgens de Ipanema', 1973],
+  ['Café na Cama', 1974], ['Macho e Fêmea', 1974], ['A Virgem e o Machão', 1974],
+  ['Essa Gostosa Brincadeira a Dois', 1974], ['Pureza Proibida', 1974],
+  ['A Ilha do Desejo', 1975], ['Um Varão Entre as Mulheres', 1975],
+  ['As Secretárias Que Fazem de Tudo', 1975], ['Uma Mulata para Todos', 1975],
+  ['Amadas e Violentadas', 1976], ['Possuídas pelo Pecado', 1976],
+  ['As Massagistas Profissionais', 1976], ['Desquitadas em Lua de Mel', 1976],
+  ['Já Não Se Faz Amor Como Antigamente', 1976], ['Gente Fina É Outra Coisa', 1977],
+  ['Manicures a Domicílio', 1977], ['Escola Penal de Meninas Violentadas', 1977],
+  ['Vítimas do Prazer', 1977], ['Emmanuelle Tropical', 1977],
+  ['O Bom Marido', 1978], ['Os Embalos de Ipanema', 1978], ['As Taradas Atacam', 1978],
+  ['Bonitas e Gostosas', 1978], ['Damas do Prazer', 1978], ['O Inseto do Amor', 1978],
+  ['Mulher Mulher', 1979], ['Uma Cama para Sete Noivas', 1979], ['Amante Latino', 1979],
+  ['Corpo Devasso', 1980], ['Bordel - Noites Proibidas', 1980], ['A Filha de Emmanuelle', 1980],
+  ['O Gosto do Pecado', 1980], ['A Fêmea do Mar', 1980], ['Bonitinha, mas Ordinária', 1981],
+  ['Bacanal', 1981], ['Delícias do Sexo', 1981], ['A Menina e o Estuprador', 1982],
+  ['Perdida em Sodoma', 1982]
 ];
 
 let pornochanchadaPoolCache = null;
@@ -864,8 +884,8 @@ async function collectPornochanchadaPool(key, fetchImpl) {
     for (let page = 1; page <= pages; page++) requests.push({ params, sourceIndex, page });
   });
   const perSource = sources.map(() => []);
-  for (let i = 0; i < requests.length; i += 15) {
-    const batch = requests.slice(i, i + 15);
+  for (let i = 0; i < requests.length; i += 30) {
+    const batch = requests.slice(i, i + 30);
     const data = await Promise.all(batch.map(({ params, page }) =>
       jsonFetch(tmdbUrl('/discover/movie', key, { ...params, page: String(page) }), fetchImpl).catch(() => null)));
     data.forEach((discover, index) => {
@@ -1692,7 +1712,7 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   if (catalogId === 'classificacao-malhacao-anos') return getMalhacao(skip, key, origin, fetchImpl);
   const isErotic = catalogId === 'classificacao-eroticos-18-v2' || catalogId === 'classificacao-eroticas-18-v2';
   if (isErotic) return getEroticCatalog(type, skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-pornochanchadas-erotic-18-v3') return getPornochanchadaCatalog(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-pornochanchadas-erotic-18-v4') return getPornochanchadaCatalog(skip, key, origin, fetchImpl);
   const isDubbed = catalogId === 'classificacao-dublado-ptbr';
   const isBrazilian = catalogId === 'classificacao-cinema-brasileiro';
   const isNostalgia = catalogId === 'classificacao-nostalgia-80-90';
