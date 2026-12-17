@@ -2,9 +2,11 @@
 
 Addon de catálogo e metadados para Stremio/Nuvio que mostra, no topo da
 descrição de filmes e séries, a classificação indicativa brasileira com o
-máximo de detalhe disponível em fontes legítimas, além de 37 fileiras na
+máximo de detalhe disponível em fontes legítimas, além de 40 fileiras na
 versão pública: filmes e séries por idade em fileiras separadas, com selo
-no pôster; uma fileira de filmes por gênero em coletâneas (55 temas,
+no pôster; dublado para família (até 12 anos), filmes curtinhos que cabem
+no seu tempo (até 90 min) e estreias recentes no Brasil; uma fileira de
+filmes por gênero em coletâneas (55 temas,
 clicou no tema, abre até 100 filmes); uma fileira de coleções com 49
 sagas completas (clicou na saga, abre a coletânea toda em ordem de
 lançamento); novelas da Globo, do SBT e da Record em fileiras separadas
@@ -35,6 +37,12 @@ pôster.
   TMDB (violência, nudez, uso de drogas, palavrões etc.) filtradas e
   traduzidas para português. São etiquetas da comunidade, não o motivo
   oficial.
+- **Veredito família**: uma frase direta sobre ver com crianças ou não,
+  derivada só da faixa brasileira e dos temas de conteúdo — sem inventar
+  cena nem motivo.
+- **Onde assistir no Brasil**: streaming, aluguel e compra disponíveis no
+  país (dados TMDB/JustWatch, que podem mudar nas plataformas), mais nota
+  do TMDB, duração e temporadas na ficha rápida.
 - **Link do Guia para Pais do IMDb** daquele título, onde as cenas são
   descritas uma a uma (em inglês).
 

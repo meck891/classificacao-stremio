@@ -89,9 +89,9 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.29.0',
+  version: '4.30.0',
   name: 'Classificação Indicativa Brasil',
-  description: 'Catálogo com classificação indicativa brasileira e de outros países, fileiras por idade e dublado PT-BR com selo no pôster, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
+  description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
   types: ['movie', 'series'],
   idPrefixes: ['tt', 'colecao:', 'genero:'],
@@ -107,6 +107,9 @@ const manifest = {
     { type: 'series', id: 'classificacao-eroticas-18-v2', name: 'Séries · Eróticas 18+ (BR)', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-ptbr', name: 'Filmes · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-dublado-ptbr', name: 'Séries · Dublado PT-BR', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-dublado-familia-12', name: 'Filmes · Dublado para Família (até 12 anos)', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-cabe-no-tempo', name: 'Filmes · Cabe no Meu Tempo (até 90 min)', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-estreias-brasil', name: 'Filmes · Estreias no Brasil', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-busca', name: 'Busca com classificação (BR)', extra: [{ name: 'search', isRequired: true }] },
     { type: 'series', id: 'classificacao-busca', name: 'Busca com classificação (BR)', extra: [{ name: 'search', isRequired: true }] },
     { type: 'movie', id: 'classificacao-cinema-brasileiro', name: 'Filmes · Cinema Brasileiro', extra: [{ name: 'skip' }] },
@@ -312,7 +315,59 @@ function contentThemes(data) {
 
 const BAND_EMOJI = { L: '🟢', 6: '🔵', 10: '🟡', 12: '🟠', 14: '🔴', 16: '⚫', 18: '🔞' };
 
-function classificationBlock(cert, descriptors, themes, imdbId, world = []) {
+// Temas que pedem atenção redobrada no veredito, mesmo em faixa baixa.
+const HEAVY_THEMES = ['gore (sangue e mutilação)', 'violência brutal', 'violência gráfica', 'tortura', 'estupro/violência sexual', 'violência sexual', 'abuso infantil', 'suicídio', 'autoagressão'];
+
+// Veredito família derivado só de dados reais: faixa brasileira oficial e
+// temas de conteúdo da comunidade. Não inventa cena nem motivo.
+function familyVerdict(cert, themes = []) {
+  const heavy = themes.filter(theme => HEAVY_THEMES.includes(theme));
+  const attention = heavy.length ? ` Atenção aos temas: ${heavy.join(', ')}.` : '';
+  if (cert === 'L' || cert === '6') return `👨‍👩‍👧‍👦 Veredito família: tranquilo para ver com crianças (faixa ${cert === 'L' ? 'Livre' : '6 anos'}).${attention}`;
+  if (cert === '10') return `👨‍👩‍👧‍👦 Veredito família: bom para crianças maiores, acompanhadas (faixa 10 anos).${attention}`;
+  if (cert === '12') return `👨‍👩‍👧‍👦 Veredito família: para pré-adolescentes em diante; crianças pequenas podem se assustar ou não entender (faixa 12 anos).${attention}`;
+  if (cert === '14' || cert === '16') return `👨‍👩‍👧‍👦 Veredito família: não é para crianças — adolescentes mais velhos e adultos (faixa ${cert} anos).${attention}`;
+  if (cert === '18') return `👨‍👩‍👧‍👦 Veredito família: somente adultos (faixa 18 anos).${attention}`;
+  return `👨‍👩‍👧‍👦 Veredito família: sem faixa brasileira informada — confira os temas de conteúdo antes de ver com crianças.${attention}`;
+}
+
+// Onde assistir no Brasil (dados TMDB/JustWatch): streaming, grátis com
+// anúncios, aluguel e compra. Pode mudar sem aviso das plataformas.
+function watchProvidersBR(data) {
+  const br = data['watch/providers']?.results?.BR;
+  if (!br) return [];
+  const names = list => [...new Set((list || []).map(p => p.provider_name).filter(Boolean))];
+  const streaming = names([...(br.flatrate || []), ...(br.free || []), ...(br.ads || [])]);
+  const rentBuy = names([...(br.rent || []), ...(br.buy || [])]).filter(name => !streaming.includes(name));
+  const lines = [];
+  if (streaming.length) lines.push(`📺 Onde assistir no Brasil (streaming): ${streaming.slice(0, 8).join(', ')}.`);
+  if (rentBuy.length) lines.push(`🛒 Alugar/comprar no Brasil: ${rentBuy.slice(0, 8).join(', ')}.`);
+  return lines;
+}
+
+function formatRuntime(minutes) {
+  if (!minutes || minutes <= 0) return '';
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return hours ? `${hours}h${rest ? String(rest).padStart(2, '0') : ''}` : `${rest} min`;
+}
+
+// Ficha rápida com dados reais do TMDB: nota, votos, duração/temporadas.
+function quickFacts(data, type) {
+  const parts = [];
+  if (data.vote_average > 0) {
+    const rating = data.vote_average.toFixed(1).replace('.', ',');
+    const votes = data.vote_count ? ` (${data.vote_count.toLocaleString('pt-BR')} votos)` : '';
+    parts.push(`⭐ Nota TMDB: ${rating}/10${votes}`);
+  }
+  if (type === 'movie' && data.runtime) parts.push(`⏱️ Duração: ${formatRuntime(data.runtime)}`);
+  if (type === 'series' && data.number_of_seasons) {
+    parts.push(`📺 ${data.number_of_seasons} temporada${data.number_of_seasons > 1 ? 's' : ''}${data.number_of_episodes ? ` · ${data.number_of_episodes} episódios` : ''}`);
+  }
+  return parts.length ? parts.join(' · ') + '.' : '';
+}
+
+function classificationBlock(cert, descriptors, themes, imdbId, world = [], extras = {}) {
   const lines = [];
   const band = BAND_INFO[cert];
   if (band) {
@@ -330,6 +385,9 @@ function classificationBlock(cert, descriptors, themes, imdbId, world = []) {
   if (themes.length) {
     lines.push(`Temas de conteúdo (etiquetas da comunidade TMDB, não é o motivo oficial): ${themes.join(', ')}.`);
   }
+  lines.push(familyVerdict(cert, themes));
+  if (extras.facts) lines.push(extras.facts);
+  for (const line of extras.providers || []) lines.push(line);
   lines.push(`Cenas descritas uma a uma (Guia para Pais do IMDb, em inglês): https://www.imdb.com/title/${imdbId}/parentalguide`);
   return lines.join('\n');
 }
@@ -340,7 +398,7 @@ async function getMeta(type, id, key, fetchImpl = fetch) {
   const tmdbId = (type === 'movie' ? find.movie_results : find.tv_results)?.[0]?.id;
   if (!tmdbId) return null;
   const kind = type === 'movie' ? 'movie' : 'tv';
-  const append = type === 'movie' ? 'release_dates,keywords' : 'content_ratings,keywords';
+  const append = type === 'movie' ? 'release_dates,keywords,watch/providers' : 'content_ratings,keywords,watch/providers';
   const [data, cinemeta] = await Promise.all([
     jsonFetch(tmdbUrl(`/${kind}/${tmdbId}`, key, { language: 'pt-BR', append_to_response: append }), fetchImpl),
     jsonFetch(`https://v3-cinemeta.strem.io/meta/${type}/${id}.json`, fetchImpl).catch(() => null)
@@ -350,7 +408,10 @@ async function getMeta(type, id, key, fetchImpl = fetch) {
     throw new UpstreamError('Episódios indisponíveis no Cinemeta');
   }
   const cert = certificate(data, type).toUpperCase();
-  const block = classificationBlock(cert, officialDescriptors(data, type), contentThemes(data), id, worldRatings(data, type));
+  const block = classificationBlock(cert, officialDescriptors(data, type), contentThemes(data), id, worldRatings(data, type), {
+    facts: quickFacts(data, type),
+    providers: watchProvidersBR(data)
+  });
   const description = [block, data.overview || base.description || ''].filter(Boolean).join('\n\n');
   const meta = {
     ...base,
@@ -1315,6 +1376,9 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   const isTrendingBR = catalogId === 'classificacao-em-alta-brasil';
   const isAnimeDubbed = catalogId === 'classificacao-anime-dublado';
   const isTrueStory = catalogId === 'classificacao-fatos-reais';
+  const isDubbedFamily = catalogId === 'classificacao-dublado-familia-12';
+  const isShortFilm = catalogId === 'classificacao-cabe-no-tempo';
+  const isNewInBrazil = catalogId === 'classificacao-estreias-brasil';
   const decadeMatch = catalogId.match(/^classificacao-classicos-(70|80|90|2000)$/);
   const decadeStart = decadeMatch ? (decadeMatch[1] === '2000' ? 2000 : 1900 + Number(decadeMatch[1])) : null;
   const isSpecial = catalogId === 'classificacao-especial';
@@ -1323,7 +1387,7 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
     : null;
   const band = isErotic
     ? { id: 'eroticos-18', name: 'Eróticos 18+', cert: '18', mode: 'exact' }
-    : isDubbed || isBrazilian || isFinishedSeries || isSoapOpera || isNostalgia || isTrendingBR || isAnimeDubbed || isTrueStory || decadeStart || isSpecial
+    : isDubbed || isBrazilian || isFinishedSeries || isSoapOpera || isNostalgia || isTrendingBR || isAnimeDubbed || isTrueStory || isDubbedFamily || isShortFilm || isNewInBrazil || decadeStart || isSpecial
       ? { id: catalogId, name: catalogId, cert: '', mode: 'none' }
       : topRatedBand || CATALOG_BANDS.find(b => `classificacao-${b.id}` === catalogId);
   if (!band) return null;
@@ -1346,6 +1410,34 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
     params.with_translations = 'pt-BR';
     params.watch_region = 'BR';
     params.with_watch_monetization_types = 'flatrate';
+  }
+  if (isDubbedFamily) {
+    // Identidade do addon num critério só: dublado PT-BR (mesmo sinal da
+    // fileira Dublado) + faixa brasileira até 12 anos + bem avaliado.
+    params['certification.lte'] = '12';
+    params.with_translations = 'pt-BR';
+    params.watch_region = 'BR';
+    params.with_watch_monetization_types = 'flatrate';
+    params['vote_average.gte'] = '6.5';
+  }
+  if (isShortFilm) {
+    // Filme inteiro em até 90 min, sem curta-metragem: para quem tem pouco
+    // tempo (ex.: depois do turno) e quer terminar o filme de uma vez.
+    delete params.certification_country;
+    params['with_runtime.gte'] = '60';
+    params['with_runtime.lte'] = '90';
+    params['vote_average.gte'] = '6.8';
+    params['vote_count.gte'] = '200';
+  }
+  if (isNewInBrazil) {
+    // Lançamentos recentes no Brasil (últimos 60 dias), cinema ou streaming.
+    delete params.certification_country;
+    const today = new Date();
+    const from = new Date(today.getTime() - 60 * 24 * 60 * 60 * 1000);
+    params['primary_release_date.gte'] = from.toISOString().slice(0, 10);
+    params['primary_release_date.lte'] = today.toISOString().slice(0, 10);
+    params.with_release_type = '2|3|4';
+    params['vote_count.gte'] = '5';
   }
   if (isBrazilian) {
     delete params.certification_country;
@@ -1545,6 +1637,8 @@ module.exports.certificate = certificate;
 module.exports.classificationBlock = classificationBlock;
 module.exports.contentThemes = contentThemes;
 module.exports.worldRatings = worldRatings;
+module.exports.familyVerdict = familyVerdict;
+module.exports.watchProvidersBR = watchProvidersBR;
 module.exports.getCatalog = getCatalog;
 module.exports.getSearch = getSearch;
 module.exports.badgeSvg = badgeSvg;

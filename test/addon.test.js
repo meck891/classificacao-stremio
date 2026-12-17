@@ -19,7 +19,12 @@ function fakeFetch(routes) {
 const movieRoutes = {
   '/find/tt0000001': { movie_results: [{ id: 10 }] },
   '/movie/10': {
-    title: 'Filme Teste', overview: 'Sinopse do filme.', runtime: 110,
+    title: 'Filme Teste', overview: 'Sinopse do filme.', runtime: 110, vote_average: 7.8, vote_count: 1234,
+    'watch/providers': { results: { BR: {
+      flatrate: [{ provider_name: 'Netflix' }, { provider_name: 'Disney Plus' }],
+      rent: [{ provider_name: 'Apple TV' }, { provider_name: 'Netflix' }],
+      buy: [{ provider_name: 'Google Play Movies' }]
+    } } },
     release_date: '2024-05-01', poster_path: '/p.jpg', backdrop_path: '/b.jpg',
     genres: [{ name: 'Drama' }],
     release_dates: { results: [
@@ -46,6 +51,11 @@ test('filme mostra faixa, explicação detalhada, temas traduzidos e link do gui
   assert.match(meta.description, /Sinopse do filme\./);
   // Sem descritores oficiais na fonte, não inventa motivo oficial.
   assert.doesNotMatch(meta.description, /Motivo oficial/);
+  // Veredito família, ficha rápida e onde assistir no Brasil (dados reais).
+  assert.match(meta.description, /Veredito família: não é para crianças.*faixa 16 anos/);
+  assert.match(meta.description, /Nota TMDB: 7,8\/10 \(1\.234 votos\) · ⏱️ Duração: 1h50/);
+  assert.match(meta.description, /Onde assistir no Brasil \(streaming\): Netflix, Disney Plus\./);
+  assert.match(meta.description, /Alugar\/comprar no Brasil: Apple TV, Google Play Movies\./);
 });
 
 test('série preserva episódios do Cinemeta e mostra descritores oficiais quando a fonte fornece', async () => {
@@ -109,8 +119,11 @@ test('manifesto, rotas e erro de configuração via HTTP', async () => {
   try {
     const man = await (await fetch(`${base}/manifest.json`)).json();
     assert.equal(man.id, manifest.id);
-    assert.equal(man.version, '4.29.0');
-    assert.equal(man.catalogs.length, 39);
+    assert.equal(man.version, '4.30.0');
+    assert.equal(man.catalogs.length, 42);
+    assert.ok(man.catalogs.some(c => c.id === 'classificacao-cabe-no-tempo'));
+    assert.ok(man.catalogs.some(c => c.id === 'classificacao-dublado-familia-12'));
+    assert.ok(man.catalogs.some(c => c.id === 'classificacao-estreias-brasil'));
     assert.ok(man.catalogs.some(c => c.type === 'movie' && c.id === 'classificacao-ate-12'));
     const missing = await fetch(`${base}/meta/movie/tt0000001.json`);
     assert.equal(missing.status, 503);
@@ -201,6 +214,29 @@ test('catálogo dublado e séries eróticas respondem', async () => {
 test('versão pública não lista fileiras eróticas', () => {
   const pub = handler.manifestPublic;
   assert.equal(pub.id, 'community.classificacao.detalhada.publico');
+  assert.equal(pub.catalogs.length, 40);
   assert.ok(pub.catalogs.length < manifest.catalogs.length);
   assert.ok(pub.catalogs.every(c => !c.id.includes('erotic')));
+});
+
+test('fileiras novas respondem com selo: cabe no tempo, dublado família e estreias', async () => {
+  const routes = {
+    '/discover/movie': { results: [
+      { id: 90, title: 'Filme Curto', poster_path: '/c.jpg', release_date: '2024-01-01' }
+    ] },
+    '/movie/90': { external_ids: { imdb_id: 'tt0000090' }, release_dates: { results: [{ iso_3166_1: 'BR', release_dates: [{ certification: '10' }] }] } }
+  };
+  for (const id of ['classificacao-cabe-no-tempo', 'classificacao-dublado-familia-12', 'classificacao-estreias-brasil']) {
+    const metas = await getCatalog('movie', id, 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
+    assert.equal(metas.length, 1, id);
+    assert.equal(metas[0].poster, 'https://exemplo.app/poster/10/w342/c.jpg', id);
+  }
+});
+
+test('veredito família cobre Livre, 12, 18 e faixa desconhecida', () => {
+  assert.match(handler.familyVerdict('L', []), /tranquilo para ver com crianças/);
+  assert.match(handler.familyVerdict('12', []), /pré-adolescentes/);
+  assert.match(handler.familyVerdict('18', ['gore (sangue e mutilação)']), /somente adultos.*Atenção aos temas: gore/);
+  assert.match(handler.familyVerdict('', []), /sem faixa brasileira informada/);
+  assert.deepEqual(handler.watchProvidersBR({}), []);
 });
