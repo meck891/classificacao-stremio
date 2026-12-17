@@ -119,8 +119,8 @@ test('manifesto, rotas e erro de configuração via HTTP', async () => {
   try {
     const man = await (await fetch(`${base}/manifest.json`)).json();
     assert.equal(man.id, manifest.id);
-    assert.equal(man.version, '4.30.2');
-    assert.equal(man.catalogs.length, 42);
+    assert.equal(man.version, '4.31.0');
+    assert.equal(man.catalogs.length, 40);
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-cabe-no-tempo'));
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-dublado-familia-12-v2'));
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-estreias-brasil'));
@@ -206,7 +206,7 @@ test('catálogo dublado e séries eróticas respondem', async () => {
     '/tv/81': { external_ids: { imdb_id: 'tt0000081' }, content_ratings: { results: [{ iso_3166_1: 'BR', rating: '18' }] } }
   };
   const dubbed = await getCatalog('movie', 'classificacao-dublado-ptbr', 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
-  assert.equal(dubbed[0].poster, 'https://exemplo.app/poster/12/w342/d.jpg');
+  assert.equal(dubbed[0].poster, 'https://exemplo.app/poster/12-dub/w342/d.jpg');
   const series = await getCatalog('series', 'classificacao-eroticas-18-v2', 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
   assert.equal(series[0].poster, 'https://exemplo.app/poster/18/w342/e.jpg');
 });
@@ -214,7 +214,7 @@ test('catálogo dublado e séries eróticas respondem', async () => {
 test('versão pública não lista fileiras eróticas', () => {
   const pub = handler.manifestPublic;
   assert.equal(pub.id, 'community.classificacao.detalhada.publico');
-  assert.equal(pub.catalogs.length, 40);
+  assert.equal(pub.catalogs.length, 38);
   assert.ok(pub.catalogs.length < manifest.catalogs.length);
   assert.ok(pub.catalogs.every(c => !c.id.includes('erotic')));
 });
@@ -229,7 +229,8 @@ test('fileiras novas respondem com selo: cabe no tempo, dublado família e estre
   for (const id of ['classificacao-cabe-no-tempo', 'classificacao-dublado-familia-12-v2', 'classificacao-estreias-brasil']) {
     const metas = await getCatalog('movie', id, 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
     assert.equal(metas.length, 1, id);
-    assert.equal(metas[0].poster, 'https://exemplo.app/poster/10/w342/c.jpg', id);
+    const expected = id === 'classificacao-dublado-familia-12-v2' ? '10-dub' : '10';
+    assert.equal(metas[0].poster, `https://exemplo.app/poster/${expected}/w342/c.jpg`, id);
   }
 });
 
@@ -239,4 +240,41 @@ test('veredito família cobre Livre, 12, 18 e faixa desconhecida', () => {
   assert.match(handler.familyVerdict('18', ['gore (sangue e mutilação)']), /somente adultos.*Atenção aos temas: gore/);
   assert.match(handler.familyVerdict('', []), /sem faixa brasileira informada/);
   assert.deepEqual(handler.watchProvidersBR({}), []);
+});
+
+test('vale a pena deriva só de nota, duração e faixa', () => {
+  assert.match(handler.worthItVerdict({ vote_average: 8.1, vote_count: 900, runtime: 85 }, 'movie', 'L'),
+    /Vale a pena\? Vale muito a sessão, e cabe numa sentada só em família \(pela nota 8,1\/10 no TMDB, duração de 1h25, faixa Livre\)/);
+  assert.match(handler.worthItVerdict({ vote_average: 5.4, vote_count: 300, runtime: 170 }, 'movie', '18'),
+    /Nota baixa.*filme longo.*só adultos/);
+  assert.match(handler.worthItVerdict({ vote_average: 0, vote_count: 0 }, 'movie', '12'), /sem nota suficiente/);
+  assert.match(handler.worthItVerdict({ vote_average: 7.2, vote_count: 800, number_of_seasons: 6 }, 'series', '16'),
+    /Vale a sessão, mas é compromisso longo/);
+});
+
+test('sinal DUB exige streaming BR + tradução PT-BR e não marca filme brasileiro', () => {
+  const base = {
+    original_language: 'en',
+    translations: { translations: [{ iso_639_1: 'pt', iso_3166_1: 'BR' }] },
+    'watch/providers': { results: { BR: { flatrate: [{ provider_name: 'Netflix' }] } } }
+  };
+  assert.equal(handler.dubbedSignal(base), true);
+  assert.equal(handler.dubbedSignal({ ...base, original_language: 'pt' }), false);
+  assert.equal(handler.dubbedSignal({ ...base, translations: { translations: [] } }), false);
+  assert.equal(handler.dubbedSignal({ ...base, 'watch/providers': { results: { BR: { rent: [{}] } } } }), false);
+  assert.equal(handler.dubbedSignal(null), false);
+  assert.doesNotMatch(handler.dubBadgeSvg(116, 38), /<text/);
+});
+
+test('pôster com selo duplo compõe JPEG e fileira duplicada saiu do manifesto', async () => {
+  const sharp = require('sharp');
+  const base = await sharp({ create: { width: 342, height: 513, channels: 3, background: { r: 40, g: 40, b: 40 } } }).jpeg().toBuffer();
+  for (const args of [['12', true], ['', true]]) {
+    const output = await compositePoster(base, args[0], args[1]);
+    const meta = await sharp(output).metadata();
+    assert.equal(meta.format, 'jpeg');
+    assert.equal(meta.width, 342);
+  }
+  assert.ok(manifest.catalogs.every(c => c.id !== 'classificacao-em-alta-brasil'));
+  assert.equal(await getCatalog('movie', 'classificacao-em-alta-brasil', 0, 'chave', 'https://exemplo.app', fakeFetch({})), null);
 });

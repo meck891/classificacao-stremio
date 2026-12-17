@@ -2,7 +2,7 @@
 
 Addon de catálogo e metadados para Stremio/Nuvio que mostra, no topo da
 descrição de filmes e séries, a classificação indicativa brasileira com o
-máximo de detalhe disponível em fontes legítimas, além de 40 fileiras na
+máximo de detalhe disponível em fontes legítimas, além de 38 fileiras na
 versão pública: filmes e séries por idade em fileiras separadas, com selo
 no pôster; dublado para família (até 12 anos), filmes curtinhos que cabem
 no seu tempo (até 90 min) e estreias recentes no Brasil; uma fileira de
@@ -15,8 +15,7 @@ novelas estrangeiras dubladas, com 193 novelas mexicanas, turcas,
 coreanas e latinas famosas no Brasil; Sessão da Tarde (99 clássicos) e
 Cinema em Casa (98 clássicos), com os filmes que passavam na TV aberta;
 clássicos dos anos 70, 80, 90 e 2000 em fileiras separadas por década;
-dublado PT-BR e anime dublado PT-BR (filmes e séries); em alta no
-Brasil (filmes e séries); cinema brasileiro, séries finalizadas e
+dublado PT-BR e anime dublado PT-BR (filmes e séries); cinema brasileiro, séries finalizadas e
 baseado em fatos reais (filmes e séries); uma fileira de datas especiais
 que muda com a época do ano; e busca com selo de classificação no
 pôster.
@@ -37,6 +36,11 @@ pôster.
   TMDB (violência, nudez, uso de drogas, palavrões etc.) filtradas e
   traduzidas para português. São etiquetas da comunidade, não o motivo
   oficial.
+- **Selo duplo no pôster**: idade no canto e selo **DUB** quando o título
+  tem o sinal de dublagem PT-BR (streaming no Brasil + tradução PT-BR
+  cadastrada no TMDB). É um sinal, não garantia de faixa de áudio dublada.
+- **Vale a pena?**: veredito rápido derivado só de nota/votos do TMDB,
+  duração ou temporadas e faixa brasileira — sem inventar qualidade.
 - **Veredito família**: uma frase direta sobre ver com crianças ou não,
   derivada só da faixa brasileira e dos temas de conteúdo — sem inventar
   cena nem motivo.

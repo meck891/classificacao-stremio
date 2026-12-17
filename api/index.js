@@ -89,9 +89,9 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.30.2',
+  version: '4.31.0',
   name: 'Classificação Indicativa Brasil',
-  description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
+  description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
   types: ['movie', 'series'],
   idPrefixes: ['tt', 'colecao:', 'genero:'],
@@ -122,8 +122,6 @@ const manifest = {
     { type: 'series', id: 'classificacao-novelas-globo', name: 'Séries · Novelas da Globo', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-novelas-sbt', name: 'Séries · Novelas do SBT', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-novelas-record', name: 'Séries · Novelas da Record', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-em-alta-brasil', name: 'Filmes · Em alta no Brasil', extra: [{ name: 'skip' }] },
-    { type: 'series', id: 'classificacao-em-alta-brasil', name: 'Séries · Em alta no Brasil', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-anime-dublado', name: 'Filmes · Anime Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-anime-dublado', name: 'Séries · Anime Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-fatos-reais', name: 'Filmes · Baseado em Fatos Reais', extra: [{ name: 'skip' }] },
@@ -367,6 +365,35 @@ function quickFacts(data, type) {
   return parts.length ? parts.join(' · ') + '.' : '';
 }
 
+// "Vale a pena?" derivado só de dados reais: nota/votos do TMDB, duração ou
+// temporadas e faixa brasileira. Não é crítica nem promessa de qualidade.
+function worthItVerdict(data, type, cert) {
+  const rating = Number(data.vote_average) || 0;
+  const votes = Number(data.vote_count) || 0;
+  if (!rating || votes < 20) return '🤔 Vale a pena? Ainda sem nota suficiente no TMDB para opinar — confira a sinopse e os temas de conteúdo.';
+  const ratingText = rating.toFixed(1).replace('.', ',');
+  let verdict;
+  if (rating >= 7.5) verdict = 'vale muito a sessão';
+  else if (rating >= 7) verdict = 'vale a sessão';
+  else if (rating >= 6) verdict = 'só pra quem já gosta do gênero ou do tema';
+  else verdict = 'nota baixa — só por curiosidade ou se você já é fã';
+  const notes = [`nota ${ratingText}/10 no TMDB`];
+  if (type === 'movie' && data.runtime) {
+    notes.push(`duração de ${formatRuntime(data.runtime)}`);
+    if (data.runtime <= 90 && rating >= 6) verdict += ', e cabe numa sentada só';
+    if (data.runtime > 150) verdict += ', mas reserve tempo: é filme longo';
+  }
+  if (type === 'series' && data.number_of_seasons) {
+    notes.push(`${data.number_of_seasons} temporada${data.number_of_seasons > 1 ? 's' : ''}`);
+    if (data.number_of_seasons === 1 && rating >= 6) verdict += ', e é maratona curta';
+    if (data.number_of_seasons >= 5) verdict += ', mas é compromisso longo';
+  }
+  if (['L', '6', '10', '12'].includes(cert) && rating >= 7) verdict += ' em família';
+  if (cert === '18') notes.push('faixa 18 anos, só adultos');
+  else if (cert) notes.push(`faixa ${cert === 'L' ? 'Livre' : cert + ' anos'}`);
+  return `🤔 Vale a pena? ${verdict.charAt(0).toUpperCase() + verdict.slice(1)} (pela ${notes.join(', ')}).`;
+}
+
 function classificationBlock(cert, descriptors, themes, imdbId, world = [], extras = {}) {
   const lines = [];
   const band = BAND_INFO[cert];
@@ -386,6 +413,7 @@ function classificationBlock(cert, descriptors, themes, imdbId, world = [], extr
     lines.push(`Temas de conteúdo (etiquetas da comunidade TMDB, não é o motivo oficial): ${themes.join(', ')}.`);
   }
   lines.push(familyVerdict(cert, themes));
+  if (extras.worthIt) lines.push(extras.worthIt);
   if (extras.facts) lines.push(extras.facts);
   for (const line of extras.providers || []) lines.push(line);
   lines.push(`Cenas descritas uma a uma (Guia para Pais do IMDb, em inglês): https://www.imdb.com/title/${imdbId}/parentalguide`);
@@ -409,6 +437,7 @@ async function getMeta(type, id, key, fetchImpl = fetch) {
   }
   const cert = certificate(data, type).toUpperCase();
   const block = classificationBlock(cert, officialDescriptors(data, type), contentThemes(data), id, worldRatings(data, type), {
+    worthIt: worthItVerdict(data, type, cert),
     facts: quickFacts(data, type),
     providers: watchProvidersBR(data)
   });
@@ -449,7 +478,10 @@ const GLYPHS = {
   '4': '<path d="M38 84 V6 L8 58 H54"/>',
   '6': '<path d="M47 18 Q30 3 18 22 Q7 40 8 61 Q9 85 30 85 Q51 85 51 64 Q51 43 30 43 Q14 43 8 58"/>',
   '8': '<ellipse cx="30" cy="26" rx="17" ry="20"/><ellipse cx="30" cy="64" rx="21" ry="21"/>',
-  'L': '<path d="M15 6 V84 H50"/>'
+  'L': '<path d="M15 6 V84 H50"/>',
+  'D': '<path d="M15 6 V84 M15 6 H32 Q52 6 52 45 Q52 84 32 84 H15"/>',
+  'U': '<path d="M12 6 V58 Q12 84 30 84 Q48 84 48 58 V6"/>',
+  'B': '<path d="M15 6 V84 M15 6 H34 Q50 6 50 24 Q50 42 34 42 H15 M34 42 Q52 42 52 63 Q52 84 34 84 H15"/>'
 };
 
 function badgeSvg(cert, size = 92) {
@@ -473,15 +505,53 @@ function badgeSvg(cert, size = 92) {
     + `<rect width="${size}" height="${size}" rx="12" fill="${color.bg}"/>${border}${glyphs}</svg>`;
 }
 
-async function compositePoster(imageBuffer, cert) {
+// Selo DUB: mesmo desenho vetorial do selo de idade (servidor sem fontes).
+function dubBadgeSvg(width, height) {
+  const label = 'DUB';
+  const glyphW = 60;
+  const glyphH = 90;
+  const gap = 10;
+  const totalW = label.length * glyphW + (label.length - 1) * gap;
+  const scale = Math.min((width * 0.82) / totalW, (height * 0.72) / glyphH);
+  const offsetX = (width - totalW * scale) / 2;
+  const offsetY = (height - glyphH * scale) / 2;
+  const glyphs = [...label].map((char, i) =>
+    `<g transform="translate(${offsetX + i * (glyphW + gap) * scale} ${offsetY}) scale(${scale})" fill="none" stroke="#ffffff" stroke-width="14" stroke-linecap="round" stroke-linejoin="round">${GLYPHS[char]}</g>`
+  ).join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">`
+    + `<rect width="${width}" height="${height}" rx="${Math.round(height / 2)}" fill="#0072bc"/>${glyphs}</svg>`;
+}
+
+async function compositePoster(imageBuffer, cert, dubbed = false) {
   const sharp = require('sharp');
   const image = sharp(imageBuffer);
   const { width = 500, height = 750 } = await image.metadata();
   const badgeSize = Math.max(56, Math.round(width * 0.2));
-  return image
-    .composite([{ input: Buffer.from(badgeSvg(cert, badgeSize)), left: 10, top: Math.max(0, height - badgeSize - 10) }])
-    .jpeg({ quality: 85 })
-    .toBuffer();
+  const layers = [];
+  if (cert) layers.push({ input: Buffer.from(badgeSvg(cert, badgeSize)), left: 10, top: Math.max(0, height - badgeSize - 10) });
+  if (dubbed) {
+    const dubW = Math.max(84, Math.round(width * 0.34));
+    const dubH = Math.max(34, Math.round(badgeSize * 0.55));
+    layers.push({ input: Buffer.from(dubBadgeSvg(dubW, dubH)), left: Math.max(0, width - dubW - 10), top: Math.max(0, height - dubH - 10) });
+  }
+  return image.composite(layers).jpeg({ quality: 85 }).toBuffer();
+}
+
+// Sinal de dublagem já usado nas fileiras Dublado: streaming (flatrate) no
+// Brasil + tradução PT-BR cadastrada no TMDB. Título brasileiro (idioma
+// original pt) não ganha DUB: o áudio dele já é o original.
+function dubbedSignal(detail) {
+  if (!detail || detail.original_language === 'pt') return false;
+  const hasTranslation = (detail.translations?.translations || [])
+    .some(t => t.iso_639_1 === 'pt' && t.iso_3166_1 === 'BR');
+  const hasStreamingBR = (detail['watch/providers']?.results?.BR?.flatrate || []).length > 0;
+  return hasTranslation && hasStreamingBR;
+}
+
+function posterUrl(origin, cert, dubbed, posterPath) {
+  if (!cert && !dubbed) return `https://image.tmdb.org/t/p/w342${posterPath}`;
+  const badge = cert ? (dubbed ? `${cert}-dub` : cert) : 'dub';
+  return `${origin}/poster/${badge}/w342${posterPath}`;
 }
 
 const keywordCache = new Map();
@@ -558,9 +628,9 @@ async function fetchDetail(kind, id, append, key, fetchImpl) {
   return value;
 }
 
-async function buildMetas(type, results, key, origin, fetchImpl, fallbackCert = '') {
+async function buildMetas(type, results, key, origin, fetchImpl, fallbackCert = '', dubbedOverride) {
   const kind = type === 'movie' ? 'movie' : 'tv';
-  const append = type === 'movie' ? 'external_ids,release_dates' : 'external_ids,content_ratings';
+  const append = type === 'movie' ? 'external_ids,release_dates,translations,watch/providers' : 'external_ids,content_ratings,translations,watch/providers';
   const details = await Promise.all(results.map(item => fetchDetail(kind, item.id, append, key, fetchImpl)));
   const metas = [];
   results.forEach((item, index) => {
@@ -573,7 +643,7 @@ async function buildMetas(type, results, key, origin, fetchImpl, fallbackCert = 
       id: imdbId,
       type,
       name: item.title || item.name || imdbId,
-      poster: cert ? `${origin}/poster/${cert}/w342${item.poster_path}` : `https://image.tmdb.org/t/p/w342${item.poster_path}`,
+      poster: posterUrl(origin, cert, dubbedOverride !== undefined ? dubbedOverride : dubbedSignal(detail), item.poster_path),
       posterShape: 'poster',
       releaseInfo: date ? date.slice(0, 4) : undefined,
       description: item.overview || undefined
@@ -1214,7 +1284,7 @@ async function getForeignSoaps(skip, key, origin, fetchImpl = fetch) {
     }));
     const seen = new Set();
     const unique = items.filter(item => item && !seen.has(item.id) && seen.add(item.id));
-    pinnedCache.set(cacheKey, await buildMetas('series', unique, key, origin, fetchImpl));
+    pinnedCache.set(cacheKey, await buildMetas('series', unique, key, origin, fetchImpl, '', true));
   }
   const metas = pinnedCache.get(cacheKey);
   const page = Math.floor((Number(skip) || 0) / 20);
@@ -1373,7 +1443,6 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   const isNostalgia = catalogId === 'classificacao-nostalgia-80-90';
   const isFinishedSeries = catalogId === 'classificacao-series-finalizadas';
   const isSoapOpera = catalogId === 'classificacao-novelas-brasileiras';
-  const isTrendingBR = catalogId === 'classificacao-em-alta-brasil';
   const isAnimeDubbed = catalogId === 'classificacao-anime-dublado';
   const isTrueStory = catalogId === 'classificacao-fatos-reais';
   const isDubbedFamily = catalogId === 'classificacao-dublado-familia-12-v2';
@@ -1387,7 +1456,7 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
     : null;
   const band = isErotic
     ? { id: 'eroticos-18', name: 'Eróticos 18+', cert: '18', mode: 'exact' }
-    : isDubbed || isBrazilian || isFinishedSeries || isSoapOpera || isNostalgia || isTrendingBR || isAnimeDubbed || isTrueStory || isDubbedFamily || isShortFilm || isNewInBrazil || decadeStart || isSpecial
+    : isDubbed || isBrazilian || isFinishedSeries || isSoapOpera || isNostalgia || isAnimeDubbed || isTrueStory || isDubbedFamily || isShortFilm || isNewInBrazil || decadeStart || isSpecial
       ? { id: catalogId, name: catalogId, cert: '', mode: 'none' }
       : topRatedBand || CATALOG_BANDS.find(b => `classificacao-${b.id}` === catalogId);
   if (!band) return null;
@@ -1467,13 +1536,6 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
     params.with_origin_country = 'BR';
     params['vote_count.gte'] = '5';
   }
-  if (isTrendingBR) {
-    // Popularidade entre o que está em streaming no Brasil (flatrate):
-    // aproxima "o que o país está assistindo" com os dados do TMDB.
-    delete params.certification_country;
-    params.watch_region = 'BR';
-    params.with_watch_monetization_types = 'flatrate';
-  }
   if (isAnimeDubbed) {
     // Animação japonesa em streaming no Brasil com versão PT-BR cadastrada
     // (mesmo sinal de dublagem da fileira Dublado PT-BR).
@@ -1530,9 +1592,9 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
       const pageData = await jsonFetch(tmdbUrl(`/discover/${kind}`, key, { ...params, page: String(p) }), fetchImpl).catch(() => null);
       const pageResults = (pageData?.results || []).filter(item => item.poster_path);
       if (!pageResults.length) break;
-      const pageMetas = await buildMetas(type, pageResults, key, origin, fetchImpl);
+      const pageMetas = await buildMetas(type, pageResults, key, origin, fetchImpl, '', true);
       for (const meta of pageMetas) {
-        if (!/\/poster\/(L|6|10|12)\//.test(meta.poster) || seenIds.has(meta.id)) continue;
+        if (!/\/poster\/(L|6|10|12)(-dub)?\//.test(meta.poster) || seenIds.has(meta.id)) continue;
         seenIds.add(meta.id);
         collected.push(meta);
       }
@@ -1541,7 +1603,7 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   }
   const discover = await jsonFetch(tmdbUrl(`/discover/${kind}`, key, params), fetchImpl);
   const results = (discover.results || []).filter(item => item.poster_path);
-  const metas = await buildMetas(type, results, key, origin, fetchImpl, band.cert);
+  const metas = await buildMetas(type, results, key, origin, fetchImpl, band.cert, (isDubbed || isAnimeDubbed) ? true : undefined);
   if (isErotic && type === 'movie' && page === 1) {
     const classics = await getEroticClassics(key, origin, fetchImpl);
     const seen = new Set(classics.map(meta => meta.id));
@@ -1594,13 +1656,13 @@ async function handler(req, res) {
     res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
     return res.end(LOGO_SVG);
   }
-  const posterMatch = path.match(/^\/poster\/(L|6|10|12|14|16|18)\/(w185|w342|w500)(\/[\w.-]+\.jpg)$/);
+  const posterMatch = path.match(/^\/poster\/(L|6|10|12|14|16|18|dub)(?:-(dub))?\/(w185|w342|w500)(\/[\w.-]+\.jpg)$/);
   if (posterMatch) {
     try {
-      const response = await fetch(`https://image.tmdb.org/t/p/${posterMatch[2]}${posterMatch[3]}`, { signal: AbortSignal.timeout(10000) });
+      const response = await fetch(`https://image.tmdb.org/t/p/${posterMatch[3]}${posterMatch[4]}`, { signal: AbortSignal.timeout(10000) });
       if (!response.ok) return send(res, 502, { error: 'Pôster indisponível' });
       const buffer = Buffer.from(await response.arrayBuffer());
-      const output = await compositePoster(buffer, posterMatch[1]);
+      const output = await compositePoster(buffer, posterMatch[1] === 'dub' ? '' : posterMatch[1], posterMatch[1] === 'dub' || posterMatch[2] === 'dub');
       res.statusCode = 200;
       res.setHeader('Access-Control-Allow-Origin', '*');
       res.setHeader('Content-Type', 'image/jpeg');
@@ -1657,6 +1719,9 @@ module.exports.classificationBlock = classificationBlock;
 module.exports.contentThemes = contentThemes;
 module.exports.worldRatings = worldRatings;
 module.exports.familyVerdict = familyVerdict;
+module.exports.worthItVerdict = worthItVerdict;
+module.exports.dubbedSignal = dubbedSignal;
+module.exports.dubBadgeSvg = dubBadgeSvg;
 module.exports.watchProvidersBR = watchProvidersBR;
 module.exports.getCatalog = getCatalog;
 module.exports.getSearch = getSearch;
