@@ -1038,7 +1038,7 @@ async function collectIntlSexComedyPool(key, fetchImpl) {
   if (intlSexComedyPoolCache && Date.now() - intlSexComedyPoolCache.at < INTL_SEX_COMEDY_POOL_TTL) {
     return intlSexComedyPoolCache.pool;
   }
-  const [specific, core, themes] = await Promise.all([
+  const [specific, core, broad, themes] = await Promise.all([
     resolveKeywords('intl-sex-comedy-specific',
       ['sex comedy', 'erotic comedy', 'sexploitation', 'sexploitation film', 'nudie cutie',
        'pink film', 'pinku eiga', 'italian sex comedy', 'teen sex comedy', 'sex farce',
@@ -1049,6 +1049,11 @@ async function collectIntlSexComedyPool(key, fetchImpl) {
        'sex scene', 'simulated sex', 'striptease', 'seduction', 'voyeurism', 'sexuality',
        'sexual desire', 'prostitution', 'brothel', 'escort', 'call girl', 'swinger', 'nudist'],
       key, fetchImpl),
+    resolveKeywords('intl-sex-comedy-broad',
+      ['sex', 'eroticism', 'sensuality', 'lust', 'adultery', 'infidelity', 'affair',
+       'virginity', 'burlesque', 'topless', 'strip club', 'beach party', 'spring break',
+       'sorority', 'fraternity', 'nymphomania', 'defloration'],
+      key, fetchImpl),
     resolveKeywords('intl-sex-comedy-themes',
       ['stripper', 'lap dance', 'erotic dance', 'male nudity', 'fetish', 'nymphomaniac',
        'sex industry', 'porn industry', 'porn star', 'dominatrix'],
@@ -1058,7 +1063,7 @@ async function collectIntlSexComedyPool(key, fetchImpl) {
   const base = {
     language: 'pt-BR', region: 'BR', include_adult: 'true', 'vote_count.gte': '0',
     with_genres: '35',
-    'primary_release_date.gte': '1960-01-01', 'primary_release_date.lte': '1995-12-31'
+    'primary_release_date.gte': '1955-01-01', 'primary_release_date.lte': '1999-12-31'
   };
   const sources = [];
   const addSource = (params, pages) => { if (params.with_keywords) sources.push({ ...params, pages }); };
@@ -1082,6 +1087,22 @@ async function collectIntlSexComedyPool(key, fetchImpl) {
     addSource({ ...base, with_keywords: kw, sort_by: 'popularity.desc' }, 20);
     addSource({ ...base, with_keywords: kw, sort_by: 'primary_release_date.asc' }, 15);
   }
+  if (broad.length) {
+    const kw = broad.join('|');
+    addSource({ ...base, with_keywords: kw, sort_by: 'popularity.desc' }, 25);
+    addSource({ ...base, with_keywords: kw, sort_by: 'primary_release_date.asc' }, 20);
+    addSource({ ...base, with_keywords: kw, sort_by: 'vote_average.desc', 'vote_count.gte': '3' }, 15);
+  }
+  if (specific.length) {
+    const kw = specific.join('|');
+    // Sexploitation clássico também vive fora da comédia (terror/thriller/
+    // drama pinku eiga, Category III, Russ Meyer): só palavra-chave
+    // específica do gênero, época clássica, sem virar erótico moderno.
+    sources.push({ ...base, with_genres: '27|53|18', with_keywords: kw, sort_by: 'popularity.desc', pages: 25, allowNonComedy: true });
+    sources.push({ ...base, with_genres: '27|53|18', with_keywords: kw, sort_by: 'primary_release_date.asc', pages: 20, allowNonComedy: true });
+    sources.push({ ...base, with_genres: '10749', with_keywords: kw, sort_by: 'popularity.desc', pages: 20, allowNonComedy: true });
+    sources.push({ ...base, with_genres: '10749', with_keywords: kw, sort_by: 'primary_release_date.asc', pages: 15, allowNonComedy: true });
+  }
   if (all.length) {
     const kw = all.join('|');
     // Comédia/romance da época com palavra-chave do gênero; o filtro de
@@ -1089,7 +1110,7 @@ async function collectIntlSexComedyPool(key, fetchImpl) {
     // sem comédia não entra.
     addSource({ ...base, with_genres: '35|10749', with_keywords: kw, sort_by: 'popularity.desc' }, 20);
     // Por década: aprofunda cada época além do que a ordenação global alcança.
-    for (const [from, to] of [[1960, 1969], [1970, 1979], [1980, 1989], [1990, 1995]]) {
+    for (const [from, to] of [[1955, 1969], [1970, 1979], [1980, 1989], [1990, 1999]]) {
       const decade = {
         ...base, with_keywords: kw,
         'primary_release_date.gte': `${from}-01-01`, 'primary_release_date.lte': `${to}-12-31`
@@ -1110,15 +1131,31 @@ async function collectIntlSexComedyPool(key, fetchImpl) {
       addSource({ ...byCountry, sort_by: 'popularity.desc' }, popPages);
       addSource({ ...byCountry, sort_by: 'primary_release_date.asc' }, ascPages);
     }
+    const moreCountries = ['IN', 'TH', 'ID', 'MY', 'PL', 'CZ', 'HU', 'RU', 'FI', 'NO',
+      'BE', 'AT', 'CH', 'IE', 'NZ', 'ZA', 'EG', 'IL', 'VE', 'CO', 'PE', 'CL', 'UY', 'PR', 'DO', 'CU'];
+    for (const country of moreCountries) {
+      const byCountry = { ...base, with_keywords: kw, with_origin_country: country };
+      addSource({ ...byCountry, sort_by: 'popularity.desc' }, 6);
+      addSource({ ...byCountry, sort_by: 'primary_release_date.asc' }, 4);
+    }
+    // Por idioma original: alcança coproduções e cadastros sem país de
+    // origem preenchido, que a fonte por país perde.
+    const languages = ['it', 'es', 'fr', 'de', 'ja', 'da', 'sv', 'nl', 'ko', 'zh',
+      'cn', 'tr', 'el', 'tl', 'th', 'hi', 'id', 'pl', 'cs', 'fi'];
+    for (const lang of languages) {
+      const byLang = { ...base, with_keywords: kw, with_original_language: lang };
+      addSource({ ...byLang, sort_by: 'popularity.desc' }, 8);
+      addSource({ ...byLang, sort_by: 'primary_release_date.asc' }, 6);
+    }
   }
   const requests = [];
   sources.forEach((source, sourceIndex) => {
-    const { pages, ...params } = source;
-    for (let page = 1; page <= pages; page++) requests.push({ params, sourceIndex, page });
+    const { pages, allowNonComedy, ...params } = source;
+    for (let page = 1; page <= pages; page++) requests.push({ params, sourceIndex, page, allowNonComedy });
   });
   const perSource = sources.map(() => []);
-  for (let i = 0; i < requests.length; i += 30) {
-    const batch = requests.slice(i, i + 30);
+  for (let i = 0; i < requests.length; i += 75) {
+    const batch = requests.slice(i, i + 75);
     const data = await Promise.all(batch.map(({ params, page }) =>
       jsonFetch(tmdbUrl('/discover/movie', key, { ...params, page: String(page) }), fetchImpl).catch(() => null)));
     data.forEach((discover, index) => {
@@ -1128,9 +1165,12 @@ async function collectIntlSexComedyPool(key, fetchImpl) {
         // comédia/romance: idioma original português fica fora (é a
         // fileira das pornochanchadas) e drama/romance puro também.
         if (item.original_language === 'pt') return false;
-        if (Array.isArray(item.genre_ids) && item.genre_ids.length && !item.genre_ids.includes(35)) return false;
+        const genres = Array.isArray(item.genre_ids) ? item.genre_ids : [];
+        if (genres.includes(16) || genres.includes(10751) || genres.includes(99)) return false;
+        if (!batch[index].allowNonComedy && genres.length && !genres.includes(35)) return false;
+        if (!batch[index].allowNonComedy && genres.includes(27)) return false;
         const year = Number((item.release_date || '0').slice(0, 4));
-        return year >= 1960 && year <= 1995;
+        return year >= 1955 && year <= 1999;
       });
       perSource[batch[index].sourceIndex].push(...results);
     });
@@ -1157,15 +1197,26 @@ async function collectIntlSexComedyPool(key, fetchImpl) {
 async function getIntlSexComedyCatalog(skip, key, origin, fetchImpl) {
   const page = Math.floor((Number(skip) || 0) / 20);
   const pool = await collectIntlSexComedyPool(key, fetchImpl);
-  // Bloco maior que 20: parte dos títulos antigos não tem ID do IMDb no
-  // TMDB e cai ao montar os metas; sem isso a página volta curta e a
-  // rolagem do Nuvio quebra. 36 equilibra página cheia e alcance total.
-  const chunkSize = 36;
-  const chunk = pool.slice(page * chunkSize, (page + 1) * chunkSize);
-  if (!chunk.length) return [];
-  const metas = forceAdultBadge(await buildMetas('movie', chunk, key, origin, fetchImpl, '18'));
+  // Varre o acervo em blocos montando metas até completar a página
+  // pedida: título sem ID do IMDb cai sem encurtar a página, e nenhum
+  // título válido é descartado entre uma página e outra — alcance
+  // máximo do acervo. Detalhes ficam em cache, então rolar em sequência
+  // não reconsulta o TMDB pelos títulos já vistos.
+  const start = page * 20;
+  const end = start + 20;
+  const collected = [];
   const seen = new Set();
-  return metas.filter(meta => !seen.has(meta.id) && seen.add(meta.id)).slice(0, 20);
+  const chunkSize = 36;
+  for (let offset = 0; offset < pool.length && collected.length < end; offset += chunkSize) {
+    const chunk = pool.slice(offset, offset + chunkSize);
+    const metas = forceAdultBadge(await buildMetas('movie', chunk, key, origin, fetchImpl, '18'));
+    for (const meta of metas) {
+      if (seen.has(meta.id)) continue;
+      seen.add(meta.id);
+      collected.push(meta);
+    }
+  }
+  return collected.slice(start, end);
 }
 
 async function getSearch(type, query, key, origin, fetchImpl = fetch) {
