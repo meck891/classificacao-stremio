@@ -224,8 +224,8 @@ test('versão pública não lista fileiras eróticas', () => {
   assert.ok(pub.catalogs.every(c => !c.id.includes('erotic')));
   assert.ok(pub.catalogs.every(c => c.id !== 'classificacao-pornochanchadas-erotic-18-v4'));
   assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-pornochanchadas-erotic-18-v4'));
-  assert.ok(pub.catalogs.every(c => c.id !== 'classificacao-comedia-erotica-internacional-erotic-18-v1'));
-  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-comedia-erotica-internacional-erotic-18-v1'));
+  assert.ok(pub.catalogs.every(c => c.id !== 'classificacao-comedia-erotica-internacional-erotic-18-v2'));
+  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-comedia-erotica-internacional-erotic-18-v2'));
 });
 
 test('pornochanchadas: clássico curado e discover brasileiro com selo 18, sem duplicar', async () => {
@@ -323,9 +323,9 @@ test('comédia erótica internacional: clássico curado e discover estrangeiro c
     '/movie/94': { external_ids: { imdb_id: 'tt0000094' }, original_language: 'it', release_dates: { results: [] } },
     '/movie/95': { external_ids: { imdb_id: 'tt0000095' }, original_language: 'it', release_dates: { results: [] } }
   };
-  const metas = await getCatalog('movie', 'classificacao-comedia-erotica-internacional-erotic-18-v1', 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
+  const metas = await getCatalog('movie', 'classificacao-comedia-erotica-internacional-erotic-18-v2', 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
   assert.deepEqual(metas.map(m => m.id).sort(), ['tt0000094', 'tt0000095']);
   assert.ok(metas.every(m => m.poster.includes('/poster/18/')));
-  const nextPage = await getCatalog('movie', 'classificacao-comedia-erotica-internacional-erotic-18-v1', 20, 'chave', 'https://exemplo.app', fakeFetch(routes));
+  const nextPage = await getCatalog('movie', 'classificacao-comedia-erotica-internacional-erotic-18-v2', 20, 'chave', 'https://exemplo.app', fakeFetch(routes));
   assert.equal(nextPage.length, 0);
 });
