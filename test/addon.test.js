@@ -119,7 +119,7 @@ test('manifesto, rotas e erro de configuração via HTTP', async () => {
   try {
     const man = await (await fetch(`${base}/manifest.json`)).json();
     assert.equal(man.id, manifest.id);
-    assert.equal(man.version, '4.33.0');
+    assert.equal(man.version, '4.33.1');
     assert.equal(man.catalogs.length, 41);
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-cabe-no-tempo'));
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-dublado-familia-12-v2'));

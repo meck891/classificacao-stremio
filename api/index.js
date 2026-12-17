@@ -89,7 +89,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.33.0',
+  version: '4.33.1',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -733,9 +733,11 @@ async function collectEroticPool(type, key, fetchImpl) {
 
 function forceAdultBadge(metas) {
   // Selo sempre 18 nesta fileira, mesmo se o TMDB registrar outra faixa
-  // brasileira para o título; preserva o DUB quando houver.
+  // brasileira para o título (inclusive formatos antigos como "18 ANOS"
+  // ou "14 ANOS", comuns em filme brasileiro dos anos 70/80); preserva o
+  // DUB quando houver.
   for (const meta of metas) {
-    meta.poster = meta.poster.replace(/\/poster\/(L|6|10|12|14|16|18)(-dub)?\//, '/poster/18$2/');
+    meta.poster = meta.poster.replace(/\/poster\/.+?(-dub)?\/(w185|w342|w500)\//, '/poster/18$1/$2/');
   }
   return metas;
 }
@@ -821,7 +823,9 @@ async function collectPornochanchadaPool(key, fetchImpl) {
     return pornochanchadaPoolCache.pool;
   }
   const groups = await resolveEroticKeywordGroups(key, fetchImpl);
-  const coreSub = [...(groups[0] || []), ...(groups[1] || [])];
+  const genreKeywords = await resolveKeywords('pornochanchada',
+    ['pornochanchada', 'boca do lixo', 'sex comedy', 'erotic comedy', 'brazilian sexploitation'], key, fetchImpl);
+  const coreSub = [...(groups[0] || []), ...(groups[1] || []), ...genreKeywords];
   const themes = groups[2] || [];
   const base = {
     language: 'pt-BR', region: 'BR', include_adult: 'true', 'vote_count.gte': '0',
@@ -830,16 +834,18 @@ async function collectPornochanchadaPool(key, fetchImpl) {
   };
   const sources = [];
   if (coreSub.length) {
-    sources.push({ ...base, with_genres: '35', with_keywords: coreSub.join('|'), sort_by: 'popularity.desc', pages: 10 });
-    sources.push({ ...base, with_genres: '35|10749', with_keywords: coreSub.join('|'), sort_by: 'vote_average.desc', 'vote_count.gte': '1', pages: 8 });
-    sources.push({ ...base, with_genres: '35', with_keywords: coreSub.join('|'), sort_by: 'primary_release_date.asc', pages: 8 });
-    sources.push({ ...base, with_genres: '35', with_keywords: coreSub.join('|'), sort_by: 'primary_release_date.desc', pages: 8 });
+    sources.push({ ...base, with_genres: '35', with_keywords: coreSub.join('|'), sort_by: 'popularity.desc', pages: 20 });
+    sources.push({ ...base, with_genres: '35|10749', with_keywords: coreSub.join('|'), sort_by: 'vote_average.desc', 'vote_count.gte': '1', pages: 15 });
+    sources.push({ ...base, with_genres: '35', with_keywords: coreSub.join('|'), sort_by: 'primary_release_date.asc', pages: 15 });
+    sources.push({ ...base, with_genres: '35', with_keywords: coreSub.join('|'), sort_by: 'primary_release_date.desc', pages: 15 });
     // Drama/romance erótico da época (Khouri, Reichenbach): palavra-chave
     // erótica obrigatória, para não virar drama brasileiro qualquer.
-    sources.push({ ...base, with_genres: '18|10749', with_keywords: coreSub.join('|'), sort_by: 'popularity.desc', pages: 8 });
+    sources.push({ ...base, with_genres: '18|10749', with_keywords: coreSub.join('|'), sort_by: 'popularity.desc', pages: 15 });
+    sources.push({ ...base, with_genres: '18|10749', with_keywords: coreSub.join('|'), sort_by: 'primary_release_date.asc', pages: 15 });
   }
   if (themes.length) {
-    sources.push({ ...base, with_genres: '35', with_keywords: themes.join('|'), sort_by: 'popularity.desc', pages: 10 });
+    sources.push({ ...base, with_genres: '35', with_keywords: themes.join('|'), sort_by: 'popularity.desc', pages: 20 });
+    sources.push({ ...base, with_genres: '35|10749', with_keywords: themes.join('|'), sort_by: 'primary_release_date.asc', pages: 15 });
   }
   const requests = [];
   sources.forEach((source, sourceIndex) => {
@@ -878,7 +884,11 @@ async function collectPornochanchadaPool(key, fetchImpl) {
 async function getPornochanchadaCatalog(skip, key, origin, fetchImpl) {
   const page = Math.floor((Number(skip) || 0) / 20);
   const pool = await collectPornochanchadaPool(key, fetchImpl);
-  const chunk = pool.slice(page * EROTIC_CHUNK, (page + 1) * EROTIC_CHUNK);
+  // Bloco bem maior que 20: muito título brasileiro antigo não tem ID do
+  // IMDb no TMDB e cai ao montar os metas; sem isso a página volta curta
+  // e a rolagem do Nuvio quebra.
+  const chunkSize = 110;
+  const chunk = pool.slice(page * chunkSize, (page + 1) * chunkSize);
   if (!chunk.length) return [];
   const metas = forceAdultBadge(await buildMetas('movie', chunk, key, origin, fetchImpl, '18'));
   return metas.slice(0, 20);
