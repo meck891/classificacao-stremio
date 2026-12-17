@@ -89,7 +89,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.32.0',
+  version: '4.33.0',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -105,6 +105,9 @@ const manifest = {
     }))),
     { type: 'movie', id: 'classificacao-eroticos-18-v2', name: 'Filmes · Eróticos 18+ (BR)', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-eroticas-18-v2', name: 'Séries · Eróticas 18+ (BR)', extra: [{ name: 'skip' }] },
+    // Privada (só versão completa): o id contém "erotic" de propósito,
+    // para o filtro do manifesto público e o 404 público excluírem a fileira.
+    { type: 'movie', id: 'classificacao-pornochanchadas-erotic-18', name: 'Filmes · Pornochanchadas 18+ (BR)', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-ptbr', name: 'Filmes · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-dublado-ptbr', name: 'Séries · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-familia-12-v2', name: 'Filmes · Dublado para Família (até 12 anos)', extra: [{ name: 'skip' }] },
@@ -766,6 +769,118 @@ async function getEroticCatalog(type, skip, key, origin, fetchImpl) {
     const seen = new Set(classics.map(meta => meta.id));
     return [...classics, ...metas.filter(meta => !seen.has(meta.id))].slice(0, 20);
   }
+  return metas.slice(0, 20);
+}
+
+// Pornochanchadas: comédias eróticas brasileiras da Boca do Lixo e do Rio,
+// ~1968-1990. Fileira privada, só na versão completa. Critério defensável:
+// brasileiro + época + comédia/erotismo — drama antigo qualquer não entra.
+// Duas fontes: lista curada de clássicos do gênero (resolvida por título+ano
+// no TMDB) e discover brasileiro da época com gênero comédia/romance e
+// palavras-chave eróticas, intercaladas para clássicos e obscuros andarem
+// juntos desde a primeira página.
+const PORNOCHANCHADA_CLASSICS = [
+  ['As Libertinas', 1968], ['Os Paqueras', 1969], ['Adultério à Brasileira', 1969],
+  ['Memórias de um Gigolô', 1970], ['A Viúva Virgem', 1972], ['Sinal Vermelho - As Fêmeas', 1972],
+  ['Como É Boa Nossa Empregada', 1973], ['A Super Fêmea', 1973], ['O Libertino', 1973],
+  ['A Noite do Desejo', 1973], ['Com a Cama na Cabeça', 1973], ['Ainda Agarro Esta Vizinha', 1974],
+  ['As Cangaceiras Eróticas', 1974], ['O Supermanso', 1974], ['Bacalhau', 1975],
+  ['Com as Calças na Mão', 1975], ['O Sexo Mora ao Lado', 1975], ['Lilian M: Relatório Confidencial', 1975],
+  ['Excitação', 1976], ['Incesto', 1976], ['Dezenove Mulheres e um Homem', 1977],
+  ['As Grã-Finas e o Camelô', 1977], ['O Bem Dotado, o Homem de Itu', 1978],
+  ['A Dama do Lotação', 1978], ['Ninfas Diabólicas', 1978],
+  ['Histórias Que Nossas Babás Não Contavam', 1979], ['A Mulher Que Inventou o Amor', 1979],
+  ['A Ilha dos Prazeres Proibidos', 1979], ['O Prisioneiro do Sexo', 1979],
+  ['A Força dos Sentidos', 1979], ['Giselle', 1980], ['Ariella', 1980],
+  ['Convite ao Prazer', 1980], ['Noite das Taras', 1980], ['Palácio de Vênus', 1981],
+  ['O Império do Desejo', 1981], ['Eros, o Deus do Amor', 1981], ['Mulher Objeto', 1981],
+  ['Coisas Eróticas', 1982], ['Amor Estranho Amor', 1982], ['A Reencarnação do Sexo', 1982],
+  ['Volúpia de Mulher', 1984]
+];
+
+let pornochanchadaPoolCache = null;
+const PORNOCHANCHADA_POOL_TTL = 6 * 60 * 60 * 1000;
+
+async function resolvePornochanchadaClassics(key, fetchImpl) {
+  const found = await Promise.all(PORNOCHANCHADA_CLASSICS.map(async ([title, year]) => {
+    const data = await jsonFetch(tmdbUrl('/search/movie', key, {
+      query: title, language: 'pt-BR', region: 'BR', include_adult: 'true',
+      year: String(year), page: '1'
+    }), fetchImpl).catch(() => null);
+    const results = (data?.results || []).filter(item => item.poster_path);
+    // Mesmo título pode existir em outro país/ano: exige idioma original
+    // português e ano próximo do clássico procurado.
+    return results.find(item => item.original_language === 'pt'
+      && Math.abs(Number((item.release_date || '0').slice(0, 4)) - year) <= 1) || null;
+  }));
+  return found.filter(Boolean);
+}
+
+async function collectPornochanchadaPool(key, fetchImpl) {
+  if (pornochanchadaPoolCache && Date.now() - pornochanchadaPoolCache.at < PORNOCHANCHADA_POOL_TTL) {
+    return pornochanchadaPoolCache.pool;
+  }
+  const groups = await resolveEroticKeywordGroups(key, fetchImpl);
+  const coreSub = [...(groups[0] || []), ...(groups[1] || [])];
+  const themes = groups[2] || [];
+  const base = {
+    language: 'pt-BR', region: 'BR', include_adult: 'true', 'vote_count.gte': '0',
+    with_origin_country: 'BR', with_original_language: 'pt',
+    'primary_release_date.gte': '1968-01-01', 'primary_release_date.lte': '1990-12-31'
+  };
+  const sources = [];
+  if (coreSub.length) {
+    sources.push({ ...base, with_genres: '35', with_keywords: coreSub.join('|'), sort_by: 'popularity.desc', pages: 10 });
+    sources.push({ ...base, with_genres: '35|10749', with_keywords: coreSub.join('|'), sort_by: 'vote_average.desc', 'vote_count.gte': '1', pages: 8 });
+    sources.push({ ...base, with_genres: '35', with_keywords: coreSub.join('|'), sort_by: 'primary_release_date.asc', pages: 8 });
+    sources.push({ ...base, with_genres: '35', with_keywords: coreSub.join('|'), sort_by: 'primary_release_date.desc', pages: 8 });
+    // Drama/romance erótico da época (Khouri, Reichenbach): palavra-chave
+    // erótica obrigatória, para não virar drama brasileiro qualquer.
+    sources.push({ ...base, with_genres: '18|10749', with_keywords: coreSub.join('|'), sort_by: 'popularity.desc', pages: 8 });
+  }
+  if (themes.length) {
+    sources.push({ ...base, with_genres: '35', with_keywords: themes.join('|'), sort_by: 'popularity.desc', pages: 10 });
+  }
+  const requests = [];
+  sources.forEach((source, sourceIndex) => {
+    const { pages, ...params } = source;
+    for (let page = 1; page <= pages; page++) requests.push({ params, sourceIndex, page });
+  });
+  const perSource = sources.map(() => []);
+  for (let i = 0; i < requests.length; i += 15) {
+    const batch = requests.slice(i, i + 15);
+    const data = await Promise.all(batch.map(({ params, page }) =>
+      jsonFetch(tmdbUrl('/discover/movie', key, { ...params, page: String(page) }), fetchImpl).catch(() => null)));
+    data.forEach((discover, index) => {
+      const results = (discover?.results || []).filter(item => item.poster_path);
+      perSource[batch[index].sourceIndex].push(...results);
+    });
+  }
+  const classics = await resolvePornochanchadaClassics(key, fetchImpl);
+  // Clássicos curados intercalados com as fontes do discover: conhecidos e
+  // obscuros juntos desde a primeira página, sem duplicar título.
+  const lists = [classics, ...perSource];
+  const pool = [];
+  const seen = new Set();
+  const longest = Math.max(0, ...lists.map(list => list.length));
+  for (let i = 0; i < longest; i++) {
+    for (const list of lists) {
+      const item = list[i];
+      if (!item || seen.has(item.id)) continue;
+      seen.add(item.id);
+      pool.push(item);
+    }
+  }
+  pornochanchadaPoolCache = { at: Date.now(), pool };
+  return pool;
+}
+
+async function getPornochanchadaCatalog(skip, key, origin, fetchImpl) {
+  const page = Math.floor((Number(skip) || 0) / 20);
+  const pool = await collectPornochanchadaPool(key, fetchImpl);
+  const chunk = pool.slice(page * EROTIC_CHUNK, (page + 1) * EROTIC_CHUNK);
+  if (!chunk.length) return [];
+  const metas = forceAdultBadge(await buildMetas('movie', chunk, key, origin, fetchImpl, '18'));
   return metas.slice(0, 20);
 }
 
@@ -1556,6 +1671,7 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   if (catalogId === 'classificacao-malhacao-anos') return getMalhacao(skip, key, origin, fetchImpl);
   const isErotic = catalogId === 'classificacao-eroticos-18-v2' || catalogId === 'classificacao-eroticas-18-v2';
   if (isErotic) return getEroticCatalog(type, skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-pornochanchadas-erotic-18') return getPornochanchadaCatalog(skip, key, origin, fetchImpl);
   const isDubbed = catalogId === 'classificacao-dublado-ptbr';
   const isBrazilian = catalogId === 'classificacao-cinema-brasileiro';
   const isNostalgia = catalogId === 'classificacao-nostalgia-80-90';

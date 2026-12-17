@@ -119,8 +119,8 @@ test('manifesto, rotas e erro de configuração via HTTP', async () => {
   try {
     const man = await (await fetch(`${base}/manifest.json`)).json();
     assert.equal(man.id, manifest.id);
-    assert.equal(man.version, '4.32.0');
-    assert.equal(man.catalogs.length, 40);
+    assert.equal(man.version, '4.33.0');
+    assert.equal(man.catalogs.length, 41);
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-cabe-no-tempo'));
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-dublado-familia-12-v2'));
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-estreias-brasil'));
@@ -222,6 +222,28 @@ test('versão pública não lista fileiras eróticas', () => {
   assert.equal(pub.catalogs.length, 38);
   assert.ok(pub.catalogs.length < manifest.catalogs.length);
   assert.ok(pub.catalogs.every(c => !c.id.includes('erotic')));
+  assert.ok(pub.catalogs.every(c => c.id !== 'classificacao-pornochanchadas-erotic-18'));
+  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-pornochanchadas-erotic-18'));
+});
+
+test('pornochanchadas: clássico curado e discover brasileiro com selo 18, sem duplicar', async () => {
+  const routes = {
+    '/search/keyword': { results: [{ id: 111, name: 'erotic' }] },
+    '/search/movie': { results: [
+      { id: 91, title: 'A Viúva Virgem', poster_path: '/p.jpg', release_date: '1972-01-01', original_language: 'pt' },
+      { id: 93, title: 'Homônimo Estrangeiro', poster_path: '/x.jpg', release_date: '1972-01-01', original_language: 'en' }
+    ] },
+    '/discover/movie': { results: [
+      { id: 92, title: 'Comédia Erótica Obscura', poster_path: '/o.jpg', release_date: '1978-01-01', original_language: 'pt' }
+    ] },
+    '/movie/91': { external_ids: { imdb_id: 'tt0000091' }, original_language: 'pt', release_dates: { results: [] } },
+    '/movie/92': { external_ids: { imdb_id: 'tt0000092' }, original_language: 'pt', release_dates: { results: [] } }
+  };
+  const metas = await getCatalog('movie', 'classificacao-pornochanchadas-erotic-18', 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
+  assert.deepEqual(metas.map(m => m.id).sort(), ['tt0000091', 'tt0000092']);
+  assert.ok(metas.every(m => m.poster.includes('/poster/18/')));
+  const nextPage = await getCatalog('movie', 'classificacao-pornochanchadas-erotic-18', 20, 'chave', 'https://exemplo.app', fakeFetch(routes));
+  assert.equal(nextPage.length, 0);
 });
 
 test('fileiras novas respondem com selo: cabe no tempo, dublado família e estreias', async () => {
