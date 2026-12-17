@@ -89,7 +89,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.34.0',
+  version: '4.35.0',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -108,7 +108,7 @@ const manifest = {
     // Privada (só versão completa): o id contém "erotic" de propósito,
     // para o filtro do manifesto público e o 404 público excluírem a fileira.
     { type: 'movie', id: 'classificacao-pornochanchadas-erotic-18-v4', name: 'Filmes · Pornochanchadas 18+ (BR)', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-comedia-erotica-internacional-erotic-18-v3', name: 'Filmes · Comédia Erótica Internacional 18+', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-comedia-erotica-internacional-erotic-18-v4', name: 'Filmes · Sexploitation Internacional 18+', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-ptbr', name: 'Filmes · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-dublado-ptbr', name: 'Séries · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-familia-12-v2', name: 'Filmes · Dublado para Família (até 12 anos)', extra: [{ name: 'skip' }] },
@@ -642,9 +642,9 @@ async function fetchDetail(kind, id, append, key, fetchImpl) {
   return value;
 }
 
-async function buildMetas(type, results, key, origin, fetchImpl, fallbackCert = '', dubbedOverride) {
+async function buildMetas(type, results, key, origin, fetchImpl, fallbackCert = '', dubbedOverride, detailFilter) {
   const kind = type === 'movie' ? 'movie' : 'tv';
-  const append = type === 'movie' ? 'external_ids,release_dates,translations,watch/providers' : 'external_ids,content_ratings,translations,watch/providers';
+  const append = type === 'movie' ? 'external_ids,release_dates,translations,watch/providers,keywords' : 'external_ids,content_ratings,translations,watch/providers,keywords';
   // Em lotes: coletâneas têm até 100 títulos e disparar todos de uma vez
   // fazia o TMDB derrubar parte das respostas (fileira vinha truncada).
   const details = [];
@@ -656,6 +656,7 @@ async function buildMetas(type, results, key, origin, fetchImpl, fallbackCert = 
     const detail = details[index];
     const imdbId = detail?.external_ids?.imdb_id || detail?.imdb_id;
     if (!imdbId) return;
+    if (detailFilter && !detailFilter(detail, item)) return;
     const cert = (detail ? certificate(detail, type).toUpperCase() : '') || fallbackCert;
     const date = item.release_date || item.first_air_date || '';
     metas.push({
@@ -926,19 +927,22 @@ async function getPornochanchadaCatalog(skip, key, origin, fetchImpl) {
   return metas.slice(0, 20);
 }
 
-// Comédia erótica internacional: o equivalente estrangeiro das
-// pornochanchadas — commedia sexy italiana, destape espanhol, cine de
-// ficheras mexicano, confessions britânicas, sexploitation americano,
-// pinku eiga, Category III de Hong Kong etc. Fileira privada, só na
-// versão completa. Critério defensável e quantidade máxima dentro dele:
-// não-brasileiro (idioma original não-português nas fontes discover e
-// país de origem estrangeiro nas fontes por país), época clássica do
-// gênero (1960-1995), gênero comédia obrigatório nas fontes discover e
-// palavras-chave eróticas/sexploitation. Não é o erótico moderno genérico
-// da fileira Eróticos: aqui época + comédia mandam. Fontes amplas
-// (global, por década e por país, várias ordenações) intercaladas com uma
-// lista curada de clássicos, para conhecidos, obscuros e países variados
-// andarem juntos desde a primeira página, sem duplicar título.
+// Sexploitation internacional: o equivalente estrangeiro das
+// pornochanchadas no nível mais explícito que o TMDB permite — commedia
+// sexy italiana, destape espanhol, cine de ficheras mexicano, confessions
+// britânicas, sexploitation americano, pinku eiga, Category III de Hong
+// Kong etc. Fileira privada, só na versão completa. O TMDB não cadastra
+// pornografia explícita; o teto aqui é erótico forte de cinema
+// (softcore/sexploitation). Para chegar nesse teto, o filtro é apertado:
+// só palavras-chave fortes do gênero/visual (nada de adultério, luxúria,
+// sedução ou "sex comedy" genérica, que traziam comédia leve mainstream),
+// sem fonte por bilheteria, clássicos curados sem os títulos leves, e um
+// gate final nos detalhes de cada título (flag adult do TMDB, palavra-
+// chave forte ou certificação adulta em algum país). Não-brasileiro
+// (pornochanchada tem fileira própria), época clássica 1955-1999.
+// Fontes amplas (global, por década, por país e por idioma, várias
+// ordenações) intercaladas com a lista curada; títulos com flag adult e
+// clássicos curados são priorizados na ordem (2 para 1), sem duplicar.
 const INTL_SEX_COMEDY_CLASSICS = [
   // [título, ano, idioma original] — ordem misturada de propósito,
   // para a intercalação espalhar países e épocas.
@@ -1019,8 +1023,24 @@ const INTL_SEX_COMEDY_CLASSICS = [
 let intlSexComedyPoolCache = null;
 const INTL_SEX_COMEDY_POOL_TTL = 6 * 60 * 60 * 1000;
 
+// Comédia leve mainstream que estava na lista curada e saiu no aperto do
+// filtro para o nível mais explícito: teen/sex comedy americana, Carry On,
+// farça política espanhola e comédia familiar argentina da época.
+const INTL_LIGHT_MAINSTREAM_EXCLUDE = new Set([
+  "Porky's", 'Carry On Camping', 'Animal House', 'Bachelor Party',
+  'Revenge of the Nerds', 'Carry On Abroad', 'Carry On Girls', 'Carry On Dick',
+  'Private School', 'Zapped!', 'Spring Break', 'Hot Dog... The Movie',
+  'Joysticks', 'Up the Creek', 'Screwballs', 'Loose Screws', 'Hardbodies',
+  'My Tutor', 'Los bingueros', 'La escopeta nacional',
+  'Cristóbal Colón, de oficio... descubridor', 'Que vienen los socialistas',
+  'Brigada explosiva', 'Los extermineitors', 'Bañeros II, la playa loca',
+  'Los bañeros más locos del mundo', 'El manosanta está cargado',
+  'Rambito y Rambón, primera misión', 'Los matamonstruos en la mansión del terror'
+]);
+
 async function resolveIntlSexComedyClassics(key, fetchImpl) {
-  const found = await Promise.all(INTL_SEX_COMEDY_CLASSICS.map(async ([title, year, lang]) => {
+  const classics = INTL_SEX_COMEDY_CLASSICS.filter(([title]) => !INTL_LIGHT_MAINSTREAM_EXCLUDE.has(title));
+  const found = await Promise.all(classics.map(async ([title, year, lang]) => {
     const data = await jsonFetch(tmdbUrl('/search/movie', key, {
       query: title, language: 'pt-BR', region: 'BR', include_adult: 'true',
       year: String(year), page: '1'
@@ -1028,94 +1048,114 @@ async function resolveIntlSexComedyClassics(key, fetchImpl) {
     const results = (data?.results || []).filter(item => item.poster_path);
     // Mesmo título pode existir em outro país/ano: exige idioma original
     // do clássico procurado e ano próximo.
-    return results.find(item => item.original_language === lang
+    const match = results.find(item => item.original_language === lang
       && Math.abs(Number((item.release_date || '0').slice(0, 4)) - year) <= 1) || null;
+    // Curado e já filtrado à mão: passa no gate de explicitidade e é
+    // priorizado na ordem da fileira.
+    if (match) match._intlCurated = true;
+    return match;
   }));
   return found.filter(Boolean);
 }
 
+// Gate final de explicitidade, aplicado nos detalhes de cada título:
+// passa quem é curado, tem flag adult do TMDB, tem palavra-chave forte
+// (gênero sexploitation/softcore/hardcore/pink ou visual explícito) ou
+// certificação adulta em algum país (NC-17, X, R18, 18...). Quem só tem
+// palavra-chave genérica ("erotic", "nudity" solta) e nenhum desses
+// sinais fica fora — é onde a comédia leve mainstream caía.
+const INTL_ADULT_CERTS = new Set(['NC-17', 'X', 'R18', 'R18+', '18', '-18', 'VM18', '18+', 'AO', 'XXX']);
+function isExplicitIntl(detail, item, strongKeywordIds) {
+  if (item?._intlCurated) return true;
+  if (item?.adult === true || detail?.adult === true) return true;
+  const keywords = detail?.keywords?.keywords || detail?.keywords?.results || [];
+  if (keywords.some(keyword => strongKeywordIds.has(keyword.id))) return true;
+  const certs = (detail?.release_dates?.results || [])
+    .flatMap(entry => entry.release_dates || [])
+    .map(entry => String(entry.certification || '').trim().toUpperCase());
+  return certs.some(cert => INTL_ADULT_CERTS.has(cert));
+}
+
 async function collectIntlSexComedyPool(key, fetchImpl) {
   if (intlSexComedyPoolCache && Date.now() - intlSexComedyPoolCache.at < INTL_SEX_COMEDY_POOL_TTL) {
-    return intlSexComedyPoolCache.pool;
+    return intlSexComedyPoolCache;
   }
-  const [specific, core, broad, themes] = await Promise.all([
-    resolveKeywords('intl-sex-comedy-specific',
-      ['sex comedy', 'erotic comedy', 'sexploitation', 'sexploitation film', 'nudie cutie',
-       'pink film', 'pinku eiga', 'italian sex comedy', 'teen sex comedy', 'sex farce',
-       'erotic farce', 'bawdy comedy', 'adult comedy', 'softcore', 'softcore pornography'],
+  // Só palavra-chave forte: gênero sexploitation/softcore/hardcore/pink e
+  // visual explícito. O grupo genérico ("erotic", "nudity" solta) entra
+  // raso só como candidato — o gate nos detalhes decide. Os grupos fracos
+  // antigos (adultério, luxúria, sedução, sexualidade, prostituição,
+  // "sex comedy" genérica) saíram: eram eles que traziam comédia leve.
+  const [specific, visual, generic] = await Promise.all([
+    resolveKeywords('intl-sexploitation-specific',
+      ['sexploitation', 'sexploitation film', 'softcore', 'softcore pornography',
+       'hardcore', 'hardcore pornography', 'pornography', 'pornographic film',
+       'adult film', 'pink film', 'pinku eiga', 'roman porno', 'nudie cutie',
+       'italian sex comedy', 'erotic thriller', 'erotic horror', 'sex film'],
       key, fetchImpl),
-    resolveKeywords('intl-sex-comedy-core',
-      ['erotic', 'erotica', 'erotic film', 'erotic romance', 'nudity', 'female nudity',
-       'sex scene', 'simulated sex', 'striptease', 'seduction', 'voyeurism', 'sexuality',
-       'sexual desire', 'prostitution', 'brothel', 'escort', 'call girl', 'swinger', 'nudist'],
+    resolveKeywords('intl-sexploitation-visual',
+      ['female nudity', 'male nudity', 'sex scene', 'simulated sex', 'striptease',
+       'lap dance', 'erotic dance', 'topless', 'voyeurism', 'fetish', 'bdsm',
+       'dominatrix', 'nymphomaniac', 'nymphomania', 'stripper', 'porn industry',
+       'porn star', 'sex industry'],
       key, fetchImpl),
-    resolveKeywords('intl-sex-comedy-broad',
-      ['eroticism', 'sensuality', 'lust', 'adultery', 'infidelity',
-       'virginity', 'burlesque', 'topless', 'strip club', 'nymphomania', 'defloration'],
-      key, fetchImpl),
-    resolveKeywords('intl-sex-comedy-themes',
-      ['stripper', 'lap dance', 'erotic dance', 'male nudity', 'fetish', 'nymphomaniac',
-       'sex industry', 'porn industry', 'porn star', 'dominatrix'],
+    resolveKeywords('intl-sexploitation-generic',
+      ['erotic', 'erotica', 'erotic film', 'nudity'],
       key, fetchImpl)
   ]);
-  const all = [...specific, ...core];
+  const strongIds = new Set([...specific, ...visual]);
+  const strong = [...specific, ...visual];
   const base = {
     language: 'pt-BR', region: 'BR', include_adult: 'true', 'vote_count.gte': '0',
-    with_genres: '35',
+    // Sexploitation clássico vive em comédia, drama, terror, thriller e
+    // romance; ação/crime entram pela fonte específica (Category III,
+    // softcore de ação). Animação/família/documentário ficam fora no filtro.
+    with_genres: '35|18|27|53|10749',
     'primary_release_date.gte': '1955-01-01', 'primary_release_date.lte': '1999-12-31'
   };
   const sources = [];
-  const addSource = (params, pages) => { if (params.with_keywords) sources.push({ ...params, pages }); };
+  const addSource = (params, pages, tier) => { if (params.with_keywords) sources.push({ ...params, pages, tier }); };
   if (specific.length) {
     const kw = specific.join('|');
-    addSource({ ...base, with_keywords: kw, sort_by: 'popularity.desc' }, 50);
-    addSource({ ...base, with_keywords: kw, sort_by: 'vote_average.desc', 'vote_count.gte': '3' }, 25);
-    addSource({ ...base, with_keywords: kw, sort_by: 'primary_release_date.asc' }, 40);
-    addSource({ ...base, with_keywords: kw, sort_by: 'primary_release_date.desc' }, 25);
-    addSource({ ...base, with_keywords: kw, sort_by: 'revenue.desc' }, 15);
+    addSource({ ...base, with_keywords: kw, sort_by: 'popularity.desc' }, 50, 'specific');
+    addSource({ ...base, with_keywords: kw, sort_by: 'vote_average.desc', 'vote_count.gte': '3' }, 25, 'specific');
+    addSource({ ...base, with_keywords: kw, sort_by: 'primary_release_date.asc' }, 40, 'specific');
+    addSource({ ...base, with_keywords: kw, sort_by: 'primary_release_date.desc' }, 25, 'specific');
+    // Ação/crime com palavra-chave específica do gênero (Category III de
+    // Hong Kong, pinku de ação, softcore de ação americano).
+    addSource({ ...base, with_genres: '28|80', with_keywords: kw, sort_by: 'popularity.desc' }, 15, 'specific');
+    addSource({ ...base, with_genres: '28|80', with_keywords: kw, sort_by: 'primary_release_date.asc' }, 10, 'specific');
   }
-  if (core.length) {
-    const kw = core.join('|');
-    addSource({ ...base, with_keywords: kw, sort_by: 'popularity.desc' }, 40);
-    addSource({ ...base, with_keywords: kw, sort_by: 'vote_average.desc', 'vote_count.gte': '3' }, 20);
-    addSource({ ...base, with_keywords: kw, sort_by: 'primary_release_date.asc' }, 30);
-    addSource({ ...base, with_keywords: kw, sort_by: 'primary_release_date.desc' }, 20);
+  if (visual.length) {
+    const kw = visual.join('|');
+    addSource({ ...base, with_keywords: kw, sort_by: 'popularity.desc' }, 40, 'visual');
+    addSource({ ...base, with_keywords: kw, sort_by: 'vote_average.desc', 'vote_count.gte': '3' }, 20, 'visual');
+    addSource({ ...base, with_keywords: kw, sort_by: 'primary_release_date.asc' }, 30, 'visual');
+    addSource({ ...base, with_keywords: kw, sort_by: 'primary_release_date.desc' }, 20, 'visual');
   }
-  if (themes.length) {
-    const kw = themes.join('|');
-    addSource({ ...base, with_keywords: kw, sort_by: 'popularity.desc' }, 20);
-    addSource({ ...base, with_keywords: kw, sort_by: 'primary_release_date.asc' }, 15);
+  if (generic.length) {
+    // Candidatos pelo termo genérico: só ficam se o gate nos detalhes
+    // confirmar sinal forte (flag adult, keyword forte ou cert. adulta).
+    const kw = generic.join('|');
+    addSource({ ...base, with_keywords: kw, sort_by: 'popularity.desc' }, 25, 'generic');
+    addSource({ ...base, with_keywords: kw, sort_by: 'primary_release_date.asc' }, 20, 'generic');
   }
-  if (broad.length) {
-    const kw = broad.join('|');
-    addSource({ ...base, with_keywords: kw, sort_by: 'popularity.desc' }, 35);
-    addSource({ ...base, with_keywords: kw, sort_by: 'primary_release_date.asc' }, 25);
-    addSource({ ...base, with_keywords: kw, sort_by: 'vote_average.desc', 'vote_count.gte': '3' }, 15);
-  }
-  if (specific.length) {
-    const kw = specific.join('|');
-    // Sexploitation clássico também vive fora da comédia (terror/thriller/
-    // drama pinku eiga, Category III, Russ Meyer): só palavra-chave
-    // específica do gênero, época clássica, sem virar erótico moderno.
-    sources.push({ ...base, with_genres: '27|53|18', with_keywords: kw, sort_by: 'popularity.desc', pages: 15, allowNonComedy: true });
-    sources.push({ ...base, with_genres: '27|53|18', with_keywords: kw, sort_by: 'primary_release_date.asc', pages: 12, allowNonComedy: true });
-    sources.push({ ...base, with_genres: '10749', with_keywords: kw, sort_by: 'popularity.desc', pages: 12, allowNonComedy: true });
-    sources.push({ ...base, with_genres: '10749', with_keywords: kw, sort_by: 'primary_release_date.asc', pages: 10, allowNonComedy: true });
-  }
-  if (all.length) {
-    const kw = all.join('|');
-    // Comédia/romance da época com palavra-chave do gênero; o filtro de
-    // gênero comédia é reaplicado nos resultados, então romance puro
-    // sem comédia não entra.
-    addSource({ ...base, with_genres: '35|10749', with_keywords: kw, sort_by: 'popularity.desc' }, 20);
+  if (strong.length) {
+    const kw = strong.join('|');
+    // Certificação adulta por país: NC-17/X americano, R18 britânico,
+    // 18 alemão/francês, VM18 italiano, X espanhol. Fonte rasa, mas é o
+    // sinal mais explícito que o cadastro do TMDB oferece.
+    for (const [country, cert] of [['US', 'NC-17'], ['US', 'X'], ['GB', 'R18'], ['GB', '18'],
+      ['DE', '18'], ['FR', '18'], ['IT', 'VM18'], ['ES', 'X']]) {
+      addSource({ ...base, with_keywords: kw, certification_country: country, certification: cert, sort_by: 'popularity.desc' }, 5, 'specific');
+    }
     // Por década: aprofunda cada época além do que a ordenação global alcança.
     for (const [from, to] of [[1955, 1969], [1970, 1979], [1980, 1989], [1990, 1999]]) {
       const decade = {
         ...base, with_keywords: kw,
         'primary_release_date.gte': `${from}-01-01`, 'primary_release_date.lte': `${to}-12-31`
       };
-      addSource({ ...decade, sort_by: 'popularity.desc' }, 8);
-      addSource({ ...decade, sort_by: 'primary_release_date.asc' }, 5);
+      addSource({ ...decade, sort_by: 'popularity.desc' }, 8, 'strong');
+      addSource({ ...decade, sort_by: 'primary_release_date.asc' }, 5, 'strong');
     }
     // Por país: garante variedade e obscuros locais que a fonte global
     // esconde; país de origem estrangeiro também exclui o Brasil.
@@ -1127,15 +1167,15 @@ async function collectIntlSexComedyPool(key, fetchImpl) {
     ];
     for (const [country, popPages, ascPages] of countries) {
       const byCountry = { ...base, with_keywords: kw, with_origin_country: country };
-      addSource({ ...byCountry, sort_by: 'popularity.desc' }, popPages);
-      addSource({ ...byCountry, sort_by: 'primary_release_date.asc' }, ascPages);
+      addSource({ ...byCountry, sort_by: 'popularity.desc' }, popPages, 'strong');
+      addSource({ ...byCountry, sort_by: 'primary_release_date.asc' }, ascPages, 'strong');
     }
     const moreCountries = ['IN', 'TH', 'ID', 'MY', 'PL', 'CZ', 'HU', 'RU', 'FI', 'NO',
       'BE', 'AT', 'CH', 'IE', 'NZ', 'ZA', 'EG', 'IL', 'VE', 'CO', 'PE', 'CL', 'UY', 'PR', 'DO', 'CU'];
     for (const country of moreCountries) {
       const byCountry = { ...base, with_keywords: kw, with_origin_country: country };
-      addSource({ ...byCountry, sort_by: 'popularity.desc' }, 2);
-      addSource({ ...byCountry, sort_by: 'primary_release_date.asc' }, 1);
+      addSource({ ...byCountry, sort_by: 'popularity.desc' }, 2, 'strong');
+      addSource({ ...byCountry, sort_by: 'primary_release_date.asc' }, 1, 'strong');
     }
     // Por idioma original: alcança coproduções e cadastros sem país de
     // origem preenchido, que a fonte por país perde.
@@ -1143,14 +1183,14 @@ async function collectIntlSexComedyPool(key, fetchImpl) {
       'cn', 'tr', 'el', 'tl', 'th', 'hi', 'id', 'pl', 'cs', 'fi'];
     for (const lang of languages) {
       const byLang = { ...base, with_keywords: kw, with_original_language: lang };
-      addSource({ ...byLang, sort_by: 'popularity.desc' }, 3);
-      addSource({ ...byLang, sort_by: 'primary_release_date.asc' }, 2);
+      addSource({ ...byLang, sort_by: 'popularity.desc' }, 3, 'strong');
+      addSource({ ...byLang, sort_by: 'primary_release_date.asc' }, 2, 'strong');
     }
   }
   const requests = [];
   sources.forEach((source, sourceIndex) => {
-    const { pages, allowNonComedy, ...params } = source;
-    for (let page = 1; page <= pages; page++) requests.push({ params, sourceIndex, page, allowNonComedy });
+    const { pages, tier, ...params } = source;
+    for (let page = 1; page <= pages; page++) requests.push({ params, sourceIndex, page, tier });
   });
   const perSource = sources.map(() => []);
   for (let i = 0; i < requests.length; i += 75) {
@@ -1160,17 +1200,16 @@ async function collectIntlSexComedyPool(key, fetchImpl) {
     data.forEach((discover, index) => {
       const results = (discover?.results || []).filter(item => {
         if (!item.poster_path) return false;
-        // Não-brasileiro e comédia de verdade, mesmo se a fonte era
-        // comédia/romance: idioma original português fica fora (é a
-        // fileira das pornochanchadas) e drama/romance puro também.
+        // Não-brasileiro: idioma original português fica fora (é a
+        // fileira das pornochanchadas).
         if (item.original_language === 'pt') return false;
         const genres = Array.isArray(item.genre_ids) ? item.genre_ids : [];
         if (genres.includes(16) || genres.includes(10751) || genres.includes(99)) return false;
-        if (!batch[index].allowNonComedy && genres.length && !genres.includes(35)) return false;
-        if (!batch[index].allowNonComedy && (genres.includes(27) || genres.includes(12) || genres.includes(878) || genres.includes(14))) return false;
+        if (genres.length && !genres.some(genre => [35, 18, 27, 53, 10749, 28, 80].includes(genre))) return false;
         const year = Number((item.release_date || '0').slice(0, 4));
         return year >= 1955 && year <= 1999;
       });
+      for (const item of results) item._intlTier = batch[index].tier;
       perSource[batch[index].sourceIndex].push(...results);
     });
   }
@@ -1178,7 +1217,7 @@ async function collectIntlSexComedyPool(key, fetchImpl) {
   // Clássicos curados intercalados com todas as fontes: conhecidos,
   // obscuros e países variados juntos desde a primeira página.
   const lists = [classics, ...perSource];
-  const pool = [];
+  const interleaved = [];
   const seen = new Set();
   const longest = Math.max(0, ...lists.map(list => list.length));
   for (let i = 0; i < longest; i++) {
@@ -1186,21 +1225,33 @@ async function collectIntlSexComedyPool(key, fetchImpl) {
       const item = list[i];
       if (!item || seen.has(item.id)) continue;
       seen.add(item.id);
-      pool.push(item);
+      interleaved.push(item);
     }
   }
-  intlSexComedyPoolCache = { at: Date.now(), pool };
-  return pool;
+  // Prioriza o mais explícito na ordem: flag adult do TMDB e clássicos
+  // curados entram 2 para 1 contra o restante, preservando a mistura de
+  // países/fontes dentro de cada grupo.
+  const explicitFirst = interleaved.filter(item => item.adult === true || item._intlCurated);
+  const rest = interleaved.filter(item => !(item.adult === true || item._intlCurated));
+  const pool = [];
+  let e = 0;
+  let r = 0;
+  while (e < explicitFirst.length || r < rest.length) {
+    for (let n = 0; n < 2 && e < explicitFirst.length; n++) pool.push(explicitFirst[e++]);
+    if (r < rest.length) pool.push(rest[r++]);
+  }
+  intlSexComedyPoolCache = { at: Date.now(), pool, strongIds };
+  return intlSexComedyPoolCache;
 }
 
 async function getIntlSexComedyCatalog(skip, key, origin, fetchImpl) {
   const page = Math.floor((Number(skip) || 0) / 20);
-  const pool = await collectIntlSexComedyPool(key, fetchImpl);
+  const { pool, strongIds } = await collectIntlSexComedyPool(key, fetchImpl);
   // Varre o acervo em blocos montando metas até completar a página
-  // pedida: título sem ID do IMDb cai sem encurtar a página, e nenhum
-  // título válido é descartado entre uma página e outra — alcance
-  // máximo do acervo. Detalhes ficam em cache, então rolar em sequência
-  // não reconsulta o TMDB pelos títulos já vistos.
+  // pedida: título sem ID do IMDb ou sem sinal explícito forte (gate
+  // isExplicitIntl) cai sem encurtar a página, e nenhum título válido é
+  // descartado entre uma página e outra. Detalhes ficam em cache, então
+  // rolar em sequência não reconsulta o TMDB pelos títulos já vistos.
   const start = page * 20;
   const end = start + 20;
   const collected = [];
@@ -1208,7 +1259,8 @@ async function getIntlSexComedyCatalog(skip, key, origin, fetchImpl) {
   const chunkSize = 36;
   for (let offset = 0; offset < pool.length && collected.length < end; offset += chunkSize) {
     const chunk = pool.slice(offset, offset + chunkSize);
-    const metas = forceAdultBadge(await buildMetas('movie', chunk, key, origin, fetchImpl, '18'));
+    const metas = forceAdultBadge(await buildMetas('movie', chunk, key, origin, fetchImpl, '18', undefined,
+      (detail, item) => isExplicitIntl(detail, item, strongIds)));
     for (const meta of metas) {
       if (seen.has(meta.id)) continue;
       seen.add(meta.id);
@@ -2006,7 +2058,7 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   const isErotic = catalogId === 'classificacao-eroticos-18-v2' || catalogId === 'classificacao-eroticas-18-v2';
   if (isErotic) return getEroticCatalog(type, skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-pornochanchadas-erotic-18-v4') return getPornochanchadaCatalog(skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v3') return getIntlSexComedyCatalog(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v4') return getIntlSexComedyCatalog(skip, key, origin, fetchImpl);
   const isDubbed = catalogId === 'classificacao-dublado-ptbr';
   const isBrazilian = catalogId === 'classificacao-cinema-brasileiro';
   const isNostalgia = catalogId === 'classificacao-nostalgia-80-90';
