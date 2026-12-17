@@ -89,7 +89,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.35.2',
+  version: '4.35.3',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -108,7 +108,7 @@ const manifest = {
     // Privada (só versão completa): o id contém "erotic" de propósito,
     // para o filtro do manifesto público e o 404 público excluírem a fileira.
     { type: 'movie', id: 'classificacao-pornochanchadas-erotic-18-v4', name: 'Filmes · Pornochanchadas 18+ (BR)', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-comedia-erotica-internacional-erotic-18-v6', name: 'Filmes · Sexploitation Internacional 18+', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-comedia-erotica-internacional-erotic-18-v7', name: 'Filmes · Sexploitation Internacional 18+', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-ptbr', name: 'Filmes · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-dublado-ptbr', name: 'Séries · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-familia-12-v2', name: 'Filmes · Dublado para Família (até 12 anos)', extra: [{ name: 'skip' }] },
@@ -1096,10 +1096,12 @@ async function collectIntlSexComedyPool(key, fetchImpl) {
        'italian sex comedy', 'erotic thriller', 'erotic horror', 'sex film'],
       key, fetchImpl),
     resolveKeywords('intl-sexploitation-visual',
+      // Sem keyword temática da indústria ("porn industry", "sex
+      // industry", "fetish"): ela marca filme SOBRE o tema e trazia
+      // mainstream para dentro do gate.
       ['female nudity', 'male nudity', 'sex scene', 'simulated sex', 'striptease',
-       'lap dance', 'erotic dance', 'topless', 'fetish', 'bdsm',
-       'dominatrix', 'nymphomaniac', 'nymphomania', 'stripper', 'porn industry',
-       'porn star', 'sex industry'],
+       'lap dance', 'erotic dance', 'topless', 'bdsm',
+       'dominatrix', 'nymphomaniac', 'nymphomania', 'stripper'],
       key, fetchImpl),
     resolveKeywords('intl-sexploitation-generic',
       ['erotic', 'erotica', 'erotic film', 'nudity'],
@@ -2062,7 +2064,7 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   const isErotic = catalogId === 'classificacao-eroticos-18-v2' || catalogId === 'classificacao-eroticas-18-v2';
   if (isErotic) return getEroticCatalog(type, skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-pornochanchadas-erotic-18-v4') return getPornochanchadaCatalog(skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v6') return getIntlSexComedyCatalog(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v7') return getIntlSexComedyCatalog(skip, key, origin, fetchImpl);
   const isDubbed = catalogId === 'classificacao-dublado-ptbr';
   const isBrazilian = catalogId === 'classificacao-cinema-brasileiro';
   const isNostalgia = catalogId === 'classificacao-nostalgia-80-90';
