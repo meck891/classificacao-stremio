@@ -89,7 +89,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.33.2',
+  version: '4.33.3',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -107,7 +107,7 @@ const manifest = {
     { type: 'series', id: 'classificacao-eroticas-18-v2', name: 'Séries · Eróticas 18+ (BR)', extra: [{ name: 'skip' }] },
     // Privada (só versão completa): o id contém "erotic" de propósito,
     // para o filtro do manifesto público e o 404 público excluírem a fileira.
-    { type: 'movie', id: 'classificacao-pornochanchadas-erotic-18-v2', name: 'Filmes · Pornochanchadas 18+ (BR)', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-pornochanchadas-erotic-18-v3', name: 'Filmes · Pornochanchadas 18+ (BR)', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-ptbr', name: 'Filmes · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-dublado-ptbr', name: 'Séries · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-familia-12-v2', name: 'Filmes · Dublado para Família (até 12 anos)', extra: [{ name: 'skip' }] },
@@ -846,6 +846,17 @@ async function collectPornochanchadaPool(key, fetchImpl) {
   if (themes.length) {
     sources.push({ ...base, with_genres: '35', with_keywords: themes.join('|'), sort_by: 'popularity.desc', pages: 20 });
     sources.push({ ...base, with_genres: '35|10749', with_keywords: themes.join('|'), sort_by: 'primary_release_date.asc', pages: 15 });
+  }
+  // Comédia brasileira da época com faixa adulta registrada no Brasil:
+  // na prática, o miolo da pornochanchada, mesmo sem palavra-chave erótica
+  // cadastrada no TMDB (cadastro antigo é falho). Faixa 16/18 + comédia +
+  // Brasil + 1968-1990 mantém o critério defensável e fora o infantil.
+  for (const cert of ['18', '16']) {
+    sources.push({ ...base, with_genres: '35', certification_country: 'BR', certification: cert, sort_by: 'popularity.desc', pages: 20 });
+    sources.push({ ...base, with_genres: '35|10749', certification_country: 'BR', certification: cert, sort_by: 'primary_release_date.asc', pages: 15 });
+  }
+  if (genreKeywords.length) {
+    sources.push({ ...base, with_genres: '35|18|10749', with_keywords: genreKeywords.join('|'), sort_by: 'popularity.desc', pages: 20 });
   }
   const requests = [];
   sources.forEach((source, sourceIndex) => {
@@ -1681,7 +1692,7 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   if (catalogId === 'classificacao-malhacao-anos') return getMalhacao(skip, key, origin, fetchImpl);
   const isErotic = catalogId === 'classificacao-eroticos-18-v2' || catalogId === 'classificacao-eroticas-18-v2';
   if (isErotic) return getEroticCatalog(type, skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-pornochanchadas-erotic-18-v2') return getPornochanchadaCatalog(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-pornochanchadas-erotic-18-v3') return getPornochanchadaCatalog(skip, key, origin, fetchImpl);
   const isDubbed = catalogId === 'classificacao-dublado-ptbr';
   const isBrazilian = catalogId === 'classificacao-cinema-brasileiro';
   const isNostalgia = catalogId === 'classificacao-nostalgia-80-90';
