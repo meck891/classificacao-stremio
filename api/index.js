@@ -108,7 +108,7 @@ const manifest = {
     // Privada (só versão completa): o id contém "erotic" de propósito,
     // para o filtro do manifesto público e o 404 público excluírem a fileira.
     { type: 'movie', id: 'classificacao-pornochanchadas-erotic-18-v4', name: 'Filmes · Pornochanchadas 18+ (BR)', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-comedia-erotica-internacional-erotic-18-v2', name: 'Filmes · Comédia Erótica Internacional 18+', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-comedia-erotica-internacional-erotic-18-v3', name: 'Filmes · Comédia Erótica Internacional 18+', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-ptbr', name: 'Filmes · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-dublado-ptbr', name: 'Séries · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-familia-12-v2', name: 'Filmes · Dublado para Família (até 12 anos)', extra: [{ name: 'skip' }] },
@@ -1050,9 +1050,8 @@ async function collectIntlSexComedyPool(key, fetchImpl) {
        'sexual desire', 'prostitution', 'brothel', 'escort', 'call girl', 'swinger', 'nudist'],
       key, fetchImpl),
     resolveKeywords('intl-sex-comedy-broad',
-      ['sex', 'eroticism', 'sensuality', 'lust', 'adultery', 'infidelity', 'affair',
-       'virginity', 'burlesque', 'topless', 'strip club', 'beach party', 'spring break',
-       'sorority', 'fraternity', 'nymphomania', 'defloration'],
+      ['eroticism', 'sensuality', 'lust', 'adultery', 'infidelity',
+       'virginity', 'burlesque', 'topless', 'strip club', 'nymphomania', 'defloration'],
       key, fetchImpl),
     resolveKeywords('intl-sex-comedy-themes',
       ['stripper', 'lap dance', 'erotic dance', 'male nudity', 'fetish', 'nymphomaniac',
@@ -1069,18 +1068,18 @@ async function collectIntlSexComedyPool(key, fetchImpl) {
   const addSource = (params, pages) => { if (params.with_keywords) sources.push({ ...params, pages }); };
   if (specific.length) {
     const kw = specific.join('|');
-    addSource({ ...base, with_keywords: kw, sort_by: 'popularity.desc' }, 30);
-    addSource({ ...base, with_keywords: kw, sort_by: 'vote_average.desc', 'vote_count.gte': '3' }, 20);
-    addSource({ ...base, with_keywords: kw, sort_by: 'primary_release_date.asc' }, 20);
-    addSource({ ...base, with_keywords: kw, sort_by: 'primary_release_date.desc' }, 20);
+    addSource({ ...base, with_keywords: kw, sort_by: 'popularity.desc' }, 50);
+    addSource({ ...base, with_keywords: kw, sort_by: 'vote_average.desc', 'vote_count.gte': '3' }, 25);
+    addSource({ ...base, with_keywords: kw, sort_by: 'primary_release_date.asc' }, 40);
+    addSource({ ...base, with_keywords: kw, sort_by: 'primary_release_date.desc' }, 25);
     addSource({ ...base, with_keywords: kw, sort_by: 'revenue.desc' }, 15);
   }
   if (core.length) {
     const kw = core.join('|');
-    addSource({ ...base, with_keywords: kw, sort_by: 'popularity.desc' }, 25);
-    addSource({ ...base, with_keywords: kw, sort_by: 'vote_average.desc', 'vote_count.gte': '3' }, 15);
-    addSource({ ...base, with_keywords: kw, sort_by: 'primary_release_date.asc' }, 15);
-    addSource({ ...base, with_keywords: kw, sort_by: 'primary_release_date.desc' }, 15);
+    addSource({ ...base, with_keywords: kw, sort_by: 'popularity.desc' }, 40);
+    addSource({ ...base, with_keywords: kw, sort_by: 'vote_average.desc', 'vote_count.gte': '3' }, 20);
+    addSource({ ...base, with_keywords: kw, sort_by: 'primary_release_date.asc' }, 30);
+    addSource({ ...base, with_keywords: kw, sort_by: 'primary_release_date.desc' }, 20);
   }
   if (themes.length) {
     const kw = themes.join('|');
@@ -1089,8 +1088,8 @@ async function collectIntlSexComedyPool(key, fetchImpl) {
   }
   if (broad.length) {
     const kw = broad.join('|');
-    addSource({ ...base, with_keywords: kw, sort_by: 'popularity.desc' }, 25);
-    addSource({ ...base, with_keywords: kw, sort_by: 'primary_release_date.asc' }, 20);
+    addSource({ ...base, with_keywords: kw, sort_by: 'popularity.desc' }, 35);
+    addSource({ ...base, with_keywords: kw, sort_by: 'primary_release_date.asc' }, 25);
     addSource({ ...base, with_keywords: kw, sort_by: 'vote_average.desc', 'vote_count.gte': '3' }, 15);
   }
   if (specific.length) {
@@ -1098,10 +1097,10 @@ async function collectIntlSexComedyPool(key, fetchImpl) {
     // Sexploitation clássico também vive fora da comédia (terror/thriller/
     // drama pinku eiga, Category III, Russ Meyer): só palavra-chave
     // específica do gênero, época clássica, sem virar erótico moderno.
-    sources.push({ ...base, with_genres: '27|53|18', with_keywords: kw, sort_by: 'popularity.desc', pages: 25, allowNonComedy: true });
-    sources.push({ ...base, with_genres: '27|53|18', with_keywords: kw, sort_by: 'primary_release_date.asc', pages: 20, allowNonComedy: true });
-    sources.push({ ...base, with_genres: '10749', with_keywords: kw, sort_by: 'popularity.desc', pages: 20, allowNonComedy: true });
-    sources.push({ ...base, with_genres: '10749', with_keywords: kw, sort_by: 'primary_release_date.asc', pages: 15, allowNonComedy: true });
+    sources.push({ ...base, with_genres: '27|53|18', with_keywords: kw, sort_by: 'popularity.desc', pages: 15, allowNonComedy: true });
+    sources.push({ ...base, with_genres: '27|53|18', with_keywords: kw, sort_by: 'primary_release_date.asc', pages: 12, allowNonComedy: true });
+    sources.push({ ...base, with_genres: '10749', with_keywords: kw, sort_by: 'popularity.desc', pages: 12, allowNonComedy: true });
+    sources.push({ ...base, with_genres: '10749', with_keywords: kw, sort_by: 'primary_release_date.asc', pages: 10, allowNonComedy: true });
   }
   if (all.length) {
     const kw = all.join('|');
@@ -1115,16 +1114,16 @@ async function collectIntlSexComedyPool(key, fetchImpl) {
         ...base, with_keywords: kw,
         'primary_release_date.gte': `${from}-01-01`, 'primary_release_date.lte': `${to}-12-31`
       };
-      addSource({ ...decade, sort_by: 'popularity.desc' }, 12);
-      addSource({ ...decade, sort_by: 'primary_release_date.asc' }, 8);
+      addSource({ ...decade, sort_by: 'popularity.desc' }, 8);
+      addSource({ ...decade, sort_by: 'primary_release_date.asc' }, 5);
     }
     // Por país: garante variedade e obscuros locais que a fonte global
     // esconde; país de origem estrangeiro também exclui o Brasil.
     const countries = [
-      ['IT', 15, 10], ['US', 15, 10], ['ES', 12, 10], ['FR', 12, 10], ['MX', 12, 10],
-      ['GB', 12, 10], ['DE', 10, 8], ['JP', 10, 8], ['HK', 10, 8], ['AR', 10, 8],
-      ['DK', 8, 8], ['SE', 8, 8], ['NL', 8, 8], ['PH', 8, 8], ['KR', 8, 8],
-      ['GR', 6, 6], ['TR', 6, 6], ['TW', 6, 6], ['CA', 6, 6], ['AU', 6, 6]
+      ['IT', 4, 3], ['US', 4, 3], ['ES', 4, 3], ['FR', 4, 3], ['MX', 4, 3],
+      ['GB', 4, 3], ['DE', 3, 2], ['JP', 3, 2], ['HK', 3, 2], ['AR', 3, 2],
+      ['DK', 3, 2], ['SE', 3, 2], ['NL', 3, 2], ['PH', 3, 2], ['KR', 3, 2],
+      ['GR', 2, 2], ['TR', 2, 2], ['TW', 2, 2], ['CA', 2, 2], ['AU', 2, 2]
     ];
     for (const [country, popPages, ascPages] of countries) {
       const byCountry = { ...base, with_keywords: kw, with_origin_country: country };
@@ -1135,8 +1134,8 @@ async function collectIntlSexComedyPool(key, fetchImpl) {
       'BE', 'AT', 'CH', 'IE', 'NZ', 'ZA', 'EG', 'IL', 'VE', 'CO', 'PE', 'CL', 'UY', 'PR', 'DO', 'CU'];
     for (const country of moreCountries) {
       const byCountry = { ...base, with_keywords: kw, with_origin_country: country };
-      addSource({ ...byCountry, sort_by: 'popularity.desc' }, 6);
-      addSource({ ...byCountry, sort_by: 'primary_release_date.asc' }, 4);
+      addSource({ ...byCountry, sort_by: 'popularity.desc' }, 2);
+      addSource({ ...byCountry, sort_by: 'primary_release_date.asc' }, 1);
     }
     // Por idioma original: alcança coproduções e cadastros sem país de
     // origem preenchido, que a fonte por país perde.
@@ -1144,8 +1143,8 @@ async function collectIntlSexComedyPool(key, fetchImpl) {
       'cn', 'tr', 'el', 'tl', 'th', 'hi', 'id', 'pl', 'cs', 'fi'];
     for (const lang of languages) {
       const byLang = { ...base, with_keywords: kw, with_original_language: lang };
-      addSource({ ...byLang, sort_by: 'popularity.desc' }, 8);
-      addSource({ ...byLang, sort_by: 'primary_release_date.asc' }, 6);
+      addSource({ ...byLang, sort_by: 'popularity.desc' }, 3);
+      addSource({ ...byLang, sort_by: 'primary_release_date.asc' }, 2);
     }
   }
   const requests = [];
@@ -1168,7 +1167,7 @@ async function collectIntlSexComedyPool(key, fetchImpl) {
         const genres = Array.isArray(item.genre_ids) ? item.genre_ids : [];
         if (genres.includes(16) || genres.includes(10751) || genres.includes(99)) return false;
         if (!batch[index].allowNonComedy && genres.length && !genres.includes(35)) return false;
-        if (!batch[index].allowNonComedy && genres.includes(27)) return false;
+        if (!batch[index].allowNonComedy && (genres.includes(27) || genres.includes(12) || genres.includes(878) || genres.includes(14))) return false;
         const year = Number((item.release_date || '0').slice(0, 4));
         return year >= 1955 && year <= 1999;
       });
@@ -2007,7 +2006,7 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   const isErotic = catalogId === 'classificacao-eroticos-18-v2' || catalogId === 'classificacao-eroticas-18-v2';
   if (isErotic) return getEroticCatalog(type, skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-pornochanchadas-erotic-18-v4') return getPornochanchadaCatalog(skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v2') return getIntlSexComedyCatalog(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v3') return getIntlSexComedyCatalog(skip, key, origin, fetchImpl);
   const isDubbed = catalogId === 'classificacao-dublado-ptbr';
   const isBrazilian = catalogId === 'classificacao-cinema-brasileiro';
   const isNostalgia = catalogId === 'classificacao-nostalgia-80-90';
