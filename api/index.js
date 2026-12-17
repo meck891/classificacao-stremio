@@ -89,7 +89,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.36.0',
+  version: '4.36.1',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -1391,7 +1391,7 @@ async function resolveEroticThrillerClassics(key, fetchImpl) {
 // adulta NC-17/X/R18/VM18). É isso que separa a fileira da Sexploitation
 // Internacional (comédia/sexploitation sem suspense cai aqui) e da
 // Eróticos geral (drama/romance erótico sem crime/suspense também cai).
-function isEroticThriller(detail, item, strongKeywordIds) {
+function isEroticThriller(detail, item, strongKeywordIds, mediumKeywordIds) {
   if (item?._thrillerCurated) return true;
   const genreIds = (detail?.genres || []).map(genre => genre.id);
   const itemGenres = Array.isArray(item?.genre_ids) ? item.genre_ids : [];
@@ -1400,6 +1400,11 @@ function isEroticThriller(detail, item, strongKeywordIds) {
   if (item?.adult === true || detail?.adult === true) return true;
   const keywords = detail?.keywords?.keywords || detail?.keywords?.results || [];
   if (keywords.some(keyword => strongKeywordIds.has(keyword.id))) return true;
+  // Keyword erótica média (erotic, femme fatale, neo-noir, obsessão
+  // sexual) somada ao gênero de suspense já é thriller erótico por
+  // definição; o que ela não faz sozinha é trazer comédia/drama, porque
+  // o gênero thriller/mistério/crime foi exigido logo acima.
+  if (mediumKeywordIds && keywords.some(keyword => mediumKeywordIds.has(keyword.id))) return true;
   const adultCerts = { US: ['NC-17', 'X'], GB: ['R18'], IT: ['VM18'], ES: ['X'] };
   return (detail?.release_dates?.results || []).some(entry =>
     (adultCerts[entry.iso_3166_1] || []).some(cert =>
@@ -1410,7 +1415,7 @@ async function collectEroticThrillerPool(key, fetchImpl) {
   if (eroticThrillerPoolCache && Date.now() - eroticThrillerPoolCache.at < EROTIC_THRILLER_POOL_TTL) {
     return eroticThrillerPoolCache;
   }
-  const [eroticThriller, strong, visual, noir, generic] = await Promise.all([
+  const [eroticThriller, strong, visual, noir, generic, nudityOnly] = await Promise.all([
     resolveKeywords('thriller-erotic-specific', ['erotic thriller'], key, fetchImpl),
     resolveKeywords('thriller-erotic-strong',
       ['sexploitation', 'sexploitation film', 'softcore', 'softcore pornography',
@@ -1428,13 +1433,17 @@ async function collectEroticThrillerPool(key, fetchImpl) {
        'obsessive love', 'erotic mystery', 'erotic drama'],
       key, fetchImpl),
     resolveKeywords('thriller-erotic-generic',
-      ['erotic', 'erotica', 'erotic film', 'nudity'],
-      key, fetchImpl)
+      ['erotic', 'erotica', 'erotic film'],
+      key, fetchImpl),
+    // "nudity" sozinha é só candidata: suspense mainstream com nudez
+    // pontual não é thriller erótico sem outro sinal forte.
+    resolveKeywords('thriller-erotic-nudity', ['nudity'], key, fetchImpl)
   ]);
   const strongIds = new Set([...eroticThriller, ...strong, ...visual]);
+  const mediumIds = new Set([...noir, ...generic.filter(id => !strongIds.has(id))]);
   const base = {
     language: 'pt-BR', region: 'BR', include_adult: 'true', 'vote_count.gte': '0',
-    'primary_release_date.gte': '1965-01-01', 'primary_release_date.lte': '2005-12-31'
+    'primary_release_date.gte': '1955-01-01', 'primary_release_date.lte': '2005-12-31'
   };
   const sources = [];
   const addSource = (params, pages) => { if (params.with_keywords) sources.push({ ...params, pages }); };
@@ -1454,9 +1463,10 @@ async function collectEroticThrillerPool(key, fetchImpl) {
   };
   groupSources(eroticThriller, 25, 10, 15, 10);
   groupSources(strong, 20, 5, 10, 5);
-  groupSources(visual, 20, 0, 10, 0);
-  groupSources(noir, 10, 0, 5, 0);
-  groupSources(generic, 10, 0, 5, 0);
+  groupSources(visual, 30, 5, 15, 5);
+  groupSources(noir, 20, 5, 10, 5);
+  groupSources(generic, 25, 5, 15, 5);
+  groupSources(nudityOnly, 10, 0, 5, 0);
   const strongKw = [...eroticThriller, ...strong, ...visual].join('|');
   if (strongKw) {
     const thrillerGenres = THRILLER_GENRES.join('|');
@@ -1468,7 +1478,7 @@ async function collectEroticThrillerPool(key, fetchImpl) {
     }
     // Por década: aprofunda cada época além da ordenação global, com
     // peso nos anos 80/90, a era de ouro do thriller erótico.
-    for (const [from, to, popPages, ascPages] of [[1965, 1979, 8, 5], [1980, 1989, 10, 6],
+    for (const [from, to, popPages, ascPages] of [[1955, 1979, 8, 5], [1980, 1989, 10, 6],
       [1990, 1999, 10, 6], [2000, 2005, 6, 4]]) {
       const decade = {
         ...base, with_keywords: strongKw, with_genres: thrillerGenres,
@@ -1520,7 +1530,7 @@ async function collectEroticThrillerPool(key, fetchImpl) {
         // palavra-chave forte (comédia/drama erótico tem fileira própria).
         if (genres.length && !genres.some(genre => THRILLER_GENRES.includes(genre))) return false;
         const year = Number((item.release_date || '0').slice(0, 4));
-        return year >= 1965 && year <= 2005;
+        return year >= 1955 && year <= 2005;
       });
       perSource[batch[index].sourceIndex].push(...results);
     });
@@ -1551,13 +1561,13 @@ async function collectEroticThrillerPool(key, fetchImpl) {
     for (let n = 0; n < 2 && e < explicitFirst.length; n++) pool.push(explicitFirst[e++]);
     if (r < rest.length) pool.push(rest[r++]);
   }
-  eroticThrillerPoolCache = { at: Date.now(), pool, strongIds };
+  eroticThrillerPoolCache = { at: Date.now(), pool, strongIds, mediumIds };
   return eroticThrillerPoolCache;
 }
 
 async function getEroticThrillerCatalog(skip, key, origin, fetchImpl) {
   const page = Math.floor((Number(skip) || 0) / 20);
-  const { pool, strongIds } = await collectEroticThrillerPool(key, fetchImpl);
+  const { pool, strongIds, mediumIds } = await collectEroticThrillerPool(key, fetchImpl);
   // Varre o acervo em blocos montando metas até completar a página
   // pedida: título sem ID do IMDb ou fora do gate cai sem encurtar a
   // página, e nenhum título válido é descartado entre páginas.
@@ -1569,7 +1579,7 @@ async function getEroticThrillerCatalog(skip, key, origin, fetchImpl) {
   for (let offset = 0; offset < pool.length && collected.length < end; offset += chunkSize) {
     const chunk = pool.slice(offset, offset + chunkSize);
     const metas = forceAdultBadge(await buildMetas('movie', chunk, key, origin, fetchImpl, '18', undefined,
-      (detail, item) => isEroticThriller(detail, item, strongIds)));
+      (detail, item) => isEroticThriller(detail, item, strongIds, mediumIds)));
     for (const meta of metas) {
       if (seen.has(meta.id)) continue;
       seen.add(meta.id);
