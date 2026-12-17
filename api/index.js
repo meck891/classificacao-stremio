@@ -89,7 +89,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.35.6',
+  version: '4.36.0',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -109,6 +109,7 @@ const manifest = {
     // para o filtro do manifesto público e o 404 público excluírem a fileira.
     { type: 'movie', id: 'classificacao-pornochanchadas-erotic-18-v4', name: 'Filmes · Pornochanchadas 18+ (BR)', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-comedia-erotica-internacional-erotic-18-v10', name: 'Filmes · Sexploitation Internacional 18+', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-thriller-erotico-erotic-18-v1', name: 'Filmes · Thriller Erótico 18+', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-ptbr', name: 'Filmes · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-dublado-ptbr', name: 'Séries · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-familia-12-v2', name: 'Filmes · Dublado para Família (até 12 anos)', extra: [{ name: 'skip' }] },
@@ -1275,6 +1276,309 @@ async function getIntlSexComedyCatalog(skip, key, origin, fetchImpl) {
   return collected.slice(start, end);
 }
 
+// Thriller erótico: suspense/crime/noir com erotismo forte, foco na era
+// de ouro do nicho (anos 80/90, do cinema mainstream ao obscuro de
+// locadora/vídeo), com raízes no giallo/noir dos anos 70 e cauda até
+// 2005. Fileira privada, só na versão completa. Não é cópia da
+// Sexploitation Internacional (comédia/sexploitation clássico) nem da
+// Eróticos geral: aqui o gate final exige gênero thriller, mistério ou
+// crime nos detalhes do título E sinal erótico forte (clássico curado,
+// flag adult do TMDB, palavra-chave forte do gênero/visual ou
+// certificação adulta NC-17/X/R18/VM18). Comédia erótica sem suspense
+// fica fora. O TMDB não cadastra pornografia explícita; o teto é erótico
+// forte de cinema. Fontes amplas (palavra-chave x gênero, década, país,
+// idioma, várias ordenações) intercaladas com a lista curada; curados e
+// flag adult priorizados na ordem (2 para 1), sem duplicar.
+const EROTIC_THRILLER_CLASSICS = [
+  // [título, ano, idioma original] — ordem misturada de propósito,
+  // para a intercalação espalhar países e épocas.
+  ['Basic Instinct', 1992, 'en'], ['Fatal Attraction', 1987, 'en'],
+  ['Body Heat', 1981, 'en'], ['Profondo rosso', 1975, 'it'],
+  ['Dressed to Kill', 1980, 'en'], ['Body Double', 1984, 'en'],
+  ['The Bird with the Crystal Plumage', 1970, 'it'], ['Blue Velvet', 1986, 'en'],
+  ['Jade', 1995, 'en'], ['Color of Night', 1994, 'en'],
+  ['Disclosure', 1994, 'en'], ['The Last Seduction', 1994, 'en'],
+  ['Bound', 1996, 'en'], ['Wild Things', 1998, 'en'],
+  ['Mulholland Drive', 2001, 'en'], ['Lost Highway', 1997, 'en'],
+  ['Wild at Heart', 1990, 'en'], ['The Hot Spot', 1990, 'en'],
+  ['After Dark, My Sweet', 1990, 'en'], ['Romeo Is Bleeding', 1993, 'en'],
+  ['China Moon', 1994, 'en'], ['Malice', 1993, 'en'],
+  ['Sliver', 1993, 'en'], ['Guilty as Sin', 1993, 'en'],
+  ['The Temp', 1993, 'en'], ['Consenting Adults', 1992, 'en'],
+  ['Final Analysis', 1992, 'en'], ['Shattered', 1991, 'en'],
+  ['Deceived', 1991, 'en'], ['Whispers in the Dark', 1992, 'en'],
+  ['Jennifer Eight', 1992, 'en'], ['Klute', 1971, 'en'],
+  ['Night Moves', 1975, 'en'], ['Chinatown', 1974, 'en'],
+  ['Torso', 1973, 'it'], ['Lo strano vizio della Signora Wardh', 1971, 'it'],
+  ['Tutti i colori del buio', 1972, 'it'], ['Una lucertola con la pelle di donna', 1971, 'it'],
+  ['Sette orchidee macchiate di rosso', 1972, 'it'], ['Cosa avete fatto a Solange?', 1972, 'it'],
+  ['Perché quelle strane gocce di sangue sul corpo di Jennifer?', 1972, 'it'],
+  ['Nude per l\'assassino', 1975, 'it'], ['La morte ha fatto l\'uovo', 1968, 'it'],
+  ['Giornata nera per l\'ariete', 1971, 'it'], ['La corta notte delle bambole di vetro', 1971, 'it'],
+  ['Chi l\'ha vista morire?', 1972, 'it'], ['Don\'t Look Now', 1973, 'en'],
+  ['Il profumo della signora in nero', 1974, 'it'], ['Autopsy', 1975, 'it'],
+  ['Gatti rossi in un labirinto di vetro', 1975, 'it'], ['Spasmo', 1974, 'it'],
+  ['Le boucher', 1970, 'fr'], ['Série noire', 1979, 'fr'],
+  ['Mortelle randonnée', 1983, 'fr'], ['L\'été meurtrier', 1983, 'fr'],
+  ['Monsieur Hire', 1989, 'fr'], ['Nikita', 1990, 'fr'],
+  ['La cérémonie', 1995, 'fr'], ['Nettoyage à sec', 1997, 'fr'],
+  ['Sur mes lèvres', 2001, 'fr'], ['Swimming Pool', 2003, 'fr'],
+  ['Tesis', 1996, 'es'], ['Abre los ojos', 1997, 'es'],
+  ['La ardilla roja', 1993, 'es'], ['Amantes', 1991, 'es'],
+  ['Matador', 1986, 'es'], ['La ley del deseo', 1987, 'es'],
+  ['¡Átame!', 1989, 'es'], ['Carne trémula', 1997, 'es'],
+  ['Intacto', 2001, 'es'], ['Audition', 1999, 'ja'],
+  ['Ai no korīda', 1976, 'ja'], ['Ai no bōrei', 1978, 'ja'],
+  ['Oldboy', 2003, 'ko'], ['Naked Killer', 1992, 'cn'],
+  ['The Untold Story', 1993, 'cn'], ['Daughter of Darkness', 1993, 'cn'],
+  ['Red to Kill', 1994, 'cn'], ['Poison Ivy', 1992, 'en'],
+  ['The Crush', 1993, 'en'], ['Boxing Helena', 1993, 'en'],
+  ['Animal Instincts', 1992, 'en'], ['Mirror Images', 1992, 'en'],
+  ['Night Eyes', 1990, 'en'], ['Dangerous Touch', 1994, 'en'],
+  ['Secret Games', 1992, 'en'], ['Wild Cactus', 1993, 'en'],
+  ['Body Chemistry', 1990, 'en'], ['Inner Sanctum', 1991, 'en'],
+  ['Scorned', 1994, 'en'], ['Sexual Response', 1992, 'en'],
+  ['The Other Woman', 1992, 'en'], ['Victim of Desire', 1995, 'en'],
+  ['Friend of the Family', 1995, 'en'], ['The Maddening', 1995, 'en'],
+  ['Female Perversions', 1996, 'en'], ['Delta of Venus', 1995, 'en'],
+  ['Two Moon Junction', 1988, 'en'], ['Wild Orchid', 1989, 'en'],
+  ['Zandalee', 1991, 'en'], ['Original Sin', 2001, 'en'],
+  ['Femme Fatale', 2002, 'en'], ['In the Cut', 2003, 'en'],
+  ['Unfaithful', 2002, 'en'], ['The Cooler', 2003, 'en'],
+  ['Palmetto', 1998, 'en'], ['U Turn', 1997, 'en'],
+  ['Red Rock West', 1993, 'en'], ['The Getaway', 1994, 'en'],
+  ['True Romance', 1993, 'en'], ['Natural Born Killers', 1994, 'en'],
+  ['Kalifornia', 1993, 'en'], ['A Perfect World', 1993, 'en'],
+  ['Sea of Love', 1989, 'en'], ['The Big Easy', 1986, 'en'],
+  ['Angel Heart', 1987, 'en'], ['No Way Out', 1987, 'en'],
+  ['Someone to Watch Over Me', 1987, 'en'], ['Black Widow', 1987, 'en'],
+  ['The Bedroom Window', 1987, 'en'], ['Crimes of Passion', 1984, 'en'],
+  ['Thief of Hearts', 1984, 'en'], ['Tightrope', 1984, 'en'],
+  ['Cat People', 1982, 'en'], ['The Postman Always Rings Twice', 1981, 'en'],
+  ['Cutter\'s Way', 1981, 'en'], ['Eyewitness', 1981, 'en'],
+  ['American Gigolo', 1980, 'en'], ['Cruising', 1980, 'en'],
+  ['Hardcore', 1979, 'en'], ['The Late Show', 1977, 'en'],
+  ['Farewell, My Lovely', 1975, 'en'], ['The Long Goodbye', 1973, 'en'],
+  ['The Friends of Eddie Coyle', 1973, 'en'], ['Charley Varrick', 1973, 'en']
+];
+
+let eroticThrillerPoolCache = null;
+const EROTIC_THRILLER_POOL_TTL = 6 * 60 * 60 * 1000;
+// Thriller, mistério e crime: o esqueleto de suspense da categoria.
+const THRILLER_GENRES = [53, 9648, 80];
+
+async function resolveEroticThrillerClassics(key, fetchImpl) {
+  const found = await Promise.all(EROTIC_THRILLER_CLASSICS.map(async ([title, year, lang]) => {
+    const data = await jsonFetch(tmdbUrl('/search/movie', key, {
+      query: title, language: 'pt-BR', region: 'BR', include_adult: 'true',
+      year: String(year), page: '1'
+    }), fetchImpl).catch(() => null);
+    const results = (data?.results || []).filter(item => item.poster_path);
+    // Mesmo título pode existir em outro país/ano: exige idioma original
+    // do clássico procurado e ano próximo.
+    const match = results.find(item => item.original_language === lang
+      && Math.abs(Number((item.release_date || '0').slice(0, 4)) - year) <= 1) || null;
+    // Curado e já filtrado à mão: passa no gate e é priorizado na ordem.
+    if (match) match._thrillerCurated = true;
+    return match;
+  }));
+  return found.filter(Boolean);
+}
+
+// Gate final da categoria, aplicado nos detalhes de cada título: precisa
+// ser suspense de verdade (gênero thriller/mistério/crime) E ter sinal
+// erótico forte (curado, flag adult, palavra-chave forte ou certificação
+// adulta NC-17/X/R18/VM18). É isso que separa a fileira da Sexploitation
+// Internacional (comédia/sexploitation sem suspense cai aqui) e da
+// Eróticos geral (drama/romance erótico sem crime/suspense também cai).
+function isEroticThriller(detail, item, strongKeywordIds) {
+  if (item?._thrillerCurated) return true;
+  const genreIds = (detail?.genres || []).map(genre => genre.id);
+  const itemGenres = Array.isArray(item?.genre_ids) ? item.genre_ids : [];
+  const genres = genreIds.length ? genreIds : itemGenres;
+  if (!genres.some(genre => THRILLER_GENRES.includes(genre))) return false;
+  if (item?.adult === true || detail?.adult === true) return true;
+  const keywords = detail?.keywords?.keywords || detail?.keywords?.results || [];
+  if (keywords.some(keyword => strongKeywordIds.has(keyword.id))) return true;
+  const adultCerts = { US: ['NC-17', 'X'], GB: ['R18'], IT: ['VM18'], ES: ['X'] };
+  return (detail?.release_dates?.results || []).some(entry =>
+    (adultCerts[entry.iso_3166_1] || []).some(cert =>
+      (entry.release_dates || []).some(release => release.certification === cert)));
+}
+
+async function collectEroticThrillerPool(key, fetchImpl) {
+  if (eroticThrillerPoolCache && Date.now() - eroticThrillerPoolCache.at < EROTIC_THRILLER_POOL_TTL) {
+    return eroticThrillerPoolCache;
+  }
+  const [eroticThriller, strong, visual, noir, generic] = await Promise.all([
+    resolveKeywords('thriller-erotic-specific', ['erotic thriller'], key, fetchImpl),
+    resolveKeywords('thriller-erotic-strong',
+      ['sexploitation', 'sexploitation film', 'softcore', 'softcore pornography',
+       'hardcore', 'hardcore pornography', 'pornographic film', 'adult film',
+       'pink film', 'pinku eiga', 'roman porno', 'erotic horror', 'sex film'],
+      key, fetchImpl),
+    resolveKeywords('thriller-erotic-visual',
+      ['female nudity', 'male nudity', 'sex scene', 'simulated sex', 'striptease',
+       'lap dance', 'erotic dance', 'topless', 'bdsm', 'dominatrix',
+       'nymphomaniac', 'nymphomania', 'stripper'],
+      key, fetchImpl),
+    // Candidatos noir/obsessão: só ficam se o gate confirmar sinal forte.
+    resolveKeywords('thriller-erotic-noir',
+      ['femme fatale', 'neo-noir', 'film noir', 'sexual obsession',
+       'obsessive love', 'erotic mystery', 'erotic drama'],
+      key, fetchImpl),
+    resolveKeywords('thriller-erotic-generic',
+      ['erotic', 'erotica', 'erotic film', 'nudity'],
+      key, fetchImpl)
+  ]);
+  const strongIds = new Set([...eroticThriller, ...strong, ...visual]);
+  const base = {
+    language: 'pt-BR', region: 'BR', include_adult: 'true', 'vote_count.gte': '0',
+    'primary_release_date.gte': '1965-01-01', 'primary_release_date.lte': '2005-12-31'
+  };
+  const sources = [];
+  const addSource = (params, pages) => { if (params.with_keywords) sources.push({ ...params, pages }); };
+  // Palavra-chave x gênero de suspense: cada gênero separado, porque no
+  // discover gênero com vírgula é E e com barra é OU — separar garante
+  // fontes fundas de thriller, de mistério e de crime.
+  const groupSources = (ids, popPages, votePages, ascPages, descPages) => {
+    if (!ids.length) return;
+    const kw = ids.join('|');
+    for (const genre of THRILLER_GENRES) {
+      const byGenre = { ...base, with_keywords: kw, with_genres: String(genre) };
+      addSource({ ...byGenre, sort_by: 'popularity.desc' }, popPages);
+      if (votePages) addSource({ ...byGenre, sort_by: 'vote_average.desc', 'vote_count.gte': '3' }, votePages);
+      if (ascPages) addSource({ ...byGenre, sort_by: 'primary_release_date.asc' }, ascPages);
+      if (descPages) addSource({ ...byGenre, sort_by: 'primary_release_date.desc' }, descPages);
+    }
+  };
+  groupSources(eroticThriller, 25, 10, 15, 10);
+  groupSources(strong, 20, 5, 10, 5);
+  groupSources(visual, 20, 0, 10, 0);
+  groupSources(noir, 10, 0, 5, 0);
+  groupSources(generic, 10, 0, 5, 0);
+  const strongKw = [...eroticThriller, ...strong, ...visual].join('|');
+  if (strongKw) {
+    const thrillerGenres = THRILLER_GENRES.join('|');
+    // Certificação adulta por país com palavra-chave forte e suspense.
+    for (const [country, cert] of [['US', 'NC-17'], ['US', 'X'], ['GB', 'R18'],
+      ['IT', 'VM18'], ['ES', 'X']]) {
+      addSource({ ...base, with_keywords: strongKw, with_genres: thrillerGenres,
+        certification_country: country, certification: cert, sort_by: 'popularity.desc' }, 3);
+    }
+    // Por década: aprofunda cada época além da ordenação global, com
+    // peso nos anos 80/90, a era de ouro do thriller erótico.
+    for (const [from, to, popPages, ascPages] of [[1965, 1979, 8, 5], [1980, 1989, 10, 6],
+      [1990, 1999, 10, 6], [2000, 2005, 6, 4]]) {
+      const decade = {
+        ...base, with_keywords: strongKw, with_genres: thrillerGenres,
+        'primary_release_date.gte': `${from}-01-01`, 'primary_release_date.lte': `${to}-12-31`
+      };
+      addSource({ ...decade, sort_by: 'popularity.desc' }, popPages);
+      addSource({ ...decade, sort_by: 'primary_release_date.asc' }, ascPages);
+    }
+    // Por país: variedade e obscuros locais (giallo italiano, noir
+    // francês/espanhol, Category III, pinku de suspense etc.).
+    const countries = [
+      ['US', 4, 3], ['IT', 4, 3], ['FR', 4, 3], ['ES', 4, 3], ['GB', 3, 2],
+      ['DE', 3, 2], ['JP', 3, 2], ['HK', 3, 2], ['MX', 3, 2], ['BR', 3, 2],
+      ['KR', 3, 2], ['AR', 2, 2], ['CA', 2, 2], ['AU', 2, 2], ['NL', 2, 2],
+      ['DK', 2, 2], ['SE', 2, 2], ['PH', 2, 2], ['TR', 2, 2], ['GR', 2, 2],
+      ['TW', 2, 2], ['IN', 2, 1], ['TH', 2, 1], ['PL', 2, 1]
+    ];
+    for (const [country, popPages, ascPages] of countries) {
+      const byCountry = { ...base, with_keywords: strongKw, with_genres: thrillerGenres, with_origin_country: country };
+      addSource({ ...byCountry, sort_by: 'popularity.desc' }, popPages);
+      addSource({ ...byCountry, sort_by: 'primary_release_date.asc' }, ascPages);
+    }
+    // Por idioma original: alcança coproduções e cadastros sem país de
+    // origem preenchido, que a fonte por país perde.
+    const languages = ['en', 'it', 'fr', 'es', 'de', 'ja', 'ko', 'zh', 'cn',
+      'pt', 'da', 'sv', 'nl', 'tr', 'el', 'tl'];
+    for (const lang of languages) {
+      const byLang = { ...base, with_keywords: strongKw, with_genres: thrillerGenres, with_original_language: lang };
+      addSource({ ...byLang, sort_by: 'popularity.desc' }, 2);
+      addSource({ ...byLang, sort_by: 'primary_release_date.asc' }, 1);
+    }
+  }
+  const requests = [];
+  sources.forEach((source, sourceIndex) => {
+    const { pages, ...params } = source;
+    for (let page = 1; page <= pages; page++) requests.push({ params, sourceIndex, page });
+  });
+  const perSource = sources.map(() => []);
+  for (let i = 0; i < requests.length; i += 75) {
+    const batch = requests.slice(i, i + 75);
+    const data = await Promise.all(batch.map(({ params, page }) =>
+      jsonFetch(tmdbUrl('/discover/movie', key, { ...params, page: String(page) }), fetchImpl).catch(() => null)));
+    data.forEach((discover, index) => {
+      const results = (discover?.results || []).filter(item => {
+        if (!item.poster_path) return false;
+        const genres = Array.isArray(item.genre_ids) ? item.genre_ids : [];
+        if (genres.includes(16) || genres.includes(10751) || genres.includes(99)) return false;
+        // Sem esqueleto de suspense não é thriller erótico, mesmo com
+        // palavra-chave forte (comédia/drama erótico tem fileira própria).
+        if (genres.length && !genres.some(genre => THRILLER_GENRES.includes(genre))) return false;
+        const year = Number((item.release_date || '0').slice(0, 4));
+        return year >= 1965 && year <= 2005;
+      });
+      perSource[batch[index].sourceIndex].push(...results);
+    });
+  }
+  const classics = await resolveEroticThrillerClassics(key, fetchImpl);
+  // Clássicos curados intercalados com todas as fontes: conhecidos,
+  // obscuros de locadora e países variados juntos desde a primeira página.
+  const lists = [classics, ...perSource];
+  const interleaved = [];
+  const seen = new Set();
+  const longest = Math.max(0, ...lists.map(list => list.length));
+  for (let i = 0; i < longest; i++) {
+    for (const list of lists) {
+      const item = list[i];
+      if (!item || seen.has(item.id)) continue;
+      seen.add(item.id);
+      interleaved.push(item);
+    }
+  }
+  // Prioriza curado e flag adult na ordem (2 para 1), preservando a
+  // mistura de países/fontes dentro de cada grupo.
+  const explicitFirst = interleaved.filter(item => item.adult === true || item._thrillerCurated);
+  const rest = interleaved.filter(item => !(item.adult === true || item._thrillerCurated));
+  const pool = [];
+  let e = 0;
+  let r = 0;
+  while (e < explicitFirst.length || r < rest.length) {
+    for (let n = 0; n < 2 && e < explicitFirst.length; n++) pool.push(explicitFirst[e++]);
+    if (r < rest.length) pool.push(rest[r++]);
+  }
+  eroticThrillerPoolCache = { at: Date.now(), pool, strongIds };
+  return eroticThrillerPoolCache;
+}
+
+async function getEroticThrillerCatalog(skip, key, origin, fetchImpl) {
+  const page = Math.floor((Number(skip) || 0) / 20);
+  const { pool, strongIds } = await collectEroticThrillerPool(key, fetchImpl);
+  // Varre o acervo em blocos montando metas até completar a página
+  // pedida: título sem ID do IMDb ou fora do gate cai sem encurtar a
+  // página, e nenhum título válido é descartado entre páginas.
+  const start = page * 20;
+  const end = start + 20;
+  const collected = [];
+  const seen = new Set();
+  const chunkSize = 36;
+  for (let offset = 0; offset < pool.length && collected.length < end; offset += chunkSize) {
+    const chunk = pool.slice(offset, offset + chunkSize);
+    const metas = forceAdultBadge(await buildMetas('movie', chunk, key, origin, fetchImpl, '18', undefined,
+      (detail, item) => isEroticThriller(detail, item, strongIds)));
+    for (const meta of metas) {
+      if (seen.has(meta.id)) continue;
+      seen.add(meta.id);
+      collected.push(meta);
+    }
+  }
+  return collected.slice(start, end);
+}
+
 async function getSearch(type, query, key, origin, fetchImpl = fetch) {
   if (!key) throw new Error('TMDB_API_KEY não configurada');
   const kind = type === 'movie' ? 'movie' : 'tv';
@@ -2064,6 +2368,7 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   if (isErotic) return getEroticCatalog(type, skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-pornochanchadas-erotic-18-v4') return getPornochanchadaCatalog(skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v10') return getIntlSexComedyCatalog(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-thriller-erotico-erotic-18-v1') return getEroticThrillerCatalog(skip, key, origin, fetchImpl);
   const isDubbed = catalogId === 'classificacao-dublado-ptbr';
   const isBrazilian = catalogId === 'classificacao-cinema-brasileiro';
   const isNostalgia = catalogId === 'classificacao-nostalgia-80-90';

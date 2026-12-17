@@ -119,8 +119,8 @@ test('manifesto, rotas e erro de configuração via HTTP', async () => {
   try {
     const man = await (await fetch(`${base}/manifest.json`)).json();
     assert.equal(man.id, manifest.id);
-    assert.equal(man.version, '4.35.6');
-    assert.equal(man.catalogs.length, 42);
+    assert.equal(man.version, '4.36.0');
+    assert.equal(man.catalogs.length, 43);
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-cabe-no-tempo'));
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-dublado-familia-12-v2'));
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-estreias-brasil'));
@@ -226,6 +226,8 @@ test('versão pública não lista fileiras eróticas', () => {
   assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-pornochanchadas-erotic-18-v4'));
   assert.ok(pub.catalogs.every(c => c.id !== 'classificacao-comedia-erotica-internacional-erotic-18-v10'));
   assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-comedia-erotica-internacional-erotic-18-v10'));
+  assert.ok(pub.catalogs.every(c => c.id !== 'classificacao-thriller-erotico-erotic-18-v1'));
+  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-thriller-erotico-erotic-18-v1'));
 });
 
 test('pornochanchadas: clássico curado e discover brasileiro com selo 18, sem duplicar', async () => {
@@ -332,5 +334,32 @@ test('sexploitation internacional: gate explícito barra comédia leve, mantém 
   assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-comedia-erotica-internacional-erotic-18-v10'
     && c.name === 'Filmes · Sexploitation Internacional 18+'));
   const nextPage = await getCatalog('movie', 'classificacao-comedia-erotica-internacional-erotic-18-v10', 20, 'chave', 'https://exemplo.app', fakeFetch(routes));
+  assert.equal(nextPage.length, 0);
+});
+
+test('thriller erótico: gate exige suspense e sinal forte, sem comédia erótica nem moderno', async () => {
+  const routes = {
+    '/search/keyword': { results: [{ id: 111, name: 'erotic' }] },
+    '/search/movie': { results: [
+      { id: 101, title: 'Basic Instinct', poster_path: '/t.jpg', release_date: '1992-01-01', original_language: 'en', genre_ids: [53, 9648] }
+    ] },
+    '/discover/movie': { results: [
+      { id: 102, title: 'Thriller Erótico Obscuro', poster_path: '/o.jpg', release_date: '1994-01-01', original_language: 'en', genre_ids: [53], adult: true },
+      { id: 103, title: 'Comédia Erótica', poster_path: '/c.jpg', release_date: '1994-01-01', original_language: 'en', genre_ids: [35], adult: true },
+      { id: 104, title: 'Suspense Sem Erotismo', poster_path: '/s.jpg', release_date: '1994-01-01', original_language: 'en', genre_ids: [53], adult: false },
+      { id: 105, title: 'Thriller Erótico Moderno', poster_path: '/n.jpg', release_date: '2010-01-01', original_language: 'en', genre_ids: [53], adult: true }
+    ] },
+    '/movie/101': { external_ids: { imdb_id: 'tt0000101' }, original_language: 'en', genres: [{ id: 53 }, { id: 9648 }], release_dates: { results: [] } },
+    '/movie/102': { external_ids: { imdb_id: 'tt0000102' }, original_language: 'en', adult: true, genres: [{ id: 53 }], release_dates: { results: [] } },
+    '/movie/104': { external_ids: { imdb_id: 'tt0000104' }, original_language: 'en', adult: false, genres: [{ id: 53 }],
+      keywords: { keywords: [{ id: 999, name: 'sex comedy' }] },
+      release_dates: { results: [{ iso_3166_1: 'US', release_dates: [{ certification: 'R' }] }] } }
+  };
+  const metas = await getCatalog('movie', 'classificacao-thriller-erotico-erotic-18-v1', 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
+  assert.deepEqual(metas.map(m => m.id).sort(), ['tt0000101', 'tt0000102']);
+  assert.ok(metas.every(m => m.poster.includes('/poster/18/')));
+  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-thriller-erotico-erotic-18-v1'
+    && c.name === 'Filmes · Thriller Erótico 18+'));
+  const nextPage = await getCatalog('movie', 'classificacao-thriller-erotico-erotic-18-v1', 20, 'chave', 'https://exemplo.app', fakeFetch(routes));
   assert.equal(nextPage.length, 0);
 });
