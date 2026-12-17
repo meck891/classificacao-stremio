@@ -119,7 +119,7 @@ test('manifesto, rotas e erro de configuração via HTTP', async () => {
   try {
     const man = await (await fetch(`${base}/manifest.json`)).json();
     assert.equal(man.id, manifest.id);
-    assert.equal(man.version, '4.35.1');
+    assert.equal(man.version, '4.35.2');
     assert.equal(man.catalogs.length, 42);
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-cabe-no-tempo'));
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-dublado-familia-12-v2'));
@@ -224,8 +224,8 @@ test('versão pública não lista fileiras eróticas', () => {
   assert.ok(pub.catalogs.every(c => !c.id.includes('erotic')));
   assert.ok(pub.catalogs.every(c => c.id !== 'classificacao-pornochanchadas-erotic-18-v4'));
   assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-pornochanchadas-erotic-18-v4'));
-  assert.ok(pub.catalogs.every(c => c.id !== 'classificacao-comedia-erotica-internacional-erotic-18-v5'));
-  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-comedia-erotica-internacional-erotic-18-v5'));
+  assert.ok(pub.catalogs.every(c => c.id !== 'classificacao-comedia-erotica-internacional-erotic-18-v6'));
+  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-comedia-erotica-internacional-erotic-18-v6'));
 });
 
 test('pornochanchadas: clássico curado e discover brasileiro com selo 18, sem duplicar', async () => {
@@ -326,11 +326,11 @@ test('sexploitation internacional: gate explícito barra comédia leve, mantém 
       keywords: { keywords: [{ id: 999, name: 'sex comedy' }] },
       release_dates: { results: [{ iso_3166_1: 'US', release_dates: [{ certification: 'R' }] }] } }
   };
-  const metas = await getCatalog('movie', 'classificacao-comedia-erotica-internacional-erotic-18-v5', 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
+  const metas = await getCatalog('movie', 'classificacao-comedia-erotica-internacional-erotic-18-v6', 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
   assert.deepEqual(metas.map(m => m.id).sort(), ['tt0000094', 'tt0000095']);
   assert.ok(metas.every(m => m.poster.includes('/poster/18/')));
-  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-comedia-erotica-internacional-erotic-18-v5'
+  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-comedia-erotica-internacional-erotic-18-v6'
     && c.name === 'Filmes · Sexploitation Internacional 18+'));
-  const nextPage = await getCatalog('movie', 'classificacao-comedia-erotica-internacional-erotic-18-v5', 20, 'chave', 'https://exemplo.app', fakeFetch(routes));
+  const nextPage = await getCatalog('movie', 'classificacao-comedia-erotica-internacional-erotic-18-v6', 20, 'chave', 'https://exemplo.app', fakeFetch(routes));
   assert.equal(nextPage.length, 0);
 });
