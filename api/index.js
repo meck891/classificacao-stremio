@@ -89,7 +89,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.35.0',
+  version: '4.35.1',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -108,7 +108,7 @@ const manifest = {
     // Privada (só versão completa): o id contém "erotic" de propósito,
     // para o filtro do manifesto público e o 404 público excluírem a fileira.
     { type: 'movie', id: 'classificacao-pornochanchadas-erotic-18-v4', name: 'Filmes · Pornochanchadas 18+ (BR)', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-comedia-erotica-internacional-erotic-18-v4', name: 'Filmes · Sexploitation Internacional 18+', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-comedia-erotica-internacional-erotic-18-v5', name: 'Filmes · Sexploitation Internacional 18+', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-ptbr', name: 'Filmes · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-dublado-ptbr', name: 'Séries · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-familia-12-v2', name: 'Filmes · Dublado para Família (até 12 anos)', extra: [{ name: 'skip' }] },
@@ -1064,7 +1064,10 @@ async function resolveIntlSexComedyClassics(key, fetchImpl) {
 // certificação adulta em algum país (NC-17, X, R18, 18...). Quem só tem
 // palavra-chave genérica ("erotic", "nudity" solta) e nenhum desses
 // sinais fica fora — é onde a comédia leve mainstream caía.
-const INTL_ADULT_CERTS = new Set(['NC-17', 'X', 'R18', 'R18+', '18', '-18', 'VM18', '18+', 'AO', 'XXX']);
+// Só certificação adulta de verdade: faixa 18 comum (inclusive a
+// brasileira) não entra, porque muito filme mainstream tem 18 e vazava
+// pelo gate (ex.: Taxi Driver).
+const INTL_ADULT_CERTS = new Set(['NC-17', 'X', 'R18', 'R18+', '-18', 'VM18', 'AO', 'XXX']);
 function isExplicitIntl(detail, item, strongKeywordIds) {
   if (item?._intlCurated) return true;
   if (item?.adult === true || detail?.adult === true) return true;
@@ -1142,10 +1145,11 @@ async function collectIntlSexComedyPool(key, fetchImpl) {
   if (strong.length) {
     const kw = strong.join('|');
     // Certificação adulta por país: NC-17/X americano, R18 britânico,
-    // 18 alemão/francês, VM18 italiano, X espanhol. Fonte rasa, mas é o
-    // sinal mais explícito que o cadastro do TMDB oferece.
-    for (const [country, cert] of [['US', 'NC-17'], ['US', 'X'], ['GB', 'R18'], ['GB', '18'],
-      ['DE', '18'], ['FR', '18'], ['IT', 'VM18'], ['ES', 'X']]) {
+    // VM18 italiano, X espanhol. Fonte rasa, mas é o sinal mais
+    // explícito que o cadastro do TMDB oferece. Faixa 18 comum fica
+    // fora: é mainstream demais e vazava título fora da categoria.
+    for (const [country, cert] of [['US', 'NC-17'], ['US', 'X'], ['GB', 'R18'],
+      ['IT', 'VM18'], ['ES', 'X']]) {
       addSource({ ...base, with_keywords: kw, certification_country: country, certification: cert, sort_by: 'popularity.desc' }, 5, 'specific');
     }
     // Por década: aprofunda cada época além do que a ordenação global alcança.
@@ -2058,7 +2062,7 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   const isErotic = catalogId === 'classificacao-eroticos-18-v2' || catalogId === 'classificacao-eroticas-18-v2';
   if (isErotic) return getEroticCatalog(type, skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-pornochanchadas-erotic-18-v4') return getPornochanchadaCatalog(skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v4') return getIntlSexComedyCatalog(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v5') return getIntlSexComedyCatalog(skip, key, origin, fetchImpl);
   const isDubbed = catalogId === 'classificacao-dublado-ptbr';
   const isBrazilian = catalogId === 'classificacao-cinema-brasileiro';
   const isNostalgia = catalogId === 'classificacao-nostalgia-80-90';
