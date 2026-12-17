@@ -89,7 +89,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.31.1',
+  version: '4.32.0',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -558,18 +558,28 @@ const keywordCache = new Map();
 
 async function resolveKeywords(cacheKey, queries, key, fetchImpl) {
   if (keywordCache.has(cacheKey)) return keywordCache.get(cacheKey);
+  const found = await Promise.all(queries.map(query =>
+    jsonFetch(tmdbUrl('/search/keyword', key, { query }), fetchImpl).catch(() => null)
+  ));
   const ids = [];
-  for (const query of queries) {
-    const found = await jsonFetch(tmdbUrl('/search/keyword', key, { query }), fetchImpl).catch(() => null);
-    const match = found?.results?.find(item => item.name?.toLowerCase() === query);
-    if (match) ids.push(match.id);
-  }
+  found.forEach((data, index) => {
+    const match = data?.results?.find(item => item.name?.toLowerCase() === queries[index]);
+    if (match && !ids.includes(match.id)) ids.push(match.id);
+  });
   keywordCache.set(cacheKey, ids);
   return ids;
 }
 
-function resolveEroticKeywords(key, fetchImpl) {
-  return resolveKeywords('erotic', ['erotic', 'erotica', 'softcore', 'hardcore', 'pornographic film', 'sexploitation', 'adult film', 'sex scene', 'nudity'], key, fetchImpl);
+// Grupos de palavras-chave das fileiras privadas 18+: o núcleo de sempre,
+// os subgêneros e os temas/indústria. Grupos separados (em vez de um OR
+// gigante) permitem misturar as fontes e trazer também os títulos
+// desconhecidos, que a ordenação por popularidade escondia no fim.
+function resolveEroticKeywordGroups(key, fetchImpl) {
+  return Promise.all([
+    resolveKeywords('erotic', ['erotic', 'erotica', 'softcore', 'hardcore', 'pornographic film', 'sexploitation', 'adult film', 'sex scene', 'nudity'], key, fetchImpl),
+    resolveKeywords('erotic-subgenres', ['erotic thriller', 'erotic drama', 'erotic romance', 'erotic film', 'erotic horror', 'softcore pornography', 'hardcore pornography', 'pornography', 'sexploitation film'], key, fetchImpl),
+    resolveKeywords('erotic-themes', ['striptease', 'stripper', 'lap dance', 'erotic dance', 'seduction', 'sexual desire', 'sexuality', 'simulated sex', 'female nudity', 'male nudity', 'voyeurism', 'fetish', 'bdsm', 'dominatrix', 'swinger', 'nudist', 'nymphomaniac', 'escort', 'call girl', 'prostitution', 'brothel', 'sex industry', 'porn industry', 'porn star'], key, fetchImpl)
+  ]);
 }
 
 // Clássicos do gênero que o usuário pediu para garantir na fileira,
@@ -655,6 +665,108 @@ async function buildMetas(type, results, key, origin, fetchImpl, fallbackCert = 
     });
   });
   return metas;
+}
+
+// Acervo das fileiras privadas 18+: várias fontes do TMDB (grupos de
+// palavras-chave x ordenações) intercaladas, para conhecidos e
+// desconhecidos aparecerem desde as primeiras páginas, sem duplicar.
+// Fica em cache na memória por 6h; a paginação corta o acervo em blocos
+// fixos maiores que 20 porque parte dos títulos cai ao montar os metas
+// (sem pôster ou sem ID do IMDb) e a página precisa voltar cheia.
+const eroticPoolCache = new Map();
+const EROTIC_POOL_TTL = 6 * 60 * 60 * 1000;
+const EROTIC_CHUNK = 44;
+
+async function collectEroticPool(type, key, fetchImpl) {
+  const cached = eroticPoolCache.get(type);
+  if (cached && Date.now() - cached.at < EROTIC_POOL_TTL) return cached;
+  const kind = type === 'movie' ? 'movie' : 'tv';
+  const dateField = type === 'movie' ? 'primary_release_date' : 'first_air_date';
+  const groups = (await resolveEroticKeywordGroups(key, fetchImpl)).filter(ids => ids.length);
+  const popPages = type === 'movie' ? 20 : 12;
+  const extraPages = type === 'movie' ? 15 : 8;
+  const sources = [];
+  for (const ids of groups) {
+    sources.push({ with_keywords: ids.join('|'), sort_by: 'popularity.desc', pages: popPages, extra: {} });
+  }
+  if (groups.length) {
+    const core = groups[0].join('|');
+    sources.push({ with_keywords: core, sort_by: 'vote_average.desc', pages: extraPages, extra: { 'vote_count.gte': '3' } });
+    sources.push({ with_keywords: core, sort_by: `${dateField}.asc`, pages: extraPages, extra: {} });
+    sources.push({ with_keywords: core, sort_by: `${dateField}.desc`, pages: extraPages, extra: {} });
+  }
+  const requests = [];
+  sources.forEach((source, sourceIndex) => {
+    for (let page = 1; page <= source.pages; page++) requests.push({ source, sourceIndex, page });
+  });
+  const perSource = sources.map(() => []);
+  for (let i = 0; i < requests.length; i += 15) {
+    const batch = requests.slice(i, i + 15);
+    const data = await Promise.all(batch.map(({ source, page }) => jsonFetch(tmdbUrl(`/discover/${kind}`, key, {
+      language: 'pt-BR', region: 'BR', include_adult: 'true', 'vote_count.gte': '0',
+      with_keywords: source.with_keywords, sort_by: source.sort_by, page: String(page), ...source.extra
+    }), fetchImpl).catch(() => null)));
+    data.forEach((discover, index) => {
+      const results = (discover?.results || []).filter(item => item.poster_path);
+      perSource[batch[index].sourceIndex].push(...results);
+    });
+  }
+  // Intercala as fontes (conhecidos, bem avaliados, antigos, recentes e
+  // temas) para os obscuros não ficarem inalcançáveis no fim da fileira.
+  const pool = [];
+  const seen = new Set();
+  const longest = Math.max(0, ...perSource.map(list => list.length));
+  for (let i = 0; i < longest; i++) {
+    for (const list of perSource) {
+      const item = list[i];
+      if (!item || seen.has(item.id)) continue;
+      seen.add(item.id);
+      pool.push(item);
+    }
+  }
+  eroticPoolCache.set(type, { at: Date.now(), pool, ids: seen });
+  return eroticPoolCache.get(type);
+}
+
+function forceAdultBadge(metas) {
+  // Selo sempre 18 nesta fileira, mesmo se o TMDB registrar outra faixa
+  // brasileira para o título; preserva o DUB quando houver.
+  for (const meta of metas) {
+    meta.poster = meta.poster.replace(/\/poster\/(L|6|10|12|14|16|18)(-dub)?\//, '/poster/18$2/');
+  }
+  return metas;
+}
+
+async function getEroticCatalog(type, skip, key, origin, fetchImpl) {
+  const page = Math.floor((Number(skip) || 0) / 20);
+  const { pool, ids } = await collectEroticPool(type, key, fetchImpl);
+  const poolPages = Math.ceil(pool.length / EROTIC_CHUNK);
+  if (page >= poolPages) {
+    // Depois do acervo misturado, continua pelo catálogo completo do
+    // núcleo de palavras-chave, pulando quem já apareceu no acervo:
+    // alcance total maior que o da fileira antiga, sem repetir título.
+    const kind = type === 'movie' ? 'movie' : 'tv';
+    const groups = await resolveEroticKeywordGroups(key, fetchImpl);
+    const core = (groups[0] || []).join('|');
+    if (!core) return [];
+    const fallbackPage = page - poolPages;
+    const data = await Promise.all([1, 2, 3].map(offset => jsonFetch(tmdbUrl(`/discover/${kind}`, key, {
+      language: 'pt-BR', region: 'BR', include_adult: 'true', 'vote_count.gte': '0',
+      with_keywords: core, sort_by: 'popularity.desc', page: String(fallbackPage * 3 + offset)
+    }), fetchImpl).catch(() => null)));
+    const results = data.flatMap(discover => discover?.results || [])
+      .filter(item => item.poster_path && !ids.has(item.id));
+    const metas = forceAdultBadge(await buildMetas(type, results, key, origin, fetchImpl, '18'));
+    return metas.slice(0, 20);
+  }
+  const chunk = pool.slice(page * EROTIC_CHUNK, (page + 1) * EROTIC_CHUNK);
+  const metas = forceAdultBadge(await buildMetas(type, chunk, key, origin, fetchImpl, '18'));
+  if (type === 'movie' && page === 0) {
+    const classics = await getEroticClassics(key, origin, fetchImpl);
+    const seen = new Set(classics.map(meta => meta.id));
+    return [...classics, ...metas.filter(meta => !seen.has(meta.id))].slice(0, 20);
+  }
+  return metas.slice(0, 20);
 }
 
 async function getSearch(type, query, key, origin, fetchImpl = fetch) {
@@ -1443,6 +1555,7 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   if (SAGAS[catalogId]) return getSaga(SAGAS[catalogId], key, origin, fetchImpl);
   if (catalogId === 'classificacao-malhacao-anos') return getMalhacao(skip, key, origin, fetchImpl);
   const isErotic = catalogId === 'classificacao-eroticos-18-v2' || catalogId === 'classificacao-eroticas-18-v2';
+  if (isErotic) return getEroticCatalog(type, skip, key, origin, fetchImpl);
   const isDubbed = catalogId === 'classificacao-dublado-ptbr';
   const isBrazilian = catalogId === 'classificacao-cinema-brasileiro';
   const isNostalgia = catalogId === 'classificacao-nostalgia-80-90';
@@ -1576,17 +1689,6 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
       params['vote_count.gte'] = '20';
     }
   }
-  if (isErotic) {
-    // Clássicos do gênero (ex.: anos 70) muitas vezes não têm classificação
-    // brasileira registrada no TMDB; sem esse filtro eles aparecem, e o selo
-    // cai para 18 quando não há faixa oficial.
-    delete params.certification;
-    delete params.certification_country;
-    params.include_adult = 'true';
-    params['vote_count.gte'] = '0';
-    const keywordIds = await resolveEroticKeywords(key, fetchImpl);
-    if (keywordIds.length) params.with_keywords = keywordIds.join('|');
-  }
   if (isDubbedFamily) {
     // O filtro de certificação do TMDB pode casar com outro lançamento do
     // título e trazer faixa acima de 12; confere o selo real de cada um e
@@ -1609,11 +1711,6 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   const discover = await jsonFetch(tmdbUrl(`/discover/${kind}`, key, params), fetchImpl);
   const results = (discover.results || []).filter(item => item.poster_path);
   const metas = await buildMetas(type, results, key, origin, fetchImpl, band.cert, (isDubbed || isAnimeDubbed) ? true : undefined);
-  if (isErotic && type === 'movie' && page === 1) {
-    const classics = await getEroticClassics(key, origin, fetchImpl);
-    const seen = new Set(classics.map(meta => meta.id));
-    return [...classics, ...metas.filter(meta => !seen.has(meta.id))];
-  }
   return metas;
 }
 

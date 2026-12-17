@@ -119,7 +119,7 @@ test('manifesto, rotas e erro de configuração via HTTP', async () => {
   try {
     const man = await (await fetch(`${base}/manifest.json`)).json();
     assert.equal(man.id, manifest.id);
-    assert.equal(man.version, '4.31.1');
+    assert.equal(man.version, '4.32.0');
     assert.equal(man.catalogs.length, 40);
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-cabe-no-tempo'));
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-dublado-familia-12-v2'));
@@ -179,6 +179,11 @@ test('catálogo erótico 18+ filtra por palavra-chave e selo 18', async () => {
   const metas = await getCatalog('movie', 'classificacao-eroticos-18-v2', 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
   assert.equal(metas.length, 1);
   assert.equal(metas[0].poster, 'https://exemplo.app/poster/18/w342/e.jpg');
+  // Acervo deduplicado: o mesmo título vindo de várias fontes não repete,
+  // e a página seguinte não traz o título de novo.
+  assert.equal(new Set(metas.map(meta => meta.id)).size, metas.length);
+  const nextPage = await getCatalog('movie', 'classificacao-eroticos-18-v2', 20, 'chave', 'https://exemplo.app', fakeFetch(routes));
+  assert.equal(nextPage.length, 0);
 });
 
 test('busca retorna resultados com selo da classificação', async () => {
