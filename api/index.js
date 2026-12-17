@@ -89,7 +89,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.36.1',
+  version: '4.36.2',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -1511,14 +1511,16 @@ async function collectEroticThrillerPool(key, fetchImpl) {
       addSource({ ...byLang, sort_by: 'primary_release_date.asc' }, 1);
     }
   }
+  // Clássicos curados resolvem em paralelo com as fontes discover.
+  const classicsPromise = resolveEroticThrillerClassics(key, fetchImpl);
   const requests = [];
   sources.forEach((source, sourceIndex) => {
     const { pages, ...params } = source;
     for (let page = 1; page <= pages; page++) requests.push({ params, sourceIndex, page });
   });
   const perSource = sources.map(() => []);
-  for (let i = 0; i < requests.length; i += 75) {
-    const batch = requests.slice(i, i + 75);
+  for (let i = 0; i < requests.length; i += 150) {
+    const batch = requests.slice(i, i + 150);
     const data = await Promise.all(batch.map(({ params, page }) =>
       jsonFetch(tmdbUrl('/discover/movie', key, { ...params, page: String(page) }), fetchImpl).catch(() => null)));
     data.forEach((discover, index) => {
@@ -1535,7 +1537,7 @@ async function collectEroticThrillerPool(key, fetchImpl) {
       perSource[batch[index].sourceIndex].push(...results);
     });
   }
-  const classics = await resolveEroticThrillerClassics(key, fetchImpl);
+  const classics = await classicsPromise;
   // Clássicos curados intercalados com todas as fontes: conhecidos,
   // obscuros de locadora e países variados juntos desde a primeira página.
   const lists = [classics, ...perSource];
