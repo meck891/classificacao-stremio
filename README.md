@@ -2,14 +2,22 @@
 
 Addon de catálogo e metadados para Stremio/Nuvio que mostra, no topo da
 descrição de filmes e séries, a classificação indicativa brasileira com o
-máximo de detalhe disponível em fontes legítimas, além de 35 fileiras na
-versão pública: por idade com selo no pôster, dublado PT-BR, anime
-dublado, em alta no Brasil, uma fileira de coleções com 49 sagas
-completas (clicou na saga, abre a coletânea toda em ordem), Sessão da
-Tarde e Cinema em Casa com os clássicos da TV aberta, cinema brasileiro,
-novelas brasileiras por emissora organizadas por ano, séries finalizadas,
-baseado em fatos reais, clássicos por década e uma fileira de datas
-especiais que muda com a época do ano.
+máximo de detalhe disponível em fontes legítimas, além de 37 fileiras na
+versão pública: filmes e séries por idade em fileiras separadas, com selo
+no pôster; uma fileira de filmes por gênero em coletâneas (55 temas,
+clicou no tema, abre até 100 filmes); uma fileira de coleções com 49
+sagas completas (clicou na saga, abre a coletânea toda em ordem de
+lançamento); novelas da Globo, do SBT e da Record em fileiras separadas
+e organizadas por ano (a Malhação separada por ano dentro da Globo), e
+novelas estrangeiras dubladas, com 193 novelas mexicanas, turcas,
+coreanas e latinas famosas no Brasil; Sessão da Tarde (99 clássicos) e
+Cinema em Casa (98 clássicos), com os filmes que passavam na TV aberta;
+clássicos dos anos 70, 80, 90 e 2000 em fileiras separadas por década;
+dublado PT-BR e anime dublado PT-BR (filmes e séries); em alta no
+Brasil (filmes e séries); cinema brasileiro, séries finalizadas e
+baseado em fatos reais (filmes e séries); uma fileira de datas especiais
+que muda com a época do ano; e busca com selo de classificação no
+pôster.
 
 > Este addon é apenas um catálogo: não contém, não hospeda e não transmite
 > filmes ou séries. As fontes de reprodução vêm dos outros addons que você
