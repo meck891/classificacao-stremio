@@ -89,7 +89,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.30.0',
+  version: '4.30.1',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -1519,6 +1519,25 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
     params['vote_count.gte'] = '0';
     const keywordIds = await resolveEroticKeywords(key, fetchImpl);
     if (keywordIds.length) params.with_keywords = keywordIds.join('|');
+  }
+  if (isDubbedFamily) {
+    // O filtro de certificação do TMDB pode casar com outro lançamento do
+    // título e trazer faixa acima de 12; confere o selo real de cada um e
+    // busca páginas seguintes até completar a fileira só com até 12 anos.
+    const collected = [];
+    const seenIds = new Set();
+    for (let p = page; p < page + 3 && collected.length < 20; p++) {
+      const pageData = await jsonFetch(tmdbUrl(`/discover/${kind}`, key, { ...params, page: String(p) }), fetchImpl).catch(() => null);
+      const pageResults = (pageData?.results || []).filter(item => item.poster_path);
+      if (!pageResults.length) break;
+      const pageMetas = await buildMetas(type, pageResults, key, origin, fetchImpl);
+      for (const meta of pageMetas) {
+        if (!/\/poster\/(L|6|10|12)\//.test(meta.poster) || seenIds.has(meta.id)) continue;
+        seenIds.add(meta.id);
+        collected.push(meta);
+      }
+    }
+    return collected.slice(0, 20);
   }
   const discover = await jsonFetch(tmdbUrl(`/discover/${kind}`, key, params), fetchImpl);
   const results = (discover.results || []).filter(item => item.poster_path);
