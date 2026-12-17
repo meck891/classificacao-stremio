@@ -119,10 +119,10 @@ test('manifesto, rotas e erro de configuração via HTTP', async () => {
   try {
     const man = await (await fetch(`${base}/manifest.json`)).json();
     assert.equal(man.id, manifest.id);
-    assert.equal(man.version, '4.30.1');
+    assert.equal(man.version, '4.30.2');
     assert.equal(man.catalogs.length, 42);
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-cabe-no-tempo'));
-    assert.ok(man.catalogs.some(c => c.id === 'classificacao-dublado-familia-12'));
+    assert.ok(man.catalogs.some(c => c.id === 'classificacao-dublado-familia-12-v2'));
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-estreias-brasil'));
     assert.ok(man.catalogs.some(c => c.type === 'movie' && c.id === 'classificacao-ate-12'));
     const missing = await fetch(`${base}/meta/movie/tt0000001.json`);
@@ -226,7 +226,7 @@ test('fileiras novas respondem com selo: cabe no tempo, dublado família e estre
     ] },
     '/movie/90': { external_ids: { imdb_id: 'tt0000090' }, release_dates: { results: [{ iso_3166_1: 'BR', release_dates: [{ certification: '10' }] }] } }
   };
-  for (const id of ['classificacao-cabe-no-tempo', 'classificacao-dublado-familia-12', 'classificacao-estreias-brasil']) {
+  for (const id of ['classificacao-cabe-no-tempo', 'classificacao-dublado-familia-12-v2', 'classificacao-estreias-brasil']) {
     const metas = await getCatalog('movie', id, 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
     assert.equal(metas.length, 1, id);
     assert.equal(metas[0].poster, 'https://exemplo.app/poster/10/w342/c.jpg', id);

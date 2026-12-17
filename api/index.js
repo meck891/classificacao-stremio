@@ -89,7 +89,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.30.1',
+  version: '4.30.2',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -107,7 +107,7 @@ const manifest = {
     { type: 'series', id: 'classificacao-eroticas-18-v2', name: 'Séries · Eróticas 18+ (BR)', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-ptbr', name: 'Filmes · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-dublado-ptbr', name: 'Séries · Dublado PT-BR', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-dublado-familia-12', name: 'Filmes · Dublado para Família (até 12 anos)', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-dublado-familia-12-v2', name: 'Filmes · Dublado para Família (até 12 anos)', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-cabe-no-tempo', name: 'Filmes · Cabe no Meu Tempo (até 90 min)', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-estreias-brasil', name: 'Filmes · Estreias no Brasil', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-busca', name: 'Busca com classificação (BR)', extra: [{ name: 'search', isRequired: true }] },
@@ -1376,7 +1376,7 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   const isTrendingBR = catalogId === 'classificacao-em-alta-brasil';
   const isAnimeDubbed = catalogId === 'classificacao-anime-dublado';
   const isTrueStory = catalogId === 'classificacao-fatos-reais';
-  const isDubbedFamily = catalogId === 'classificacao-dublado-familia-12';
+  const isDubbedFamily = catalogId === 'classificacao-dublado-familia-12-v2';
   const isShortFilm = catalogId === 'classificacao-cabe-no-tempo';
   const isNewInBrazil = catalogId === 'classificacao-estreias-brasil';
   const decadeMatch = catalogId.match(/^classificacao-classicos-(70|80|90|2000)$/);
