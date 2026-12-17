@@ -89,7 +89,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.31.0',
+  version: '4.31.1',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -631,7 +631,12 @@ async function fetchDetail(kind, id, append, key, fetchImpl) {
 async function buildMetas(type, results, key, origin, fetchImpl, fallbackCert = '', dubbedOverride) {
   const kind = type === 'movie' ? 'movie' : 'tv';
   const append = type === 'movie' ? 'external_ids,release_dates,translations,watch/providers' : 'external_ids,content_ratings,translations,watch/providers';
-  const details = await Promise.all(results.map(item => fetchDetail(kind, item.id, append, key, fetchImpl)));
+  // Em lotes: coletâneas têm até 100 títulos e disparar todos de uma vez
+  // fazia o TMDB derrubar parte das respostas (fileira vinha truncada).
+  const details = [];
+  for (let i = 0; i < results.length; i += 25) {
+    details.push(...await Promise.all(results.slice(i, i + 25).map(item => fetchDetail(kind, item.id, append, key, fetchImpl))));
+  }
   const metas = [];
   results.forEach((item, index) => {
     const detail = details[index];
