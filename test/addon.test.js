@@ -119,8 +119,8 @@ test('manifesto, rotas e erro de configuração via HTTP', async () => {
   try {
     const man = await (await fetch(`${base}/manifest.json`)).json();
     assert.equal(man.id, manifest.id);
-    assert.equal(man.version, '4.33.4');
-    assert.equal(man.catalogs.length, 41);
+    assert.equal(man.version, '4.34.0');
+    assert.equal(man.catalogs.length, 42);
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-cabe-no-tempo'));
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-dublado-familia-12-v2'));
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-estreias-brasil'));
@@ -224,6 +224,8 @@ test('versão pública não lista fileiras eróticas', () => {
   assert.ok(pub.catalogs.every(c => !c.id.includes('erotic')));
   assert.ok(pub.catalogs.every(c => c.id !== 'classificacao-pornochanchadas-erotic-18-v4'));
   assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-pornochanchadas-erotic-18-v4'));
+  assert.ok(pub.catalogs.every(c => c.id !== 'classificacao-comedia-erotica-internacional-erotic-18-v1'));
+  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-comedia-erotica-internacional-erotic-18-v1'));
 });
 
 test('pornochanchadas: clássico curado e discover brasileiro com selo 18, sem duplicar', async () => {
@@ -304,4 +306,26 @@ test('pôster com selo duplo compõe JPEG e fileira duplicada saiu do manifesto'
   }
   assert.ok(manifest.catalogs.every(c => c.id !== 'classificacao-em-alta-brasil'));
   assert.equal(await getCatalog('movie', 'classificacao-em-alta-brasil', 0, 'chave', 'https://exemplo.app', fakeFetch({})), null);
+});
+
+test('comédia erótica internacional: clássico curado e discover estrangeiro com selo 18, sem brasileiro nem drama', async () => {
+  const routes = {
+    '/search/keyword': { results: [{ id: 111, name: 'erotic' }] },
+    '/search/movie': { results: [
+      { id: 94, title: 'Malizia', poster_path: '/m.jpg', release_date: '1973-01-01', original_language: 'it', genre_ids: [35] }
+    ] },
+    '/discover/movie': { results: [
+      { id: 95, title: 'Comédia Erótica Italiana Obscura', poster_path: '/i.jpg', release_date: '1978-01-01', original_language: 'it', genre_ids: [35, 10749] },
+      { id: 96, title: 'Pornochanchada Brasileira', poster_path: '/b.jpg', release_date: '1978-01-01', original_language: 'pt', genre_ids: [35] },
+      { id: 97, title: 'Drama Erótico Francês', poster_path: '/f.jpg', release_date: '1978-01-01', original_language: 'fr', genre_ids: [18] },
+      { id: 98, title: 'Comédia Erótica Moderna', poster_path: '/n.jpg', release_date: '2010-01-01', original_language: 'en', genre_ids: [35] }
+    ] },
+    '/movie/94': { external_ids: { imdb_id: 'tt0000094' }, original_language: 'it', release_dates: { results: [] } },
+    '/movie/95': { external_ids: { imdb_id: 'tt0000095' }, original_language: 'it', release_dates: { results: [] } }
+  };
+  const metas = await getCatalog('movie', 'classificacao-comedia-erotica-internacional-erotic-18-v1', 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
+  assert.deepEqual(metas.map(m => m.id).sort(), ['tt0000094', 'tt0000095']);
+  assert.ok(metas.every(m => m.poster.includes('/poster/18/')));
+  const nextPage = await getCatalog('movie', 'classificacao-comedia-erotica-internacional-erotic-18-v1', 20, 'chave', 'https://exemplo.app', fakeFetch(routes));
+  assert.equal(nextPage.length, 0);
 });

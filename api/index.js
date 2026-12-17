@@ -89,7 +89,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.33.4',
+  version: '4.34.0',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -108,6 +108,7 @@ const manifest = {
     // Privada (só versão completa): o id contém "erotic" de propósito,
     // para o filtro do manifesto público e o 404 público excluírem a fileira.
     { type: 'movie', id: 'classificacao-pornochanchadas-erotic-18-v4', name: 'Filmes · Pornochanchadas 18+ (BR)', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-comedia-erotica-internacional-erotic-18-v1', name: 'Filmes · Comédia Erótica Internacional 18+', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-ptbr', name: 'Filmes · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-dublado-ptbr', name: 'Séries · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-familia-12-v2', name: 'Filmes · Dublado para Família (até 12 anos)', extra: [{ name: 'skip' }] },
@@ -925,6 +926,248 @@ async function getPornochanchadaCatalog(skip, key, origin, fetchImpl) {
   return metas.slice(0, 20);
 }
 
+// Comédia erótica internacional: o equivalente estrangeiro das
+// pornochanchadas — commedia sexy italiana, destape espanhol, cine de
+// ficheras mexicano, confessions britânicas, sexploitation americano,
+// pinku eiga, Category III de Hong Kong etc. Fileira privada, só na
+// versão completa. Critério defensável e quantidade máxima dentro dele:
+// não-brasileiro (idioma original não-português nas fontes discover e
+// país de origem estrangeiro nas fontes por país), época clássica do
+// gênero (1960-1995), gênero comédia obrigatório nas fontes discover e
+// palavras-chave eróticas/sexploitation. Não é o erótico moderno genérico
+// da fileira Eróticos: aqui época + comédia mandam. Fontes amplas
+// (global, por década e por país, várias ordenações) intercaladas com uma
+// lista curada de clássicos, para conhecidos, obscuros e países variados
+// andarem juntos desde a primeira página, sem duplicar título.
+const INTL_SEX_COMEDY_CLASSICS = [
+  // [título, ano, idioma original] — ordem misturada de propósito,
+  // para a intercalação espalhar países e épocas.
+  ['Malizia', 1973, 'it'], ['Porky\'s', 1981, 'en'], ['Bellas de noche', 1975, 'es'],
+  ['Confessions of a Window Cleaner', 1974, 'en'], ['Emmanuelle', 1974, 'fr'],
+  ['Faster, Pussycat! Kill! Kill!', 1965, 'en'], ['La liceale', 1975, 'it'],
+  ['Mazurka på sengekanten', 1970, 'da'], ['Las ficheras', 1977, 'es'],
+  ['Schulmädchen-Report: Was Eltern nicht für möglich halten', 1970, 'de'],
+  ['Sex and Zen', 1991, 'cn'], ['Vixen!', 1968, 'en'], ['La poliziotta', 1974, 'it'],
+  ['Los bingueros', 1979, 'es'], ['Carry On Camping', 1969, 'en'],
+  ['Bilitis', 1977, 'fr'], ['Beyond the Valley of the Dolls', 1970, 'en'],
+  ['Fäbodjäntan', 1978, 'sv'], ['La pulquería', 1981, 'es'],
+  ['L\'insegnante', 1975, 'it'], ['Animal House', 1978, 'en'],
+  ['Sex & Fury', 1973, 'ja'], ['El currante', 1983, 'es'],
+  ['Confessions of a Pop Performer', 1975, 'en'], ['Supervixens', 1975, 'en'],
+  ['Giovannona Coscialunga disonorata con onore', 1973, 'it'],
+  ['Los caballeros de la cama redonda', 1973, 'es'], ['Blue Movie', 1971, 'nl'],
+  ['Eis am Stiel', 1978, 'he'], ['Inga', 1968, 'sv'],
+  ['La dottoressa del distretto militare', 1976, 'it'], ['Bachelor Party', 1984, 'en'],
+  ['El día de los albañiles', 1984, 'es'], ['Adventures of a Taxi Driver', 1976, 'en'],
+  ['Jeunes filles impudiques', 1973, 'fr'], ['Mondo Topless', 1966, 'en'],
+  ['La professoressa di scienze naturali', 1976, 'it'], ['Tandlæge på sengekanten', 1971, 'da'],
+  ['Las golfas del talón', 1982, 'es'], ['Hausfrauen-Report', 1971, 'de'],
+  ['The Chinese Torture Chamber Story', 1994, 'cn'], ['Bad Girls Go to Hell', 1965, 'en'],
+  ['Pierino contro tutti', 1981, 'it'], ['La escopeta nacional', 1978, 'es'],
+  ['Percy', 1971, 'en'], ['Camille 2000', 1969, 'en'],
+  ['Maridos en vacaciones', 1975, 'es'], ['La soldatessa alla visita militare', 1977, 'it'],
+  ['Revenge of the Nerds', 1984, 'en'], ['Rektor på sengekanten', 1972, 'da'],
+  ['Los verduleros', 1986, 'es'], ['Liebesgrüße aus der Lederhose', 1973, 'de'],
+  ['Female Prisoner #701: Scorpion', 1972, 'ja'], ['Come Play with Me', 1977, 'en'],
+  ['Il medico... la studentessa', 1976, 'it'], ['Private School', 1983, 'en'],
+  ['Que vienen los socialistas', 1982, 'es'], ['Tendre et perverse Emanuelle', 1973, 'fr'],
+  ['Beneath the Valley of the Ultra-Vixens', 1979, 'en'], ['Molly', 1977, 'sv'],
+  ['El sexo me da risa', 1979, 'es'], ['La liceale nella classe dei ripetenti', 1978, 'it'],
+  ['Carry On Abroad', 1972, 'en'], ['Score', 1974, 'en'],
+  ['Drei Schwedinnen in Oberbayern', 1977, 'de'], ['La noche del hurto', 1976, 'es'],
+  ['Screwballs', 1983, 'en'], ['Motorvej på sengekanten', 1972, 'da'],
+  ['W la foca', 1982, 'it'], ['Todos al suelo', 1982, 'es'],
+  ['Au Pair Girls', 1972, 'en'], ['The Lickerish Quartet', 1970, 'en'],
+  ['Expertos en pinchazos', 1979, 'es'], ['School of the Holy Beast', 1974, 'ja'],
+  ['Hot Dog... The Movie', 1984, 'en'], ['La dottoressa ci sta col colonnello', 1980, 'it'],
+  ['Agítese antes de usarla', 1983, 'es'], ['Eskimo Nell', 1975, 'en'],
+  ['Good Morning and... Goodbye!', 1967, 'en'], ['Hopla på sengekanten', 1976, 'da'],
+  ['El liguero mágico', 1981, 'es'], ['Sunshine Reggae auf Ibiza', 1983, 'de'],
+  ['Sex and Zen II', 1996, 'cn'], ['Double Agent 73', 1974, 'en'],
+  ['Pierino colpisce ancora', 1982, 'it'], ['La corneta de mi general', 1989, 'es'],
+  ['Confessions of a Driving Instructor', 1976, 'en'], ['Les jouisseuses', 1974, 'fr'],
+  ['Muy macho', 1987, 'es'], ['La poliziotta della squadra del buon costume', 1979, 'it'],
+  ['Hardbodies', 1984, 'en'], ['I Jomfruens tegn', 1973, 'da'],
+  ['Cristóbal Colón, de oficio... descubridor', 1982, 'es'], ['Graf Porno bläst zum Zapfenstreich', 1974, 'de'],
+  ['Hanzo the Razor: Sword of Justice', 1972, 'ja'], ['Adventures of a Plumber\'s Mate', 1978, 'en'],
+  ['Il paramedico', 1982, 'it'], ['Zapped!', 1982, 'en'],
+  ['Las perfumadas', 1983, 'es'], ['Carry On Girls', 1973, 'en'],
+  ['Young Playthings', 1972, 'en'], ['Brigada explosiva', 1986, 'es'],
+  ['La liceale seduce i professori', 1979, 'it'], ['Spring Break', 1983, 'en'],
+  ['Sømænd på sengekanten', 1976, 'da'], ['El vecindario', 1981, 'es'],
+  ['Keep It Up Downstairs', 1976, 'en'], ['Deadly Weapons', 1974, 'en'],
+  ['La dottoressa preferisce i marinai', 1981, 'it'], ['Los matamonstruos en la mansión del terror', 1987, 'es'],
+  ['My Tutor', 1983, 'en'], ['What\'s Up Nurse!', 1977, 'en'],
+  ['Angel Guts: High School Coed', 1978, 'ja'], ['Duro y parejo en la casita de pecado', 1987, 'es'],
+  ['La soldatessa alle grandi manovre', 1978, 'it'], ['Loose Screws', 1985, 'en'],
+  ['Der må være en sengekant', 1975, 'da'], ['El ratero de la vecindad', 1982, 'es'],
+  ['Intimate Games', 1976, 'en'], ['The Eternal Evil of Asia', 1995, 'cn'],
+  ['L\'insegnante viene a casa', 1978, 'it'], ['Joysticks', 1983, 'en'],
+  ['Las movidas del Mofles', 1987, 'es'], ['Carry On Dick', 1974, 'en'],
+  ['Wet Rope Confession', 1979, 'ja'], ['Rambito y Rambón, primera misión', 1986, 'es'],
+  ['La liceale al mare con l\'amica di papà', 1980, 'it'], ['Up the Creek', 1984, 'en'],
+  ['I Tyrens tegn', 1974, 'da'], ['El manosanta está cargado', 1987, 'es'],
+  ['The Ups and Downs of a Handyman', 1976, 'en'], ['Malibu Express', 1985, 'en'],
+  ['La poliziotta a New York', 1981, 'it'], ['Los bañeros más locos del mundo', 1987, 'es'],
+  ['Can You Keep It Up for a Week?', 1974, 'en'], ['Flower and Snake', 1974, 'ja'],
+  ['Hard Ticket to Hawaii', 1987, 'en'], ['Pierino la peste alla riscossa!', 1982, 'it'],
+  ['Bañeros II, la playa loca', 1989, 'es'], ['Confessions from a Holiday Camp', 1977, 'en'],
+  ['Savage Beach', 1989, 'en'], ['La dottoressa di campagna', 1978, 'it'],
+  ['Los extermineitors', 1989, 'es'], ['What\'s Up Superdoc!', 1978, 'en']
+];
+
+let intlSexComedyPoolCache = null;
+const INTL_SEX_COMEDY_POOL_TTL = 6 * 60 * 60 * 1000;
+
+async function resolveIntlSexComedyClassics(key, fetchImpl) {
+  const found = await Promise.all(INTL_SEX_COMEDY_CLASSICS.map(async ([title, year, lang]) => {
+    const data = await jsonFetch(tmdbUrl('/search/movie', key, {
+      query: title, language: 'pt-BR', region: 'BR', include_adult: 'true',
+      year: String(year), page: '1'
+    }), fetchImpl).catch(() => null);
+    const results = (data?.results || []).filter(item => item.poster_path);
+    // Mesmo título pode existir em outro país/ano: exige idioma original
+    // do clássico procurado e ano próximo.
+    return results.find(item => item.original_language === lang
+      && Math.abs(Number((item.release_date || '0').slice(0, 4)) - year) <= 1) || null;
+  }));
+  return found.filter(Boolean);
+}
+
+async function collectIntlSexComedyPool(key, fetchImpl) {
+  if (intlSexComedyPoolCache && Date.now() - intlSexComedyPoolCache.at < INTL_SEX_COMEDY_POOL_TTL) {
+    return intlSexComedyPoolCache.pool;
+  }
+  const [specific, core, themes] = await Promise.all([
+    resolveKeywords('intl-sex-comedy-specific',
+      ['sex comedy', 'erotic comedy', 'sexploitation', 'sexploitation film', 'nudie cutie',
+       'pink film', 'pinku eiga', 'italian sex comedy', 'teen sex comedy', 'sex farce',
+       'erotic farce', 'bawdy comedy', 'adult comedy', 'softcore', 'softcore pornography'],
+      key, fetchImpl),
+    resolveKeywords('intl-sex-comedy-core',
+      ['erotic', 'erotica', 'erotic film', 'erotic romance', 'nudity', 'female nudity',
+       'sex scene', 'simulated sex', 'striptease', 'seduction', 'voyeurism', 'sexuality',
+       'sexual desire', 'prostitution', 'brothel', 'escort', 'call girl', 'swinger', 'nudist'],
+      key, fetchImpl),
+    resolveKeywords('intl-sex-comedy-themes',
+      ['stripper', 'lap dance', 'erotic dance', 'male nudity', 'fetish', 'nymphomaniac',
+       'sex industry', 'porn industry', 'porn star', 'dominatrix'],
+      key, fetchImpl)
+  ]);
+  const all = [...specific, ...core];
+  const base = {
+    language: 'pt-BR', region: 'BR', include_adult: 'true', 'vote_count.gte': '0',
+    with_genres: '35',
+    'primary_release_date.gte': '1960-01-01', 'primary_release_date.lte': '1995-12-31'
+  };
+  const sources = [];
+  const addSource = (params, pages) => { if (params.with_keywords) sources.push({ ...params, pages }); };
+  if (specific.length) {
+    const kw = specific.join('|');
+    addSource({ ...base, with_keywords: kw, sort_by: 'popularity.desc' }, 30);
+    addSource({ ...base, with_keywords: kw, sort_by: 'vote_average.desc', 'vote_count.gte': '3' }, 20);
+    addSource({ ...base, with_keywords: kw, sort_by: 'primary_release_date.asc' }, 20);
+    addSource({ ...base, with_keywords: kw, sort_by: 'primary_release_date.desc' }, 20);
+    addSource({ ...base, with_keywords: kw, sort_by: 'revenue.desc' }, 15);
+  }
+  if (core.length) {
+    const kw = core.join('|');
+    addSource({ ...base, with_keywords: kw, sort_by: 'popularity.desc' }, 25);
+    addSource({ ...base, with_keywords: kw, sort_by: 'vote_average.desc', 'vote_count.gte': '3' }, 15);
+    addSource({ ...base, with_keywords: kw, sort_by: 'primary_release_date.asc' }, 15);
+    addSource({ ...base, with_keywords: kw, sort_by: 'primary_release_date.desc' }, 15);
+  }
+  if (themes.length) {
+    const kw = themes.join('|');
+    addSource({ ...base, with_keywords: kw, sort_by: 'popularity.desc' }, 20);
+    addSource({ ...base, with_keywords: kw, sort_by: 'primary_release_date.asc' }, 15);
+  }
+  if (all.length) {
+    const kw = all.join('|');
+    // Comédia/romance da época com palavra-chave do gênero; o filtro de
+    // gênero comédia é reaplicado nos resultados, então romance puro
+    // sem comédia não entra.
+    addSource({ ...base, with_genres: '35|10749', with_keywords: kw, sort_by: 'popularity.desc' }, 20);
+    // Por década: aprofunda cada época além do que a ordenação global alcança.
+    for (const [from, to] of [[1960, 1969], [1970, 1979], [1980, 1989], [1990, 1995]]) {
+      const decade = {
+        ...base, with_keywords: kw,
+        'primary_release_date.gte': `${from}-01-01`, 'primary_release_date.lte': `${to}-12-31`
+      };
+      addSource({ ...decade, sort_by: 'popularity.desc' }, 12);
+      addSource({ ...decade, sort_by: 'primary_release_date.asc' }, 8);
+    }
+    // Por país: garante variedade e obscuros locais que a fonte global
+    // esconde; país de origem estrangeiro também exclui o Brasil.
+    const countries = [
+      ['IT', 15, 10], ['US', 15, 10], ['ES', 12, 10], ['FR', 12, 10], ['MX', 12, 10],
+      ['GB', 12, 10], ['DE', 10, 8], ['JP', 10, 8], ['HK', 10, 8], ['AR', 10, 8],
+      ['DK', 8, 8], ['SE', 8, 8], ['NL', 8, 8], ['PH', 8, 8], ['KR', 8, 8],
+      ['GR', 6, 6], ['TR', 6, 6], ['TW', 6, 6], ['CA', 6, 6], ['AU', 6, 6]
+    ];
+    for (const [country, popPages, ascPages] of countries) {
+      const byCountry = { ...base, with_keywords: kw, with_origin_country: country };
+      addSource({ ...byCountry, sort_by: 'popularity.desc' }, popPages);
+      addSource({ ...byCountry, sort_by: 'primary_release_date.asc' }, ascPages);
+    }
+  }
+  const requests = [];
+  sources.forEach((source, sourceIndex) => {
+    const { pages, ...params } = source;
+    for (let page = 1; page <= pages; page++) requests.push({ params, sourceIndex, page });
+  });
+  const perSource = sources.map(() => []);
+  for (let i = 0; i < requests.length; i += 30) {
+    const batch = requests.slice(i, i + 30);
+    const data = await Promise.all(batch.map(({ params, page }) =>
+      jsonFetch(tmdbUrl('/discover/movie', key, { ...params, page: String(page) }), fetchImpl).catch(() => null)));
+    data.forEach((discover, index) => {
+      const results = (discover?.results || []).filter(item => {
+        if (!item.poster_path) return false;
+        // Não-brasileiro e comédia de verdade, mesmo se a fonte era
+        // comédia/romance: idioma original português fica fora (é a
+        // fileira das pornochanchadas) e drama/romance puro também.
+        if (item.original_language === 'pt') return false;
+        if (Array.isArray(item.genre_ids) && item.genre_ids.length && !item.genre_ids.includes(35)) return false;
+        const year = Number((item.release_date || '0').slice(0, 4));
+        return year >= 1960 && year <= 1995;
+      });
+      perSource[batch[index].sourceIndex].push(...results);
+    });
+  }
+  const classics = await resolveIntlSexComedyClassics(key, fetchImpl);
+  // Clássicos curados intercalados com todas as fontes: conhecidos,
+  // obscuros e países variados juntos desde a primeira página.
+  const lists = [classics, ...perSource];
+  const pool = [];
+  const seen = new Set();
+  const longest = Math.max(0, ...lists.map(list => list.length));
+  for (let i = 0; i < longest; i++) {
+    for (const list of lists) {
+      const item = list[i];
+      if (!item || seen.has(item.id)) continue;
+      seen.add(item.id);
+      pool.push(item);
+    }
+  }
+  intlSexComedyPoolCache = { at: Date.now(), pool };
+  return pool;
+}
+
+async function getIntlSexComedyCatalog(skip, key, origin, fetchImpl) {
+  const page = Math.floor((Number(skip) || 0) / 20);
+  const pool = await collectIntlSexComedyPool(key, fetchImpl);
+  // Bloco maior que 20: parte dos títulos antigos não tem ID do IMDb no
+  // TMDB e cai ao montar os metas; sem isso a página volta curta e a
+  // rolagem do Nuvio quebra. 36 equilibra página cheia e alcance total.
+  const chunkSize = 36;
+  const chunk = pool.slice(page * chunkSize, (page + 1) * chunkSize);
+  if (!chunk.length) return [];
+  const metas = forceAdultBadge(await buildMetas('movie', chunk, key, origin, fetchImpl, '18'));
+  const seen = new Set();
+  return metas.filter(meta => !seen.has(meta.id) && seen.add(meta.id)).slice(0, 20);
+}
+
 async function getSearch(type, query, key, origin, fetchImpl = fetch) {
   if (!key) throw new Error('TMDB_API_KEY não configurada');
   const kind = type === 'movie' ? 'movie' : 'tv';
@@ -1713,6 +1956,7 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   const isErotic = catalogId === 'classificacao-eroticos-18-v2' || catalogId === 'classificacao-eroticas-18-v2';
   if (isErotic) return getEroticCatalog(type, skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-pornochanchadas-erotic-18-v4') return getPornochanchadaCatalog(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v1') return getIntlSexComedyCatalog(skip, key, origin, fetchImpl);
   const isDubbed = catalogId === 'classificacao-dublado-ptbr';
   const isBrazilian = catalogId === 'classificacao-cinema-brasileiro';
   const isNostalgia = catalogId === 'classificacao-nostalgia-80-90';
