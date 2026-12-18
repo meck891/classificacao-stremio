@@ -89,7 +89,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.38.5',
+  version: '4.38.6',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -111,7 +111,7 @@ const manifest = {
     { type: 'movie', id: 'classificacao-comedia-erotica-internacional-erotic-18-v10', name: 'Filmes · Sexploitation Internacional 18+', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-thriller-erotico-erotic-18-v1', name: 'Filmes · Thriller Erótico 18+', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-vampiros-eroticos-erotic-18-v1', name: 'Filmes · Vampiros Eróticos 18+', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-cenas-explicitas-erotic-18-v6', name: 'Filmes · Cenas Explícitas 18+', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-cenas-explicitas-erotic-18-v7', name: 'Filmes · Cenas Explícitas 18+', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-ptbr', name: 'Filmes · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-dublado-ptbr', name: 'Séries · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-familia-12-v2', name: 'Filmes · Dublado para Família (até 12 anos)', extra: [{ name: 'skip' }] },
@@ -1933,8 +1933,8 @@ async function resolveExplicitScenesClassics(key, fetchImpl) {
   // Em lotes com uma nova tentativa: disparar as ~140 buscas de uma vez
   // fazia o TMDB derrubar parte das respostas e clássicos sumiam da fileira.
   const found = [];
-  for (let i = 0; i < EXPLICIT_SCENES_CLASSICS.length; i += 25) {
-    const batch = EXPLICIT_SCENES_CLASSICS.slice(i, i + 25);
+  for (let i = 0; i < EXPLICIT_SCENES_CLASSICS.length; i += 15) {
+    const batch = EXPLICIT_SCENES_CLASSICS.slice(i, i + 15);
     found.push(...await Promise.all(batch.map(async ([title, year, lang]) => {
       // Sem filtro de ano na busca: o ano primário do TMDB diverge do ano
       // conhecido em clássicos (Salò, Laranja Mecânica, Shortbus) e o filtro
@@ -2103,17 +2103,18 @@ async function collectExplicitScenesPool(key, fetchImpl) {
     addSource({ ...base, with_keywords: `${visualKw},${eroticKw}`,
       'vote_count.gte': '300', sort_by: 'vote_average.desc', pages: 10 });
   }
-  const [searchClassics, imdbClassics] = await Promise.all([
-    resolveExplicitScenesClassics(key, fetchImpl),
-    Promise.all(EXPLICIT_IMDB_CLASSICS.map(async imdbId => {
-      const data = await jsonFetch(tmdbUrl(`/find/${imdbId}`, key,
-        { external_source: 'imdb_id', language: 'pt-BR' }), fetchImpl).catch(() => null);
-      const item = data?.movie_results?.[0];
-      if (!item?.poster_path) return null;
-      item._explicitCurated = true;
-      return item;
-    })).then(found => found.filter(Boolean))
-  ]);
+  // Sequencial, não em paralelo: a rajada simultânea fazia o TMDB
+  // derrubar as respostas do /find e os clássicos sumiam.
+  const imdbClassics = (await Promise.all(EXPLICIT_IMDB_CLASSICS.map(async imdbId => {
+    const find = () => jsonFetch(tmdbUrl(`/find/${imdbId}`, key,
+      { external_source: 'imdb_id', language: 'pt-BR' }), fetchImpl).catch(() => null);
+    const data = await find() || await find();
+    const item = data?.movie_results?.[0];
+    if (!item?.poster_path) return null;
+    item._explicitCurated = true;
+    return item;
+  }))).filter(Boolean);
+  const searchClassics = await resolveExplicitScenesClassics(key, fetchImpl);
   const classics = [...searchClassics, ...imdbClassics];
   const requests = [];
   sources.forEach((source, sourceIndex) => {
@@ -2981,7 +2982,7 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   if (catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v10') return getIntlSexComedyCatalog(skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-thriller-erotico-erotic-18-v1') return getEroticThrillerCatalog(skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-vampiros-eroticos-erotic-18-v1') return getEroticVampireCatalog(skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-cenas-explicitas-erotic-18-v6') return getExplicitScenesCatalog(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-cenas-explicitas-erotic-18-v7') return getExplicitScenesCatalog(skip, key, origin, fetchImpl);
   const isDubbed = catalogId === 'classificacao-dublado-ptbr';
   const isBrazilian = catalogId === 'classificacao-cinema-brasileiro';
   const isNostalgia = catalogId === 'classificacao-nostalgia-80-90';
