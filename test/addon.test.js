@@ -119,8 +119,8 @@ test('manifesto, rotas e erro de configuração via HTTP', async () => {
   try {
     const man = await (await fetch(`${base}/manifest.json`)).json();
     assert.equal(man.id, manifest.id);
-    assert.equal(man.version, '4.36.2');
-    assert.equal(man.catalogs.length, 43);
+    assert.equal(man.version, '4.37.0');
+    assert.equal(man.catalogs.length, 44);
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-cabe-no-tempo'));
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-dublado-familia-12-v2'));
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-estreias-brasil'));
@@ -228,6 +228,8 @@ test('versão pública não lista fileiras eróticas', () => {
   assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-comedia-erotica-internacional-erotic-18-v10'));
   assert.ok(pub.catalogs.every(c => c.id !== 'classificacao-thriller-erotico-erotic-18-v1'));
   assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-thriller-erotico-erotic-18-v1'));
+  assert.ok(pub.catalogs.every(c => c.id !== 'classificacao-vampiros-eroticos-erotic-18-v1'));
+  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-vampiros-eroticos-erotic-18-v1'));
 });
 
 test('pornochanchadas: clássico curado e discover brasileiro com selo 18, sem duplicar', async () => {
@@ -361,5 +363,34 @@ test('thriller erótico: gate exige suspense e sinal forte, sem comédia erótic
   assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-thriller-erotico-erotic-18-v1'
     && c.name === 'Filmes · Thriller Erótico 18+'));
   const nextPage = await getCatalog('movie', 'classificacao-thriller-erotico-erotic-18-v1', 20, 'chave', 'https://exemplo.app', fakeFetch(routes));
+  assert.equal(nextPage.length, 0);
+});
+
+test('vampiros eróticos: gate exige vampiro e erotismo, sem vampiro comum nem terror sem vampiro', async () => {
+  const routes = {
+    '/search/keyword': { results: [{ id: 111, name: 'vampire' }, { id: 112, name: 'erotic horror' }, { id: 113, name: 'erotic' }] },
+    '/search/movie': { results: [
+      { id: 201, title: 'Bram Stoker\'s Dracula', poster_path: '/d.jpg', release_date: '1992-01-01', original_language: 'en', genre_ids: [27, 10749] }
+    ] },
+    '/discover/movie': { results: [
+      { id: 202, title: 'Vampiras Obscuras', poster_path: '/v.jpg', release_date: '1974-01-01', original_language: 'it', genre_ids: [27], adult: true },
+      { id: 203, title: 'Vampiro Adolescente', poster_path: '/t.jpg', release_date: '2008-01-01', original_language: 'en', genre_ids: [10749, 14], adult: false },
+      { id: 204, title: 'Terror Erótico Gótico', poster_path: '/h.jpg', release_date: '1974-01-01', original_language: 'it', genre_ids: [27], adult: true }
+    ] },
+    '/movie/201': { external_ids: { imdb_id: 'tt0000201' }, original_language: 'en', genres: [{ id: 27 }], release_dates: { results: [] } },
+    '/movie/202': { external_ids: { imdb_id: 'tt0000202' }, original_language: 'it', adult: true,
+      genres: [{ id: 27 }], keywords: { keywords: [{ id: 111, name: 'vampire' }] }, release_dates: { results: [] } },
+    '/movie/203': { external_ids: { imdb_id: 'tt0000203' }, original_language: 'en', adult: false,
+      genres: [{ id: 10749 }], keywords: { keywords: [{ id: 111, name: 'vampire' }] },
+      release_dates: { results: [{ iso_3166_1: 'US', release_dates: [{ certification: 'PG-13' }] }] } },
+    '/movie/204': { external_ids: { imdb_id: 'tt0000204' }, original_language: 'it', adult: true,
+      genres: [{ id: 27 }], keywords: { keywords: [{ id: 999, name: 'erotic horror' }] }, release_dates: { results: [] } }
+  };
+  const metas = await getCatalog('movie', 'classificacao-vampiros-eroticos-erotic-18-v1', 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
+  assert.deepEqual(metas.map(m => m.id).sort(), ['tt0000201', 'tt0000202']);
+  assert.ok(metas.every(m => m.poster.includes('/poster/18/')));
+  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-vampiros-eroticos-erotic-18-v1'
+    && c.name === 'Filmes · Vampiros Eróticos 18+'));
+  const nextPage = await getCatalog('movie', 'classificacao-vampiros-eroticos-erotic-18-v1', 20, 'chave', 'https://exemplo.app', fakeFetch(routes));
   assert.equal(nextPage.length, 0);
 });

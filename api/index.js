@@ -89,7 +89,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.36.2',
+  version: '4.37.0',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -110,6 +110,7 @@ const manifest = {
     { type: 'movie', id: 'classificacao-pornochanchadas-erotic-18-v4', name: 'Filmes · Pornochanchadas 18+ (BR)', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-comedia-erotica-internacional-erotic-18-v10', name: 'Filmes · Sexploitation Internacional 18+', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-thriller-erotico-erotic-18-v1', name: 'Filmes · Thriller Erótico 18+', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-vampiros-eroticos-erotic-18-v1', name: 'Filmes · Vampiros Eróticos 18+', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-ptbr', name: 'Filmes · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-dublado-ptbr', name: 'Séries · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-familia-12-v2', name: 'Filmes · Dublado para Família (até 12 anos)', extra: [{ name: 'skip' }] },
@@ -970,8 +971,7 @@ const INTL_SEX_COMEDY_CLASSICS = [
   ['The Chinese Torture Chamber Story', 1994, 'cn'], ['Bad Girls Go to Hell', 1965, 'en'],
   ['Pierino contro tutti', 1981, 'it'], ['La escopeta nacional', 1978, 'es'],
   ['Percy', 1971, 'en'], ['Camille 2000', 1969, 'en'],
-  ['Maridos en vacaciones', 1975, 'es'], ['La soldatessa alla visita militare', 1977, 'it'],
-  ['Revenge of the Nerds', 1984, 'en'], ['Rektor på sengekanten', 1972, 'da'],
+  ['Maridos en vacaciones', 1975, 'es'], ['La soldatessa alla visita militare', 1977, 'it'], ['Rektor på sengekanten', 1972, 'da'],
   ['Los verduleros', 1986, 'es'], ['Liebesgrüße aus der Lederhose', 1973, 'de'],
   ['Female Prisoner #701: Scorpion', 1972, 'ja'], ['Come Play with Me', 1977, 'en'],
   ['Il medico... la studentessa', 1976, 'it'], ['Private School', 1983, 'en'],
@@ -1582,6 +1582,255 @@ async function getEroticThrillerCatalog(skip, key, origin, fetchImpl) {
     const chunk = pool.slice(offset, offset + chunkSize);
     const metas = forceAdultBadge(await buildMetas('movie', chunk, key, origin, fetchImpl, '18', undefined,
       (detail, item) => isEroticThriller(detail, item, strongIds, mediumIds)));
+    for (const meta of metas) {
+      if (seen.has(meta.id)) continue;
+      seen.add(meta.id);
+      collected.push(meta);
+    }
+  }
+  return collected.slice(start, end);
+}
+
+
+// Vampiros eróticos: terror gótico de vampiro/Drácula/Nosferatu com
+// erotismo forte, dos clássicos da Hammer e do euro-horror aos obscuros
+// e modernos adultos. Fileira privada, só na versão completa. Gate final
+// exige sinal de vampiro (palavra-chave ou título Drácula/Nosferatu/
+// vampiro) E sinal erótico (curado, flag adult, palavra-chave forte,
+// certificação adulta, ou palavra-chave erótica média somada a terror/
+// thriller). Filme de vampiro comum sem erotismo fica fora, assim como
+// terror erótico sem vampiro/gótico. TMDB não cadastra pornografia
+// explícita; teto é erótico forte de cinema.
+const EROTIC_VAMPIRE_CLASSICS = [
+  ['Dracula', 1931, 'en'], ['Drácula', 1931, 'es'],
+  ['Dracula\'s Daughter', 1936, 'en'], ['Son of Dracula', 1943, 'en'],
+  ['House of Frankenstein', 1944, 'en'], ['House of Dracula', 1945, 'en'],
+  ['El vampiro', 1957, 'es'], ['El ataúd del vampiro', 1958, 'es'],
+  ['Horror of Dracula', 1958, 'en'], ['The Brides of Dracula', 1960, 'en'],
+  ['Et mourir de plaisir', 1960, 'fr'], ['L\'amante del vampiro', 1960, 'it'],
+  ['La maschera del demonio', 1960, 'it'], ['Santo vs. las mujeres vampiro', 1962, 'es'],
+  ['Kiss of the Vampire', 1963, 'en'], ['La danza macabra', 1964, 'it'],
+  ['Dracula: Prince of Darkness', 1966, 'en'], ['The Fearless Vampire Killers', 1967, 'en'],
+  ['Dracula Has Risen from the Grave', 1968, 'en'], ['La vampire nue', 1970, 'fr'],
+  ['Taste the Blood of Dracula', 1970, 'en'], ['Count Yorga, Vampire', 1970, 'en'],
+  ['The Vampire Lovers', 1970, 'en'], ['Scars of Dracula', 1970, 'en'],
+  ['Vampyros Lesbos', 1971, 'de'], ['Lust for a Vampire', 1971, 'en'],
+  ['Twins of Evil', 1971, 'en'], ['Countess Dracula', 1971, 'en'],
+  ['Daughters of Darkness', 1971, 'fr'], ['La noche de Walpurgis', 1971, 'es'],
+  ['The Return of Count Yorga', 1971, 'en'], ['Lake of Dracula', 1971, 'ja'],
+  ['Blacula', 1972, 'en'], ['Dracula A.D. 1972', 1972, 'en'],
+  ['La saga de los Drácula', 1972, 'es'], ['La novia ensangrentada', 1972, 'es'],
+  ['Ceremonia sangrienta', 1973, 'es'], ['El gran amor del conde Drácula', 1973, 'es'],
+  ['Vampire Circus', 1972, 'en'], ['Scream Blacula Scream', 1973, 'en'],
+  ['The Satanic Rites of Dracula', 1973, 'en'], ['Captain Kronos: Vampire Hunter', 1974, 'en'],
+  ['The Legend of the 7 Golden Vampires', 1974, 'en'], ['Vampyres', 1974, 'en'],
+  ['Evil of Dracula', 1974, 'ja'], ['La comtesse noire', 1973, 'fr'],
+  ['Les avaleuses', 1973, 'fr'], ['Dracula\'s Virgin Lovers', 1973, 'en'],
+  ['Blood for Dracula', 1974, 'en'], ['El espanto surge de la tumba', 1973, 'es'],
+  ['Martin', 1977, 'en'], ['Ganja & Hess', 1973, 'en'],
+  ['Nosferatu the Vampyre', 1979, 'de'], ['Dracula', 1979, 'en'],
+  ['Love at First Bite', 1979, 'en'], ['Thirst', 1979, 'en'],
+  ['The Hunger', 1983, 'en'], ['Fright Night', 1985, 'en'],
+  ['Lifeforce', 1985, 'en'], ['Vamp', 1986, 'en'],
+  ['Near Dark', 1987, 'en'], ['The Lost Boys', 1987, 'en'],
+  ['Vampire\'s Kiss', 1988, 'en'], ['Innocent Blood', 1992, 'en'],
+  ['Bram Stoker\'s Dracula', 1992, 'en'], ['Interview with the Vampire', 1994, 'en'],
+  ['Nadja', 1994, 'en'], ['The Addiction', 1995, 'en'],
+  ['From Dusk Till Dawn', 1996, 'en'], ['Bordello of Blood', 1996, 'en'],
+  ['Habit', 1997, 'en'], ['John Carpenter\'s Vampires', 1998, 'en'],
+  ['Blade', 1998, 'en'], ['Shadow of the Vampire', 2000, 'en'],
+  ['Queen of the Damned', 2002, 'en'], ['Underworld', 2003, 'en'],
+  ['Van Helsing', 2004, 'en'], ['Thirst', 2009, 'ko'],
+  ['Byzantium', 2012, 'en'], ['Only Lovers Left Alive', 2013, 'en'],
+  ['A Girl Walks Home Alone at Night', 2014, 'fa'], ['Nosferatu', 2024, 'en'],
+  ['The Vampire Doll', 1970, 'ja'], ['Vampire Hunter D', 1985, 'ja'],
+  ['Blood: The Last Vampire', 2000, 'ja'], ['Sick of Myself', 2022, 'no']
+];
+
+let eroticVampirePoolCache = null;
+const EROTIC_VAMPIRE_POOL_TTL = 6 * 60 * 60 * 1000;
+
+async function resolveEroticVampireClassics(key, fetchImpl) {
+  const found = await Promise.all(EROTIC_VAMPIRE_CLASSICS.map(async ([title, year, lang]) => {
+    const data = await jsonFetch(tmdbUrl('/search/movie', key, {
+      query: title, language: 'pt-BR', region: 'BR', include_adult: 'true',
+      year: String(year), page: '1'
+    }), fetchImpl).catch(() => null);
+    const results = (data?.results || []).filter(item => item.poster_path);
+    const match = results.find(item => item.original_language === lang
+      && Math.abs(Number((item.release_date || '0').slice(0, 4)) - year) <= 1) || null;
+    if (match) match._vampireCurated = true;
+    return match;
+  }));
+  return found.filter(Boolean);
+}
+
+function isEroticVampire(detail, item, vampireIds, strongIds, mediumIds) {
+  if (item?._vampireCurated) return true;
+  const keywords = detail?.keywords?.keywords || detail?.keywords?.results || [];
+  const titleText = `${detail?.title || item?.title || ''} ${detail?.original_title || item?.original_title || ''}`.toLowerCase();
+  const vampireByTitle = /(dracula|drácula|nosferatu|vampir|vampyr|karnstein|countess dracula|condesa drácula)/.test(titleText);
+  const vampireSignal = vampireByTitle || keywords.some(k => vampireIds.has(k.id));
+  if (!vampireSignal) return false;
+  if (item?.adult === true || detail?.adult === true) return true;
+  if (keywords.some(k => strongIds.has(k.id))) return true;
+  const genreIds = (detail?.genres || []).map(g => g.id);
+  const genres = genreIds.length ? genreIds : (Array.isArray(item?.genre_ids) ? item.genre_ids : []);
+  if (genres.some(g => [27, 53, 9648].includes(g))
+      && keywords.some(k => mediumIds.has(k.id))) return true;
+  const adultCerts = { US: ['NC-17', 'X'], GB: ['R18'], IT: ['VM18'], ES: ['X'] };
+  return (detail?.release_dates?.results || []).some(entry =>
+    (adultCerts[entry.iso_3166_1] || []).some(cert =>
+      (entry.release_dates || []).some(release => release.certification === cert)));
+}
+
+async function collectEroticVampirePool(key, fetchImpl) {
+  if (eroticVampirePoolCache && Date.now() - eroticVampirePoolCache.at < EROTIC_VAMPIRE_POOL_TTL) {
+    return eroticVampirePoolCache;
+  }
+  const [vampire, gothic, strong, visual, medium] = await Promise.all([
+    resolveKeywords('vampire-erotic-vampire',
+      ['vampire', 'dracula', 'nosferatu', 'female vampire', 'lesbian vampire',
+       'vampire hunter', 'vampirism', 'count dracula', 'vampire bite', 'bloodsucking'],
+      key, fetchImpl),
+    resolveKeywords('vampire-erotic-gothic',
+      ['gothic horror', 'gothic', 'undead', 'bloodlust', 'vampire sex'],
+      key, fetchImpl),
+    resolveKeywords('vampire-erotic-strong',
+      ['erotic horror', 'sexploitation', 'sexploitation film', 'softcore',
+       'softcore pornography', 'hardcore', 'hardcore pornography',
+       'pornographic film', 'adult film', 'pink film', 'pinku eiga',
+       'roman porno', 'sex film', 'erotic thriller'],
+      key, fetchImpl),
+    resolveKeywords('vampire-erotic-visual',
+      ['female nudity', 'male nudity', 'sex scene', 'simulated sex',
+       'striptease', 'erotic dance', 'topless', 'bdsm', 'fetish'],
+      key, fetchImpl),
+    resolveKeywords('vampire-erotic-medium',
+      ['erotic', 'erotica', 'erotic film', 'erotic drama', 'erotic romance',
+       'seduction', 'sexuality', 'sexual desire', 'nudity', 'lesbianism',
+       'nymphomaniac', 'voyeurism'],
+      key, fetchImpl)
+  ]);
+  const vampireIds = new Set([...vampire, ...gothic]);
+  const strongIds = new Set([...strong, ...visual]);
+  const mediumIds = new Set(medium.filter(id => !strongIds.has(id)));
+  const vampKw = [...vampireIds].join('|');
+  const strongKw = [...strongIds].join('|');
+  const mediumKw = [...mediumIds].join('|');
+  const base = {
+    language: 'pt-BR', region: 'BR', include_adult: 'true', 'vote_count.gte': '0',
+    'primary_release_date.gte': '1931-01-01', 'primary_release_date.lte': '2026-12-31'
+  };
+  const sources = [];
+  const addSource = (params, pages) => { if (params.with_keywords) sources.push({ ...params, pages }); };
+  const combo = (eroticKw, pop, vote, asc, desc) => {
+    if (!vampKw || !eroticKw) return;
+    const kw = `${vampKw},${eroticKw}`;
+    addSource({ ...base, with_keywords: kw, sort_by: 'popularity.desc' }, pop);
+    if (vote) addSource({ ...base, with_keywords: kw, sort_by: 'vote_average.desc', 'vote_count.gte': '3' }, vote);
+    if (asc) addSource({ ...base, with_keywords: kw, sort_by: 'primary_release_date.asc' }, asc);
+    if (desc) addSource({ ...base, with_keywords: kw, sort_by: 'primary_release_date.desc' }, desc);
+    // Terror gótico é o esqueleto clássico do nicho.
+    addSource({ ...base, with_keywords: kw, with_genres: '27', sort_by: 'popularity.desc' }, pop);
+    addSource({ ...base, with_keywords: kw, with_genres: '27', sort_by: 'primary_release_date.asc' }, asc);
+  };
+  combo(strongKw, 15, 5, 10, 5);
+  combo(mediumKw, 15, 5, 10, 5);
+  if (vampKw) {
+    // Vampiro + terror sem keyword erótica na fonte: o gate nos detalhes
+    // decide (adult/keyword forte/certificação adulta).
+    addSource({ ...base, with_keywords: vampKw, with_genres: '27', sort_by: 'popularity.desc' }, 10);
+    addSource({ ...base, with_keywords: vampKw, with_genres: '27', sort_by: 'primary_release_date.asc' }, 10);
+    for (const [country, cert] of [['US', 'NC-17'], ['US', 'X'], ['GB', 'R18'], ['IT', 'VM18'], ['ES', 'X']]) {
+      addSource({ ...base, with_keywords: vampKw, certification_country: country,
+        certification: cert, sort_by: 'popularity.desc' }, 3);
+    }
+  }
+  const allEroticKw = [...strongIds, ...mediumIds].join('|');
+  if (vampKw && allEroticKw) {
+    const kw = `${vampKw},${allEroticKw}`;
+    for (const [from, to, pop, asc] of [[1931, 1969, 6, 5], [1970, 1979, 8, 6],
+      [1980, 1989, 8, 6], [1990, 1999, 8, 6], [2000, 2026, 6, 4]]) {
+      const decade = { ...base, with_keywords: kw,
+        'primary_release_date.gte': `${from}-01-01`, 'primary_release_date.lte': `${to}-12-31` };
+      addSource({ ...decade, sort_by: 'popularity.desc' }, pop);
+      addSource({ ...decade, sort_by: 'primary_release_date.asc' }, asc);
+    }
+    const countries = ['US', 'GB', 'IT', 'FR', 'ES', 'DE', 'MX', 'JP', 'HK',
+      'BR', 'AR', 'CA', 'AU', 'KR', 'PH', 'TR', 'DK', 'SE', 'NL', 'BE'];
+    for (const country of countries) {
+      const byCountry = { ...base, with_keywords: kw, with_origin_country: country };
+      addSource({ ...byCountry, sort_by: 'popularity.desc' }, 3);
+      addSource({ ...byCountry, sort_by: 'primary_release_date.asc' }, 2);
+    }
+    const languages = ['en', 'it', 'fr', 'es', 'de', 'ja', 'pt', 'ko', 'zh', 'da', 'sv', 'nl', 'tr', 'fa'];
+    for (const lang of languages) {
+      const byLang = { ...base, with_keywords: kw, with_original_language: lang };
+      addSource({ ...byLang, sort_by: 'popularity.desc' }, 2);
+      addSource({ ...byLang, sort_by: 'primary_release_date.asc' }, 1);
+    }
+  }
+  const classicsPromise = resolveEroticVampireClassics(key, fetchImpl);
+  const requests = [];
+  sources.forEach((source, sourceIndex) => {
+    const { pages, ...params } = source;
+    for (let page = 1; page <= pages; page++) requests.push({ params, sourceIndex, page });
+  });
+  const perSource = sources.map(() => []);
+  for (let i = 0; i < requests.length; i += 150) {
+    const batch = requests.slice(i, i + 150);
+    const data = await Promise.all(batch.map(({ params, page }) =>
+      jsonFetch(tmdbUrl('/discover/movie', key, { ...params, page: String(page) }), fetchImpl).catch(() => null)));
+    data.forEach((discover, index) => {
+      const results = (discover?.results || []).filter(item => {
+        if (!item.poster_path) return false;
+        const genres = Array.isArray(item.genre_ids) ? item.genre_ids : [];
+        if (genres.includes(10751) || genres.includes(99)) return false;
+        const year = Number((item.release_date || '0').slice(0, 4));
+        return year >= 1931 && year <= 2026;
+      });
+      perSource[batch[index].sourceIndex].push(...results);
+    });
+  }
+  const classics = await classicsPromise;
+  const lists = [classics, ...perSource];
+  const interleaved = [];
+  const seen = new Set();
+  const longest = Math.max(0, ...lists.map(list => list.length));
+  for (let i = 0; i < longest; i++) {
+    for (const list of lists) {
+      const item = list[i];
+      if (!item || seen.has(item.id)) continue;
+      seen.add(item.id);
+      interleaved.push(item);
+    }
+  }
+  const explicitFirst = interleaved.filter(item => item.adult === true || item._vampireCurated);
+  const rest = interleaved.filter(item => !(item.adult === true || item._vampireCurated));
+  const pool = [];
+  let e = 0;
+  let r = 0;
+  while (e < explicitFirst.length || r < rest.length) {
+    for (let n = 0; n < 2 && e < explicitFirst.length; n++) pool.push(explicitFirst[e++]);
+    if (r < rest.length) pool.push(rest[r++]);
+  }
+  eroticVampirePoolCache = { at: Date.now(), pool, vampireIds, strongIds, mediumIds };
+  return eroticVampirePoolCache;
+}
+
+async function getEroticVampireCatalog(skip, key, origin, fetchImpl) {
+  const page = Math.floor((Number(skip) || 0) / 20);
+  const { pool, vampireIds, strongIds, mediumIds } = await collectEroticVampirePool(key, fetchImpl);
+  const start = page * 20;
+  const end = start + 20;
+  const collected = [];
+  const seen = new Set();
+  const chunkSize = 36;
+  for (let offset = 0; offset < pool.length && collected.length < end; offset += chunkSize) {
+    const chunk = pool.slice(offset, offset + chunkSize);
+    const metas = forceAdultBadge(await buildMetas('movie', chunk, key, origin, fetchImpl, '18', undefined,
+      (detail, item) => isEroticVampire(detail, item, vampireIds, strongIds, mediumIds)));
     for (const meta of metas) {
       if (seen.has(meta.id)) continue;
       seen.add(meta.id);
@@ -2381,6 +2630,7 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   if (catalogId === 'classificacao-pornochanchadas-erotic-18-v4') return getPornochanchadaCatalog(skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v10') return getIntlSexComedyCatalog(skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-thriller-erotico-erotic-18-v1') return getEroticThrillerCatalog(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-vampiros-eroticos-erotic-18-v1') return getEroticVampireCatalog(skip, key, origin, fetchImpl);
   const isDubbed = catalogId === 'classificacao-dublado-ptbr';
   const isBrazilian = catalogId === 'classificacao-cinema-brasileiro';
   const isNostalgia = catalogId === 'classificacao-nostalgia-80-90';
