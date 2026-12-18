@@ -89,7 +89,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.37.2',
+  version: '4.37.3',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -1780,7 +1780,7 @@ async function collectEroticVampirePool(key, fetchImpl) {
   const classics = await classicsPromise;
   const searchQueries = ['dracula', 'vampire', 'vampiro', 'nosferatu', 'vampyros', 'countess', 'karnstein', 'carmilla'];
   const searchLists = await Promise.all(searchQueries.map(async query => {
-    const pages = await Promise.all([1, 2, 3, 4, 5].map(page =>
+    const pages = await Promise.all([1, 2, 3, 4, 5, 6, 7, 8].map(page =>
       jsonFetch(tmdbUrl('/search/movie', key, {
         query, language: 'pt-BR', region: 'BR', include_adult: 'true', page: String(page)
       }), fetchImpl).catch(() => null)));
@@ -1813,23 +1813,30 @@ async function collectEroticVampirePool(key, fetchImpl) {
 
 async function getEroticVampireCatalog(skip, key, origin, fetchImpl) {
   const page = Math.floor((Number(skip) || 0) / 20);
-  const { pool, vampireIds, strongIds, mediumIds } = await collectEroticVampirePool(key, fetchImpl);
+  const state = await collectEroticVampirePool(key, fetchImpl);
+  const { pool, vampireIds, strongIds, mediumIds } = state;
   const start = page * 20;
   const end = start + 20;
-  const collected = [];
-  const seen = new Set();
+  // Cache das metas já aprovadas no gate: página profunda não revarre o
+  // acervo inteiro (cold de página funda passava de 15s sem isso).
+  if (!state.collected) {
+    state.collected = [];
+    state.collectedIds = new Set();
+    state.scanOffset = 0;
+  }
   const chunkSize = 36;
-  for (let offset = 0; offset < pool.length && collected.length < end; offset += chunkSize) {
-    const chunk = pool.slice(offset, offset + chunkSize);
+  while (state.scanOffset < pool.length && state.collected.length < end) {
+    const chunk = pool.slice(state.scanOffset, state.scanOffset + chunkSize);
+    state.scanOffset += chunkSize;
     const metas = forceAdultBadge(await buildMetas('movie', chunk, key, origin, fetchImpl, '18', undefined,
       (detail, item) => isEroticVampire(detail, item, vampireIds, strongIds, mediumIds)));
     for (const meta of metas) {
-      if (seen.has(meta.id)) continue;
-      seen.add(meta.id);
-      collected.push(meta);
+      if (state.collectedIds.has(meta.id)) continue;
+      state.collectedIds.add(meta.id);
+      state.collected.push(meta);
     }
   }
-  return collected.slice(start, end);
+  return state.collected.slice(start, end);
 }
 
 async function getSearch(type, query, key, origin, fetchImpl = fetch) {
@@ -2563,7 +2570,7 @@ async function getGenreFilms(slug, key, origin, fetchImpl = fetch) {
     const ids = await resolveKeywords(`genre-${slug}`, genre.keywords, key, fetchImpl);
     if (ids.length) params.with_keywords = ids.join('|');
   }
-  const pages = await Promise.all([1, 2, 3, 4, 5].map(page =>
+  const pages = await Promise.all([1, 2, 3, 4, 5, 6, 7, 8].map(page =>
     jsonFetch(tmdbUrl('/discover/movie', key, { ...params, page: String(page) }), fetchImpl).catch(() => null)));
   const seenIds = new Set();
   const results = pages.flatMap(data => data?.results || [])
