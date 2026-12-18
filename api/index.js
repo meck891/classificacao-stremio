@@ -89,7 +89,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.38.4',
+  version: '4.38.5',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -111,7 +111,7 @@ const manifest = {
     { type: 'movie', id: 'classificacao-comedia-erotica-internacional-erotic-18-v10', name: 'Filmes · Sexploitation Internacional 18+', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-thriller-erotico-erotic-18-v1', name: 'Filmes · Thriller Erótico 18+', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-vampiros-eroticos-erotic-18-v1', name: 'Filmes · Vampiros Eróticos 18+', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-cenas-explicitas-erotic-18-v5', name: 'Filmes · Cenas Explícitas 18+', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-cenas-explicitas-erotic-18-v6', name: 'Filmes · Cenas Explícitas 18+', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-ptbr', name: 'Filmes · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-dublado-ptbr', name: 'Séries · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-familia-12-v2', name: 'Filmes · Dublado para Família (até 12 anos)', extra: [{ name: 'skip' }] },
@@ -1909,6 +1909,23 @@ const EXPLICIT_SCENES_CLASSICS = [
   ['365 Days', 2020, 'pl'], ['Chloe', 2009, 'en'], ['Love & Other Drugs', 2010, 'en']
 ];
 
+// Clássicos que a busca do TMDB não retorna (flag adult some da busca
+// mesmo com include_adult): resolvidos pelo ID do IMDb via /find.
+const EXPLICIT_IMDB_CLASSICS = [
+  'tt0066921', // Laranja Mecânica (1971)
+  'tt0114436', // Showgirls (1995)
+  'tt0070849', // Último Tango em Paris (1972)
+  'tt0069089', // Pink Flamingos (1972)
+  'tt0367027', // Shortbus (2006)
+  'tt0066993', // Os Demônios (1971)
+  'tt0066214', // Performance (1970)
+  'tt0066601', // Zabriskie Point (1970)
+  'tt0249380', // Baise-moi (2000)
+  'tt0099762', // Henry e June (1990)
+  'tt0101026', // Ata-me (1990)
+  'tt0077132'  // O Império da Paixão (1978)
+];
+
 let explicitScenesPoolCache = null;
 const EXPLICIT_SCENES_POOL_TTL = 6 * 60 * 60 * 1000;
 
@@ -2086,7 +2103,18 @@ async function collectExplicitScenesPool(key, fetchImpl) {
     addSource({ ...base, with_keywords: `${visualKw},${eroticKw}`,
       'vote_count.gte': '300', sort_by: 'vote_average.desc', pages: 10 });
   }
-  const classics = await resolveExplicitScenesClassics(key, fetchImpl);
+  const [searchClassics, imdbClassics] = await Promise.all([
+    resolveExplicitScenesClassics(key, fetchImpl),
+    Promise.all(EXPLICIT_IMDB_CLASSICS.map(async imdbId => {
+      const data = await jsonFetch(tmdbUrl(`/find/${imdbId}`, key,
+        { external_source: 'imdb_id', language: 'pt-BR' }), fetchImpl).catch(() => null);
+      const item = data?.movie_results?.[0];
+      if (!item?.poster_path) return null;
+      item._explicitCurated = true;
+      return item;
+    })).then(found => found.filter(Boolean))
+  ]);
+  const classics = [...searchClassics, ...imdbClassics];
   const requests = [];
   sources.forEach((source, sourceIndex) => {
     const { pages, ...params } = source;
@@ -2953,7 +2981,7 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   if (catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v10') return getIntlSexComedyCatalog(skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-thriller-erotico-erotic-18-v1') return getEroticThrillerCatalog(skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-vampiros-eroticos-erotic-18-v1') return getEroticVampireCatalog(skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-cenas-explicitas-erotic-18-v5') return getExplicitScenesCatalog(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-cenas-explicitas-erotic-18-v6') return getExplicitScenesCatalog(skip, key, origin, fetchImpl);
   const isDubbed = catalogId === 'classificacao-dublado-ptbr';
   const isBrazilian = catalogId === 'classificacao-cinema-brasileiro';
   const isNostalgia = catalogId === 'classificacao-nostalgia-80-90';
