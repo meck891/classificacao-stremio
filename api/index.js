@@ -89,7 +89,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.38.1',
+  version: '4.38.2',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -111,7 +111,7 @@ const manifest = {
     { type: 'movie', id: 'classificacao-comedia-erotica-internacional-erotic-18-v10', name: 'Filmes · Sexploitation Internacional 18+', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-thriller-erotico-erotic-18-v1', name: 'Filmes · Thriller Erótico 18+', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-vampiros-eroticos-erotic-18-v1', name: 'Filmes · Vampiros Eróticos 18+', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-cenas-explicitas-erotic-18-v2', name: 'Filmes · Cenas Explícitas 18+', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-cenas-explicitas-erotic-18-v3', name: 'Filmes · Cenas Explícitas 18+', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-ptbr', name: 'Filmes · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-dublado-ptbr', name: 'Séries · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-familia-12-v2', name: 'Filmes · Dublado para Família (até 12 anos)', extra: [{ name: 'skip' }] },
@@ -1862,7 +1862,7 @@ const EXPLICIT_SCENES_CLASSICS = [
   ['WR: Misterije organizma', 1971, 'sr'], ['Pink Flamingos', 1972, 'en'],
   ['Ultimo tango a Parigi', 1972, 'it'], ["Don't Look Now", 1973, 'en'],
   ['La grande abbuffata', 1973, 'it'], ['Il portiere di notte', 1974, 'it'],
-  ['Sweet Movie', 1974, 'en'], ['Salò o le 120 giornate di Sodoma', 1975, 'it'],
+  ['Sweet Movie', 1974, 'en'], ['Salò, or the 120 Days of Sodom', 1975, 'it'],
   ['Dona Flor e Seus Dois Maridos', 1976, 'pt'], ['Ai no korīda', 1976, 'ja'],
   ['Novecento', 1976, 'it'], ['La Dernière Femme', 1976, 'fr'], ['A Dama do Lotação', 1978, 'pt'],
   ['Ai no bōrei', 1978, 'ja'], ['Die Blechtrommel', 1979, 'de'], ['Caligula', 1979, 'en'],
@@ -1921,18 +1921,20 @@ async function resolveExplicitScenesClassics(key, fetchImpl) {
       query: title, language: 'pt-BR', region: 'BR', include_adult: 'true', page: '1'
     }), fetchImpl).catch(() => null);
     const results = (data?.results || []).filter(item => item.poster_path
+      && !(item.genre_ids || []).includes(99) && !(item.genre_ids || []).includes(16)
       && Math.abs(Number((item.release_date || '0').slice(0, 4)) - year) <= 2);
     const byLang = results.filter(item => item.original_language === lang);
     const pool = byLang.length ? byLang : results;
     pool.sort((a, b) => Math.abs(Number((a.release_date || '0').slice(0, 4)) - year)
       - Math.abs(Number((b.release_date || '0').slice(0, 4)) - year)
-      || (b.popularity || 0) - (a.popularity || 0));
+      || (b.vote_count || 0) - (a.vote_count || 0) || a.id - b.id);
     const match = pool[0] || null;
     if (match) match._explicitCurated = true;
     return match;
   }));
-  // Conhecidos primeiro: curados ordenados por popularidade.
-  return found.filter(Boolean).sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
+  // Conhecidos primeiro: curados por votos (estável entre instâncias,
+  // ao contrário da popularidade, que mudava a paginação a cada build).
+  return found.filter(Boolean).sort((a, b) => (b.vote_count || 0) - (a.vote_count || 0) || a.id - b.id);
 }
 
 function isExplicitScenes(detail, item, explicitIds, visualIds, eroticIds, excludedIds) {
@@ -2101,8 +2103,11 @@ async function collectExplicitScenesPool(key, fetchImpl) {
     }
   }
   // Conhecidos curados primeiro, misturados com os obscuros autorais (2:1).
-  const curatedFirst = interleaved.filter(item => item._explicitCurated);
-  const rest = interleaved.filter(item => !item._explicitCurated);
+  // Ordem determinística por votos+id: instâncias diferentes montam o
+  // mesmo acervo na mesma ordem, sem duplicar/pular entre páginas.
+  const byVotes = (a, b) => (b.vote_count || 0) - (a.vote_count || 0) || a.id - b.id;
+  const curatedFirst = interleaved.filter(item => item._explicitCurated).sort(byVotes);
+  const rest = interleaved.filter(item => !item._explicitCurated).sort(byVotes);
   const pool = [];
   let c = 0;
   let r = 0;
@@ -2930,7 +2935,7 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   if (catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v10') return getIntlSexComedyCatalog(skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-thriller-erotico-erotic-18-v1') return getEroticThrillerCatalog(skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-vampiros-eroticos-erotic-18-v1') return getEroticVampireCatalog(skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-cenas-explicitas-erotic-18-v2') return getExplicitScenesCatalog(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-cenas-explicitas-erotic-18-v3') return getExplicitScenesCatalog(skip, key, origin, fetchImpl);
   const isDubbed = catalogId === 'classificacao-dublado-ptbr';
   const isBrazilian = catalogId === 'classificacao-cinema-brasileiro';
   const isNostalgia = catalogId === 'classificacao-nostalgia-80-90';
