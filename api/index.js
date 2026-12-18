@@ -89,7 +89,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.37.0',
+  version: '4.37.1',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -1602,49 +1602,25 @@ async function getEroticThrillerCatalog(skip, key, origin, fetchImpl) {
 // terror erótico sem vampiro/gótico. TMDB não cadastra pornografia
 // explícita; teto é erótico forte de cinema.
 const EROTIC_VAMPIRE_CLASSICS = [
-  ['Dracula', 1931, 'en'], ['Drácula', 1931, 'es'],
-  ['Dracula\'s Daughter', 1936, 'en'], ['Son of Dracula', 1943, 'en'],
-  ['House of Frankenstein', 1944, 'en'], ['House of Dracula', 1945, 'en'],
-  ['El vampiro', 1957, 'es'], ['El ataúd del vampiro', 1958, 'es'],
-  ['Horror of Dracula', 1958, 'en'], ['The Brides of Dracula', 1960, 'en'],
-  ['Et mourir de plaisir', 1960, 'fr'], ['L\'amante del vampiro', 1960, 'it'],
-  ['La maschera del demonio', 1960, 'it'], ['Santo vs. las mujeres vampiro', 1962, 'es'],
-  ['Kiss of the Vampire', 1963, 'en'], ['La danza macabra', 1964, 'it'],
-  ['Dracula: Prince of Darkness', 1966, 'en'], ['The Fearless Vampire Killers', 1967, 'en'],
-  ['Dracula Has Risen from the Grave', 1968, 'en'], ['La vampire nue', 1970, 'fr'],
-  ['Taste the Blood of Dracula', 1970, 'en'], ['Count Yorga, Vampire', 1970, 'en'],
-  ['The Vampire Lovers', 1970, 'en'], ['Scars of Dracula', 1970, 'en'],
+  ['Et mourir de plaisir', 1960, 'fr'], ['L\'amante del vampiro', 1960, 'it'], ['La vampire nue', 1970, 'fr'],
+  ['The Vampire Lovers', 1970, 'en'],
   ['Vampyros Lesbos', 1971, 'de'], ['Lust for a Vampire', 1971, 'en'],
   ['Twins of Evil', 1971, 'en'], ['Countess Dracula', 1971, 'en'],
   ['Daughters of Darkness', 1971, 'fr'], ['La noche de Walpurgis', 1971, 'es'],
-  ['The Return of Count Yorga', 1971, 'en'], ['Lake of Dracula', 1971, 'ja'],
-  ['Blacula', 1972, 'en'], ['Dracula A.D. 1972', 1972, 'en'],
   ['La saga de los Drácula', 1972, 'es'], ['La novia ensangrentada', 1972, 'es'],
   ['Ceremonia sangrienta', 1973, 'es'], ['El gran amor del conde Drácula', 1973, 'es'],
-  ['Vampire Circus', 1972, 'en'], ['Scream Blacula Scream', 1973, 'en'],
-  ['The Satanic Rites of Dracula', 1973, 'en'], ['Captain Kronos: Vampire Hunter', 1974, 'en'],
-  ['The Legend of the 7 Golden Vampires', 1974, 'en'], ['Vampyres', 1974, 'en'],
-  ['Evil of Dracula', 1974, 'ja'], ['La comtesse noire', 1973, 'fr'],
+  ['Vampire Circus', 1972, 'en'], ['Vampyres', 1974, 'en'], ['La comtesse noire', 1973, 'fr'],
   ['Les avaleuses', 1973, 'fr'], ['Dracula\'s Virgin Lovers', 1973, 'en'],
   ['Blood for Dracula', 1974, 'en'], ['El espanto surge de la tumba', 1973, 'es'],
-  ['Martin', 1977, 'en'], ['Ganja & Hess', 1973, 'en'],
-  ['Nosferatu the Vampyre', 1979, 'de'], ['Dracula', 1979, 'en'],
-  ['Love at First Bite', 1979, 'en'], ['Thirst', 1979, 'en'],
-  ['The Hunger', 1983, 'en'], ['Fright Night', 1985, 'en'],
-  ['Lifeforce', 1985, 'en'], ['Vamp', 1986, 'en'],
-  ['Near Dark', 1987, 'en'], ['The Lost Boys', 1987, 'en'],
-  ['Vampire\'s Kiss', 1988, 'en'], ['Innocent Blood', 1992, 'en'],
+  ['The Hunger', 1983, 'en'],
   ['Bram Stoker\'s Dracula', 1992, 'en'], ['Interview with the Vampire', 1994, 'en'],
-  ['Nadja', 1994, 'en'], ['The Addiction', 1995, 'en'],
   ['From Dusk Till Dawn', 1996, 'en'], ['Bordello of Blood', 1996, 'en'],
-  ['Habit', 1997, 'en'], ['John Carpenter\'s Vampires', 1998, 'en'],
-  ['Blade', 1998, 'en'], ['Shadow of the Vampire', 2000, 'en'],
-  ['Queen of the Damned', 2002, 'en'], ['Underworld', 2003, 'en'],
-  ['Van Helsing', 2004, 'en'], ['Thirst', 2009, 'ko'],
-  ['Byzantium', 2012, 'en'], ['Only Lovers Left Alive', 2013, 'en'],
-  ['A Girl Walks Home Alone at Night', 2014, 'fa'], ['Nosferatu', 2024, 'en'],
-  ['The Vampire Doll', 1970, 'ja'], ['Vampire Hunter D', 1985, 'ja'],
-  ['Blood: The Last Vampire', 2000, 'ja'], ['Sick of Myself', 2022, 'no']
+  ['The Velvet Vampire', 1971, 'en'], ['Count Dracula', 1970, 'en'],
+  ['Dracula, Prisoner of Frankenstein', 1972, 'es'], ['Vampire Ecstasy', 1973, 'de'],
+  ['The Devil\'s Nightmare', 1971, 'fr'], ['A Virgin Among the Living Dead', 1973, 'fr'],
+  ['The Bare Breasted Countess', 1973, 'fr'], ['Vampires', 1979, 'fr'], ['Erzsébet Báthory', 1974, 'fr'],
+  ['Lèvres de sang', 1975, 'fr'], ['Fascination', 1979, 'fr'],
+  ['Requiem for a Vampire', 1971, 'fr'], ['Le frisson des vampires', 1971, 'fr'], ['Lips of Blood', 1975, 'fr']
 ];
 
 let eroticVampirePoolCache = null;
@@ -1674,10 +1650,10 @@ function isEroticVampire(detail, item, vampireIds, strongIds, mediumIds) {
   if (!vampireSignal) return false;
   if (item?.adult === true || detail?.adult === true) return true;
   if (keywords.some(k => strongIds.has(k.id))) return true;
-  const genreIds = (detail?.genres || []).map(g => g.id);
-  const genres = genreIds.length ? genreIds : (Array.isArray(item?.genre_ids) ? item.genre_ids : []);
-  if (genres.some(g => [27, 53, 9648].includes(g))
-      && keywords.some(k => mediumIds.has(k.id))) return true;
+  // Nível mais erótico: palavra-chave média (erotic/sedução/nudez solta)
+  // NÃO passa sozinha — vampiro gótico leve/mainstream fica fora mesmo
+  // se famoso. Só curado erótico, flag adult, keyword forte ou
+  // certificação adulta (abaixo).
   const adultCerts = { US: ['NC-17', 'X'], GB: ['R18'], IT: ['VM18'], ES: ['X'] };
   return (detail?.release_dates?.results || []).some(entry =>
     (adultCerts[entry.iso_3166_1] || []).some(cert =>
@@ -1812,7 +1788,7 @@ async function collectEroticVampirePool(key, fetchImpl) {
   let e = 0;
   let r = 0;
   while (e < explicitFirst.length || r < rest.length) {
-    for (let n = 0; n < 2 && e < explicitFirst.length; n++) pool.push(explicitFirst[e++]);
+    for (let n = 0; n < 3 && e < explicitFirst.length; n++) pool.push(explicitFirst[e++]);
     if (r < rest.length) pool.push(rest[r++]);
   }
   eroticVampirePoolCache = { at: Date.now(), pool, vampireIds, strongIds, mediumIds };
@@ -2191,7 +2167,6 @@ const PINNED_CATALOGS = {
     ['Mr. Nice Guy', 1997],
     ['Rush Hour', 1998],
     ['Lethal Weapon 4', 1998],
-    ['Blade', 1998],
     ['The Matrix', 1999],
     ['Face/Off', 1997],
     ['Con Air', 1997],
