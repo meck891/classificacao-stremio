@@ -89,7 +89,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.38.3',
+  version: '4.38.4',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -111,7 +111,7 @@ const manifest = {
     { type: 'movie', id: 'classificacao-comedia-erotica-internacional-erotic-18-v10', name: 'Filmes · Sexploitation Internacional 18+', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-thriller-erotico-erotic-18-v1', name: 'Filmes · Thriller Erótico 18+', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-vampiros-eroticos-erotic-18-v1', name: 'Filmes · Vampiros Eróticos 18+', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-cenas-explicitas-erotic-18-v4', name: 'Filmes · Cenas Explícitas 18+', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-cenas-explicitas-erotic-18-v5', name: 'Filmes · Cenas Explícitas 18+', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-ptbr', name: 'Filmes · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-dublado-ptbr', name: 'Séries · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-familia-12-v2', name: 'Filmes · Dublado para Família (até 12 anos)', extra: [{ name: 'skip' }] },
@@ -1922,19 +1922,31 @@ async function resolveExplicitScenesClassics(key, fetchImpl) {
       // Sem filtro de ano na busca: o ano primário do TMDB diverge do ano
       // conhecido em clássicos (Salò, Laranja Mecânica, Shortbus) e o filtro
       // exato derrubava o título. Idioma + ano próximo (±2) desambigua.
-      const search = () => jsonFetch(tmdbUrl('/search/movie', key, {
-        query: title, language: 'pt-BR', region: 'BR', include_adult: 'true', page: '1'
-      }), fetchImpl).catch(() => null);
-      const data = await search() || await search();
-      const results = (data?.results || []).filter(item => item.poster_path
-        && !(item.genre_ids || []).includes(99) && !(item.genre_ids || []).includes(16)
-        && Math.abs(Number((item.release_date || '0').slice(0, 4)) - year) <= 2);
-      const byLang = results.filter(item => item.original_language === lang);
-      const pool = byLang.length ? byLang : results;
-      pool.sort((a, b) => Math.abs(Number((a.release_date || '0').slice(0, 4)) - year)
-        - Math.abs(Number((b.release_date || '0').slice(0, 4)) - year)
-        || (b.vote_count || 0) - (a.vote_count || 0) || a.id - b.id);
-      const match = pool[0] || null;
+      const pick = data => {
+        const results = (data?.results || []).filter(item => item.poster_path
+          && !(item.genre_ids || []).includes(99) && !(item.genre_ids || []).includes(16)
+          && Math.abs(Number((item.release_date || '0').slice(0, 4)) - year) <= 3);
+        const byLang = results.filter(item => item.original_language === lang);
+        const pool = byLang.length ? byLang : results;
+        pool.sort((a, b) => Math.abs(Number((a.release_date || '0').slice(0, 4)) - year)
+          - Math.abs(Number((b.release_date || '0').slice(0, 4)) - year)
+          || (b.vote_count || 0) - (a.vote_count || 0) || a.id - b.id);
+        return pool[0] || null;
+      };
+      // Tentativas: pt-BR, en-US, com ano e página 2 — parte dos clássicos
+      // só aparece numa dessas buscas do TMDB.
+      const attempts = [
+        { query: title, language: 'pt-BR', region: 'BR', include_adult: 'true', page: '1' },
+        { query: title, language: 'en-US', include_adult: 'true', page: '1' },
+        { query: title, language: 'en-US', include_adult: 'true', year: String(year), page: '1' },
+        { query: title, language: 'pt-BR', region: 'BR', include_adult: 'true', page: '2' }
+      ];
+      let match = null;
+      for (const params of attempts) {
+        const data = await jsonFetch(tmdbUrl('/search/movie', key, params), fetchImpl).catch(() => null);
+        match = pick(data);
+        if (match) break;
+      }
       if (match) match._explicitCurated = true;
       return match;
     })));
@@ -2941,7 +2953,7 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   if (catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v10') return getIntlSexComedyCatalog(skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-thriller-erotico-erotic-18-v1') return getEroticThrillerCatalog(skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-vampiros-eroticos-erotic-18-v1') return getEroticVampireCatalog(skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-cenas-explicitas-erotic-18-v4') return getExplicitScenesCatalog(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-cenas-explicitas-erotic-18-v5') return getExplicitScenesCatalog(skip, key, origin, fetchImpl);
   const isDubbed = catalogId === 'classificacao-dublado-ptbr';
   const isBrazilian = catalogId === 'classificacao-cinema-brasileiro';
   const isNostalgia = catalogId === 'classificacao-nostalgia-80-90';
