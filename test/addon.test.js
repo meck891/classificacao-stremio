@@ -119,8 +119,8 @@ test('manifesto, rotas e erro de configuração via HTTP', async () => {
   try {
     const man = await (await fetch(`${base}/manifest.json`)).json();
     assert.equal(man.id, manifest.id);
-    assert.equal(man.version, '4.37.3');
-    assert.equal(man.catalogs.length, 44);
+    assert.equal(man.version, '4.38.0');
+    assert.equal(man.catalogs.length, 45);
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-cabe-no-tempo'));
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-dublado-familia-12-v2'));
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-estreias-brasil'));
@@ -230,6 +230,8 @@ test('versão pública não lista fileiras eróticas', () => {
   assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-thriller-erotico-erotic-18-v1'));
   assert.ok(pub.catalogs.every(c => c.id !== 'classificacao-vampiros-eroticos-erotic-18-v1'));
   assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-vampiros-eroticos-erotic-18-v1'));
+  assert.ok(pub.catalogs.every(c => c.id !== 'classificacao-cenas-explicitas-erotic-18-v1'));
+  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-cenas-explicitas-erotic-18-v1'));
 });
 
 test('pornochanchadas: clássico curado e discover brasileiro com selo 18, sem duplicar', async () => {
@@ -392,5 +394,42 @@ test('vampiros eróticos: gate exige vampiro e erotismo, sem vampiro comum nem t
   assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-vampiros-eroticos-erotic-18-v1'
     && c.name === 'Filmes · Vampiros Eróticos 18+'));
   const nextPage = await getCatalog('movie', 'classificacao-vampiros-eroticos-erotic-18-v1', 20, 'chave', 'https://exemplo.app', fakeFetch(routes));
+  assert.equal(nextPage.length, 0);
+});
+
+test('cenas explícitas: curado e explícito autoral entram, sexploitation e leve fora', async () => {
+  const routes = {
+    '/search/keyword': { results: [
+      { id: 301, name: 'unsimulated sex' }, { id: 302, name: 'sexploitation' },
+      { id: 303, name: 'erotic drama' }
+    ] },
+    '/search/movie': { results: [
+      { id: 401, title: 'Love', poster_path: '/l.jpg', release_date: '2015-01-01', original_language: 'fr', genre_ids: [18, 10749], popularity: 50 }
+    ] },
+    '/discover/movie': { results: [
+      { id: 402, title: 'Drama Autoral Explícito', poster_path: '/a.jpg', release_date: '2001-01-01', original_language: 'fr', genre_ids: [18], adult: true, vote_count: 500 },
+      { id: 403, title: 'Comédia Erótica', poster_path: '/c.jpg', release_date: '1994-01-01', original_language: 'en', genre_ids: [35], adult: true, vote_count: 500 },
+      { id: 404, title: 'Sexploitation Genérico', poster_path: '/s.jpg', release_date: '1974-01-01', original_language: 'it', genre_ids: [18], adult: true, vote_count: 500 },
+      { id: 405, title: 'Erótico Leve', poster_path: '/e.jpg', release_date: '2005-01-01', original_language: 'en', genre_ids: [18, 10749], adult: false, vote_count: 500 }
+    ] },
+    '/movie/401': { external_ids: { imdb_id: 'tt0000401' }, original_language: 'fr', genres: [{ id: 18 }], runtime: 135, vote_count: 900, release_dates: { results: [] } },
+    '/movie/402': { external_ids: { imdb_id: 'tt0000402' }, original_language: 'fr', adult: true,
+      genres: [{ id: 18 }], runtime: 110, vote_count: 500,
+      keywords: { keywords: [{ id: 301, name: 'unsimulated sex' }] }, release_dates: { results: [] } },
+    '/movie/404': { external_ids: { imdb_id: 'tt0000404' }, original_language: 'it', adult: true,
+      genres: [{ id: 18 }], runtime: 90, vote_count: 500,
+      keywords: { keywords: [{ id: 301, name: 'unsimulated sex' }, { id: 302, name: 'sexploitation' }] },
+      release_dates: { results: [] } },
+    '/movie/405': { external_ids: { imdb_id: 'tt0000405' }, original_language: 'en', adult: false,
+      genres: [{ id: 18 }, { id: 10749 }], runtime: 100, vote_count: 500,
+      keywords: { keywords: [{ id: 303, name: 'erotic drama' }] },
+      release_dates: { results: [{ iso_3166_1: 'US', release_dates: [{ certification: 'R' }] }] } }
+  };
+  const metas = await getCatalog('movie', 'classificacao-cenas-explicitas-erotic-18-v1', 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
+  assert.deepEqual(metas.map(m => m.id).sort(), ['tt0000401', 'tt0000402']);
+  assert.ok(metas.every(m => m.poster.includes('/poster/18/')));
+  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-cenas-explicitas-erotic-18-v1'
+    && c.name === 'Filmes · Cenas Explícitas 18+'));
+  const nextPage = await getCatalog('movie', 'classificacao-cenas-explicitas-erotic-18-v1', 20, 'chave', 'https://exemplo.app', fakeFetch(routes));
   assert.equal(nextPage.length, 0);
 });

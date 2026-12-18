@@ -89,7 +89,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.37.3',
+  version: '4.38.0',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -111,6 +111,7 @@ const manifest = {
     { type: 'movie', id: 'classificacao-comedia-erotica-internacional-erotic-18-v10', name: 'Filmes · Sexploitation Internacional 18+', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-thriller-erotico-erotic-18-v1', name: 'Filmes · Thriller Erótico 18+', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-vampiros-eroticos-erotic-18-v1', name: 'Filmes · Vampiros Eróticos 18+', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-cenas-explicitas-erotic-18-v1', name: 'Filmes · Cenas Explícitas 18+', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-ptbr', name: 'Filmes · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-dublado-ptbr', name: 'Séries · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-familia-12-v2', name: 'Filmes · Dublado para Família (até 12 anos)', extra: [{ name: 'skip' }] },
@@ -1839,6 +1840,279 @@ async function getEroticVampireCatalog(skip, key, origin, fetchImpl) {
   return state.collected.slice(start, end);
 }
 
+// Cenas explícitas: cinema NÃO pornográfico (mainstream/autoral) conhecido
+// por cenas explícitas — sexo não simulado ou quase, nudez frontal, cenas
+// que geraram polêmica/censura, NC-17/X por conteúdo sexual. Fileira
+// privada, só na versão completa. O TMDB não marca "cena explícita" de
+// forma completa, então o critério é curadoria ampla de títulos conhecidos
+// pelo conceito + sinais do TMDB (palavra-chave de sexo não simulado/
+// explícito, certificação adulta, flag adult com drama/romance e votos).
+// Pornografia/sexploitation genérico (já coberto nas outras fileiras) e
+// erótico leve sem cena explícita conhecida ficam fora pelo gate.
+const EXPLICIT_SCENES_CLASSICS = [
+  ['Ekstase', 1933, 'cs'], ['Et Dieu... créa la femme', 1956, 'fr'],
+  ['Suna no onna', 1964, 'ja'], ['Tystnaden', 1963, 'sv'], ['Persona', 1966, 'sv'],
+  ['Blow-Up', 1966, 'en'], ['Belle de Jour', 1967, 'fr'], ['Week End', 1967, 'fr'],
+  ['Jag är nyfiken – en film i gult', 1967, 'sv'], ['Teorema', 1968, 'it'],
+  ['If....', 1968, 'en'], ['The Killing of Sister George', 1968, 'en'], ['Flesh', 1968, 'en'],
+  ['Midnight Cowboy', 1969, 'en'], ['Women in Love', 1969, 'en'], ['La caduta degli dei', 1969, 'it'],
+  ['Fellini Satyricon', 1969, 'it'], ['Beyond the Valley of the Dolls', 1970, 'en'],
+  ['Performance', 1970, 'en'], ['Zabriskie Point', 1970, 'en'], ['Walkabout', 1971, 'en'],
+  ['The Devils', 1971, 'en'], ['A Clockwork Orange', 1971, 'en'], ['Carnal Knowledge', 1971, 'en'],
+  ['WR: Misterije organizma', 1971, 'sr'], ['Pink Flamingos', 1972, 'en'],
+  ['Ultimo tango a Parigi', 1972, 'it'], ["Don't Look Now", 1973, 'en'],
+  ['La grande abbuffata', 1973, 'it'], ['Il portiere di notte', 1974, 'it'],
+  ['Sweet Movie', 1974, 'en'], ['Salò o le 120 giornate di Sodoma', 1975, 'it'],
+  ['Dona Flor e Seus Dois Maridos', 1976, 'pt'], ['Ai no korīda', 1976, 'ja'],
+  ['Novecento', 1976, 'it'], ['La Dernière Femme', 1976, 'fr'], ['A Dama do Lotação', 1978, 'pt'],
+  ['Ai no bōrei', 1978, 'ja'], ['Die Blechtrommel', 1979, 'de'], ['Caligula', 1979, 'en'],
+  ['Eu Te Amo', 1981, 'pt'], ['Possession', 1981, 'en'],
+  ['The Postman Always Rings Twice', 1981, 'en'], ['Body Heat', 1981, 'en'],
+  ['Cat People', 1982, 'en'], ['The Hunger', 1983, 'en'], ['Body Double', 1984, 'en'],
+  ['Blue Velvet', 1986, 'en'], ['37°2 le matin', 1986, 'fr'], ['9½ Weeks', 1986, 'en'],
+  ['Angel Heart', 1987, 'en'], ['Fatal Attraction', 1987, 'en'],
+  ['The Unbearable Lightness of Being', 1988, 'en'],
+  ['The Cook, the Thief, His Wife & Her Lover', 1989, 'en'], ['¡Átame!', 1989, 'es'],
+  ['Henry & June', 1990, 'en'], ['Wild at Heart', 1990, 'en'],
+  ["L'Amant", 1992, 'fr'], ['Damage', 1992, 'en'], ['Jamón Jamón', 1992, 'es'],
+  ['Bad Lieutenant', 1992, 'en'], ['Basic Instinct', 1992, 'en'], ['The Piano', 1993, 'en'],
+  ['Short Cuts', 1993, 'en'], ['Showgirls', 1995, 'en'], ['Trainspotting', 1996, 'en'],
+  ['Breaking the Waves', 1996, 'en'], ['The Pillow Book', 1996, 'en'], ['Crash', 1996, 'en'],
+  ['Boogie Nights', 1997, 'en'], ['Idioterne', 1998, 'da'], ['Romance', 1999, 'fr'],
+  ['Pola X', 1999, 'fr'], ['Eyes Wide Shut', 1999, 'en'], ['Baise-moi', 2000, 'fr'],
+  ['American Psycho', 2000, 'en'], ['Requiem for a Dream', 2000, 'en'],
+  ['Intimacy', 2001, 'en'], ['La Pianiste', 2001, 'fr'], ['Lucía y el sexo', 2001, 'es'],
+  ['Y tu mamá también', 2001, 'es'], ['Madame Satã', 2002, 'pt'], ['Irréversible', 2002, 'fr'],
+  ['Secretary', 2002, 'en'], ['Unfaithful', 2002, 'en'], ['Ken Park', 2002, 'en'],
+  ['The Brown Bunny', 2003, 'en'], ['The Dreamers', 2003, 'en'], ['9 Songs', 2004, 'en'],
+  ['Ma mère', 2004, 'fr'], ["Anatomie de l'enfer", 2004, 'fr'], ['Gegen die Wand', 2004, 'de'],
+  ['Batalla en el cielo', 2005, 'es'], ['Baixio das Bestas', 2006, 'pt'],
+  ['Shortbus', 2006, 'en'], ['Destricted', 2006, 'en'], ['Se, jie', 2007, 'zh'],
+  ['Import/Export', 2007, 'de'], ['Antichrist', 2009, 'en'], ['Enter the Void', 2009, 'en'],
+  ['Blue Valentine', 2010, 'en'], ['Hanyo', 2010, 'ko'], ['Shame', 2011, 'en'],
+  ['Febre do Rato', 2011, 'pt'], ['Klip', 2012, 'sr'], ['Paradies: Liebe', 2012, 'de'],
+  ['Tatuagem', 2013, 'pt'], ["L'Inconnu du lac", 2013, 'fr'],
+  ['Nymphomaniac: Vol. I', 2013, 'en'], ['Nymphomaniac: Vol. II', 2013, 'en'],
+  ["La Vie d'Adèle", 2013, 'fr'], ['Plemya', 2014, 'uk'], ['Love', 2015, 'fr'],
+  ['Boi Neon', 2015, 'pt'], ['Agassi', 2016, 'ko'],
+  ['Mektoub, My Love: Canto Uno', 2017, 'fr'], ['Climax', 2018, 'fr'],
+  ['Beoning', 2018, 'ko'], ['Midsommar', 2019, 'en'], ['Bacurau', 2019, 'pt'],
+  ['Divino Amor', 2019, 'pt'], ['Titane', 2021, 'fr'], ['Benedetta', 2021, 'fr'],
+  ['Crimes of the Future', 2022, 'en'], ['Blonde', 2022, 'en'], ['Passages', 2023, 'en'],
+  ['Poor Things', 2023, 'en'], ['Saltburn', 2023, 'en'], ['All of Us Strangers', 2023, 'en'],
+  ['Anora', 2024, 'en'], ['Babygirl', 2024, 'en'], ['Queer', 2024, 'en'],
+  ['The Substance', 2024, 'en']
+];
+
+let explicitScenesPoolCache = null;
+const EXPLICIT_SCENES_POOL_TTL = 6 * 60 * 60 * 1000;
+
+async function resolveExplicitScenesClassics(key, fetchImpl) {
+  const found = await Promise.all(EXPLICIT_SCENES_CLASSICS.map(async ([title, year, lang]) => {
+    const data = await jsonFetch(tmdbUrl('/search/movie', key, {
+      query: title, language: 'pt-BR', region: 'BR', include_adult: 'true',
+      year: String(year), page: '1'
+    }), fetchImpl).catch(() => null);
+    const results = (data?.results || []).filter(item => item.poster_path);
+    const match = results.find(item => item.original_language === lang
+      && Math.abs(Number((item.release_date || '0').slice(0, 4)) - year) <= 1)
+      || results.find(item => Math.abs(Number((item.release_date || '0').slice(0, 4)) - year) <= 1) || null;
+    if (match) match._explicitCurated = true;
+    return match;
+  }));
+  // Conhecidos primeiro: curados ordenados por popularidade.
+  return found.filter(Boolean).sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
+}
+
+function isExplicitScenes(detail, item, explicitIds, visualIds, eroticIds, excludedIds) {
+  if (item?._explicitCurated) return true;
+  const keywords = detail?.keywords?.keywords || detail?.keywords?.results || [];
+  const kwIds = new Set(keywords.map(k => k.id));
+  // Sexploitation/softcore/pornô genérico já tem fileira própria.
+  if ([...excludedIds].some(id => kwIds.has(id))) return false;
+  const genres = (detail?.genres || []).map(g => g.id);
+  const genreIds = genres.length ? genres : (item?.genre_ids || []);
+  // Comédia erótica e terror erótico sem curadoria diluiriam o conceito.
+  if (genreIds.includes(35) || genreIds.includes(27) || genreIds.includes(16)
+    || genreIds.includes(10751) || genreIds.includes(99)) return false;
+  if (detail?.runtime && detail.runtime < 60) return false;
+  const votes = Number(detail?.vote_count ?? item?.vote_count) || 0;
+  const adultCerts = { US: ['NC-17', 'X'], GB: ['R18'], IT: ['VM18'], ES: ['X'] };
+  const hasAdultCert = (detail?.release_dates?.results || []).some(entry =>
+    (adultCerts[entry.iso_3166_1] || []).some(cert =>
+      (entry.release_dates || []).some(release => release.certification === cert)));
+  const hasExplicitKw = [...explicitIds].some(id => kwIds.has(id));
+  const hasVisualKw = [...visualIds].some(id => kwIds.has(id));
+  const hasEroticKw = [...eroticIds].some(id => kwIds.has(id));
+  const isAdult = item?.adult === true || detail?.adult === true;
+  const dramaRomance = genreIds.includes(18) || genreIds.includes(10749);
+  // Palavra-chave de sexo não simulado/explícito em cinema com público.
+  if (hasExplicitKw && (votes >= 10 || hasAdultCert)) return true;
+  // NC-17/X/R18/VM18 por conteúdo: o selo da polêmica/censura.
+  if (hasAdultCert && votes >= 10 && (dramaRomance || genreIds.includes(53)
+    || genreIds.includes(80) || genreIds.includes(36) || hasVisualKw || hasEroticKw)) return true;
+  // Visual explícito (nudez frontal/cena de sexo) + flag adult + público.
+  if (hasVisualKw && isAdult && votes >= 50 && dramaRomance) return true;
+  // Flag adult em drama/romance bem votado com tema erótico: autoral obscuro.
+  if (isAdult && dramaRomance && hasEroticKw && votes >= 100) return true;
+  return false;
+}
+
+async function collectExplicitScenesPool(key, fetchImpl) {
+  if (explicitScenesPoolCache && Date.now() - explicitScenesPoolCache.at < EXPLICIT_SCENES_POOL_TTL) {
+    return explicitScenesPoolCache;
+  }
+  const [explicit, visual, erotic, excluded] = await Promise.all([
+    resolveKeywords('explicit-scenes-explicit',
+      ['unsimulated sex', 'explicit sex', 'real sex', 'hardcore sex', 'explicit sex scene',
+       'unsimulated', 'explicit nudity', 'full frontal nudity', 'frontal nudity',
+       'male frontal nudity', 'female frontal nudity', 'graphic sex', 'explicit content'],
+      key, fetchImpl),
+    resolveKeywords('explicit-scenes-visual',
+      ['female nudity', 'male nudity', 'sex scene', 'nudity', 'topless'],
+      key, fetchImpl),
+    resolveKeywords('explicit-scenes-erotic',
+      ['erotic drama', 'erotic romance', 'erotic', 'erotic film', 'erotica'],
+      key, fetchImpl),
+    resolveKeywords('explicit-scenes-excluded',
+      ['sexploitation', 'sexploitation film', 'softcore', 'softcore pornography',
+       'pornographic film', 'pornography', 'pink film', 'pinku eiga', 'roman porno',
+       'adult film', 'sex comedy', 'erotic comedy', 'nudie cutie'],
+      key, fetchImpl)
+  ]);
+  const explicitIds = new Set(explicit);
+  const visualIds = new Set(visual.filter(id => !explicitIds.has(id)));
+  const eroticIds = new Set(erotic);
+  const excludedIds = new Set(excluded);
+  const explicitKw = [...explicitIds].join('|');
+  const visualKw = [...visualIds].join('|');
+  const eroticKw = [...eroticIds].join('|');
+  const withoutKw = [...excludedIds].join('|');
+  const base = {
+    language: 'pt-BR', region: 'BR', include_adult: 'true', 'vote_count.gte': '0',
+    'primary_release_date.gte': '1930-01-01', 'primary_release_date.lte': '2026-12-31'
+  };
+  if (withoutKw) base.without_keywords = withoutKw;
+  const sources = [];
+  const addSource = params => sources.push(params);
+  if (explicitKw) {
+    addSource({ ...base, with_keywords: explicitKw, sort_by: 'popularity.desc', pages: 20 });
+    addSource({ ...base, with_keywords: explicitKw, sort_by: 'vote_average.desc', 'vote_count.gte': '10', pages: 10 });
+    addSource({ ...base, with_keywords: explicitKw, sort_by: 'primary_release_date.asc', pages: 15 });
+    addSource({ ...base, with_keywords: explicitKw, sort_by: 'primary_release_date.desc', pages: 15 });
+    addSource({ ...base, with_keywords: explicitKw, with_genres: '18|10749', sort_by: 'popularity.desc', pages: 15 });
+    for (const [from, to] of [[1930, 1969], [1970, 1979], [1980, 1989], [1990, 1999], [2000, 2009], [2010, 2026]]) {
+      const decade = { ...base, with_keywords: explicitKw,
+        'primary_release_date.gte': `${from}-01-01`, 'primary_release_date.lte': `${to}-12-31` };
+      addSource({ ...decade, sort_by: 'popularity.desc', pages: 6 });
+      addSource({ ...decade, sort_by: 'primary_release_date.asc', pages: 5 });
+    }
+    const countries = ['US', 'GB', 'FR', 'IT', 'ES', 'DE', 'BR', 'MX', 'JP', 'KR',
+      'AR', 'CA', 'AU', 'DK', 'SE', 'NL', 'BE', 'PL', 'CZ', 'HU'];
+    for (const country of countries) {
+      addSource({ ...base, with_keywords: explicitKw, with_origin_country: country, sort_by: 'popularity.desc', pages: 3 });
+    }
+    const languages = ['en', 'fr', 'it', 'es', 'de', 'pt', 'ja', 'ko', 'da', 'sv', 'nl', 'pl', 'cs', 'zh', 'sr', 'uk'];
+    for (const lang of languages) {
+      addSource({ ...base, with_keywords: explicitKw, with_original_language: lang, sort_by: 'popularity.desc', pages: 2 });
+    }
+  }
+  // Certificação adulta (NC-17/X/R18/VM18): cinema que a censura marcou.
+  for (const [country, cert] of [['US', 'NC-17'], ['US', 'X'], ['GB', 'R18'], ['IT', 'VM18'], ['ES', 'X']]) {
+    const certBase = { ...base, certification_country: country, certification: cert,
+      with_genres: '18|10749|53|80|36' };
+    addSource({ ...certBase, sort_by: 'popularity.desc', pages: 10 });
+    addSource({ ...certBase, sort_by: 'primary_release_date.asc', pages: 10 });
+    addSource({ ...certBase, sort_by: 'vote_average.desc', 'vote_count.gte': '10', pages: 5 });
+  }
+  if (eroticKw) {
+    // Drama/romance erótico bem votado: o gate separa cena explícita de leve.
+    addSource({ ...base, with_keywords: eroticKw, with_genres: '18|10749',
+      'vote_count.gte': '100', sort_by: 'popularity.desc', pages: 15 });
+    addSource({ ...base, with_keywords: eroticKw, with_genres: '18|10749',
+      'vote_count.gte': '100', sort_by: 'vote_average.desc', pages: 10 });
+    addSource({ ...base, with_keywords: eroticKw, with_genres: '18|10749',
+      'vote_count.gte': '30', sort_by: 'primary_release_date.asc', pages: 10 });
+  }
+  if (visualKw && eroticKw) {
+    addSource({ ...base, with_keywords: `${visualKw},${eroticKw}`, with_genres: '18|10749',
+      'vote_count.gte': '50', sort_by: 'popularity.desc', pages: 10 });
+  }
+  const classicsPromise = resolveExplicitScenesClassics(key, fetchImpl);
+  const requests = [];
+  sources.forEach((source, sourceIndex) => {
+    const { pages, ...params } = source;
+    for (let page = 1; page <= pages; page++) requests.push({ params, sourceIndex, page });
+  });
+  const perSource = sources.map(() => []);
+  for (let i = 0; i < requests.length; i += 150) {
+    const batch = requests.slice(i, i + 150);
+    const data = await Promise.all(batch.map(({ params, page }) =>
+      jsonFetch(tmdbUrl('/discover/movie', key, { ...params, page: String(page) }), fetchImpl).catch(() => null)));
+    data.forEach((discover, index) => {
+      const results = (discover?.results || []).filter(item => {
+        if (!item.poster_path) return false;
+        const genres = Array.isArray(item.genre_ids) ? item.genre_ids : [];
+        if (genres.includes(16) || genres.includes(10751) || genres.includes(99)) return false;
+        const year = Number((item.release_date || '0').slice(0, 4));
+        return year >= 1930 && year <= 2026;
+      });
+      perSource[batch[index].sourceIndex].push(...results);
+    });
+  }
+  const classics = await classicsPromise;
+  const lists = [classics, ...perSource];
+  const interleaved = [];
+  const seen = new Set();
+  const longest = Math.max(0, ...lists.map(list => list.length));
+  for (let i = 0; i < longest; i++) {
+    for (const list of lists) {
+      const item = list[i];
+      if (!item || seen.has(item.id)) continue;
+      seen.add(item.id);
+      interleaved.push(item);
+    }
+  }
+  // Conhecidos curados primeiro, misturados com os obscuros autorais (2:1).
+  const curatedFirst = interleaved.filter(item => item._explicitCurated);
+  const rest = interleaved.filter(item => !item._explicitCurated);
+  const pool = [];
+  let c = 0;
+  let r = 0;
+  while (c < curatedFirst.length || r < rest.length) {
+    for (let n = 0; n < 2 && c < curatedFirst.length; n++) pool.push(curatedFirst[c++]);
+    if (r < rest.length) pool.push(rest[r++]);
+  }
+  explicitScenesPoolCache = { at: Date.now(), pool, explicitIds, visualIds, eroticIds, excludedIds };
+  return explicitScenesPoolCache;
+}
+
+async function getExplicitScenesCatalog(skip, key, origin, fetchImpl) {
+  const page = Math.floor((Number(skip) || 0) / 20);
+  const state = await collectExplicitScenesPool(key, fetchImpl);
+  const { pool, explicitIds, visualIds, eroticIds, excludedIds } = state;
+  const start = page * 20;
+  const end = start + 20;
+  if (!state.collected) {
+    state.collected = [];
+    state.collectedIds = new Set();
+    state.scanOffset = 0;
+  }
+  const chunkSize = 36;
+  while (state.scanOffset < pool.length && state.collected.length < end) {
+    const chunk = pool.slice(state.scanOffset, state.scanOffset + chunkSize);
+    state.scanOffset += chunkSize;
+    const metas = forceAdultBadge(await buildMetas('movie', chunk, key, origin, fetchImpl, '18', undefined,
+      (detail, item) => isExplicitScenes(detail, item, explicitIds, visualIds, eroticIds, excludedIds)));
+    for (const meta of metas) {
+      if (state.collectedIds.has(meta.id)) continue;
+      state.collectedIds.add(meta.id);
+      state.collected.push(meta);
+    }
+  }
+  return state.collected.slice(start, end);
+}
+
 async function getSearch(type, query, key, origin, fetchImpl = fetch) {
   if (!key) throw new Error('TMDB_API_KEY não configurada');
   const kind = type === 'movie' ? 'movie' : 'tv';
@@ -2629,6 +2903,7 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   if (catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v10') return getIntlSexComedyCatalog(skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-thriller-erotico-erotic-18-v1') return getEroticThrillerCatalog(skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-vampiros-eroticos-erotic-18-v1') return getEroticVampireCatalog(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-cenas-explicitas-erotic-18-v1') return getExplicitScenesCatalog(skip, key, origin, fetchImpl);
   const isDubbed = catalogId === 'classificacao-dublado-ptbr';
   const isBrazilian = catalogId === 'classificacao-cinema-brasileiro';
   const isNostalgia = catalogId === 'classificacao-nostalgia-80-90';
