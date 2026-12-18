@@ -119,7 +119,7 @@ test('manifesto, rotas e erro de configuração via HTTP', async () => {
   try {
     const man = await (await fetch(`${base}/manifest.json`)).json();
     assert.equal(man.id, manifest.id);
-    assert.equal(man.version, '4.38.6');
+    assert.equal(man.version, '4.38.7');
     assert.equal(man.catalogs.length, 45);
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-cabe-no-tempo'));
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-dublado-familia-12-v2'));
@@ -230,8 +230,8 @@ test('versão pública não lista fileiras eróticas', () => {
   assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-thriller-erotico-erotic-18-v1'));
   assert.ok(pub.catalogs.every(c => c.id !== 'classificacao-vampiros-eroticos-erotic-18-v1'));
   assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-vampiros-eroticos-erotic-18-v1'));
-  assert.ok(pub.catalogs.every(c => c.id !== 'classificacao-cenas-explicitas-erotic-18-v7'));
-  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-cenas-explicitas-erotic-18-v7'));
+  assert.ok(pub.catalogs.every(c => c.id !== 'classificacao-cenas-explicitas-erotic-18-v8'));
+  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-cenas-explicitas-erotic-18-v8'));
 });
 
 test('pornochanchadas: clássico curado e discover brasileiro com selo 18, sem duplicar', async () => {
@@ -425,11 +425,11 @@ test('cenas explícitas: curado e explícito autoral entram, sexploitation e lev
       keywords: { keywords: [{ id: 303, name: 'erotic drama' }] },
       release_dates: { results: [{ iso_3166_1: 'US', release_dates: [{ certification: 'R' }] }] } }
   };
-  const metas = await getCatalog('movie', 'classificacao-cenas-explicitas-erotic-18-v7', 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
+  const metas = await getCatalog('movie', 'classificacao-cenas-explicitas-erotic-18-v8', 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
   assert.deepEqual(metas.map(m => m.id).sort(), ['tt0000401', 'tt0000402']);
   assert.ok(metas.every(m => m.poster.includes('/poster/18/')));
-  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-cenas-explicitas-erotic-18-v7'
+  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-cenas-explicitas-erotic-18-v8'
     && c.name === 'Filmes · Cenas Explícitas 18+'));
-  const nextPage = await getCatalog('movie', 'classificacao-cenas-explicitas-erotic-18-v7', 20, 'chave', 'https://exemplo.app', fakeFetch(routes));
+  const nextPage = await getCatalog('movie', 'classificacao-cenas-explicitas-erotic-18-v8', 20, 'chave', 'https://exemplo.app', fakeFetch(routes));
   assert.equal(nextPage.length, 0);
 });

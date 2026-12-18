@@ -89,7 +89,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.38.6',
+  version: '4.38.7',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -111,7 +111,7 @@ const manifest = {
     { type: 'movie', id: 'classificacao-comedia-erotica-internacional-erotic-18-v10', name: 'Filmes · Sexploitation Internacional 18+', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-thriller-erotico-erotic-18-v1', name: 'Filmes · Thriller Erótico 18+', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-vampiros-eroticos-erotic-18-v1', name: 'Filmes · Vampiros Eróticos 18+', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-cenas-explicitas-erotic-18-v7', name: 'Filmes · Cenas Explícitas 18+', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-cenas-explicitas-erotic-18-v8', name: 'Filmes · Cenas Explícitas 18+', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-ptbr', name: 'Filmes · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-dublado-ptbr', name: 'Séries · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-familia-12-v2', name: 'Filmes · Dublado para Família (até 12 anos)', extra: [{ name: 'skip' }] },
@@ -2017,7 +2017,7 @@ function isExplicitScenes(detail, item, explicitIds, visualIds, eroticIds, exclu
   return false;
 }
 
-async function collectExplicitScenesPool(key, fetchImpl) {
+async function collectExplicitScenesPool(key, origin, fetchImpl) {
   if (explicitScenesPoolCache && Date.now() - explicitScenesPoolCache.at < EXPLICIT_SCENES_POOL_TTL) {
     return explicitScenesPoolCache;
   }
@@ -2112,6 +2112,7 @@ async function collectExplicitScenesPool(key, fetchImpl) {
     const item = data?.movie_results?.[0];
     if (!item?.poster_path) return null;
     item._explicitCurated = true;
+    item._imdbId = imdbId;
     return item;
   }))).filter(Boolean);
   const searchClassics = await resolveExplicitScenesClassics(key, fetchImpl);
@@ -2162,19 +2163,33 @@ async function collectExplicitScenesPool(key, fetchImpl) {
     for (let n = 0; n < 2 && c < curatedFirst.length; n++) pool.push(curatedFirst[c++]);
     if (r < rest.length) pool.push(rest[r++]);
   }
-  explicitScenesPoolCache = { at: Date.now(), pool, explicitIds, visualIds, eroticIds, excludedIds };
+  // Clássicos via IMDb entram como metas garantidas (com DUB quando o
+  // detalhe responde; direto do /find quando não), sem depender do scan
+  // do acervo, onde caíam de forma determinística.
+  const imdbMetas = forceAdultBadge(await buildMetas('movie', imdbClassics, key, origin, fetchImpl, '18'));
+  const imdbMetaIds = new Set(imdbMetas.map(meta => meta.id));
+  for (const item of imdbClassics) {
+    if (imdbMetaIds.has(item._imdbId)) continue;
+    imdbMetas.push({
+      id: item._imdbId, type: 'movie', name: item.title || item._imdbId,
+      poster: `${origin}/poster/18/w342${item.poster_path}`, posterShape: 'poster',
+      releaseInfo: item.release_date ? item.release_date.slice(0, 4) : undefined,
+      description: item.overview || undefined
+    });
+  }
+  explicitScenesPoolCache = { at: Date.now(), pool, explicitIds, visualIds, eroticIds, excludedIds, imdbMetas };
   return explicitScenesPoolCache;
 }
 
 async function getExplicitScenesCatalog(skip, key, origin, fetchImpl) {
   const page = Math.floor((Number(skip) || 0) / 20);
-  const state = await collectExplicitScenesPool(key, fetchImpl);
+  const state = await collectExplicitScenesPool(key, origin, fetchImpl);
   const { pool, explicitIds, visualIds, eroticIds, excludedIds } = state;
   const start = page * 20;
   const end = start + 20;
   if (!state.collected) {
-    state.collected = [];
-    state.collectedIds = new Set();
+    state.collected = [...(state.imdbMetas || [])];
+    state.collectedIds = new Set(state.collected.map(meta => meta.id));
     state.scanOffset = 0;
   }
   const chunkSize = 36;
@@ -2982,7 +2997,7 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   if (catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v10') return getIntlSexComedyCatalog(skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-thriller-erotico-erotic-18-v1') return getEroticThrillerCatalog(skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-vampiros-eroticos-erotic-18-v1') return getEroticVampireCatalog(skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-cenas-explicitas-erotic-18-v7') return getExplicitScenesCatalog(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-cenas-explicitas-erotic-18-v8') return getExplicitScenesCatalog(skip, key, origin, fetchImpl);
   const isDubbed = catalogId === 'classificacao-dublado-ptbr';
   const isBrazilian = catalogId === 'classificacao-cinema-brasileiro';
   const isNostalgia = catalogId === 'classificacao-nostalgia-80-90';
