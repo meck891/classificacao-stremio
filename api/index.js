@@ -89,7 +89,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.37.1',
+  version: '4.37.2',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -1634,7 +1634,8 @@ async function resolveEroticVampireClassics(key, fetchImpl) {
     }), fetchImpl).catch(() => null);
     const results = (data?.results || []).filter(item => item.poster_path);
     const match = results.find(item => item.original_language === lang
-      && Math.abs(Number((item.release_date || '0').slice(0, 4)) - year) <= 1) || null;
+      && Math.abs(Number((item.release_date || '0').slice(0, 4)) - year) <= 1)
+      || results.find(item => Math.abs(Number((item.release_date || '0').slice(0, 4)) - year) <= 1) || null;
     if (match) match._vampireCurated = true;
     return match;
   }));
@@ -1676,7 +1677,7 @@ async function collectEroticVampirePool(key, fetchImpl) {
       ['erotic horror', 'sexploitation', 'sexploitation film', 'softcore',
        'softcore pornography', 'hardcore', 'hardcore pornography',
        'pornographic film', 'adult film', 'pink film', 'pinku eiga',
-       'roman porno', 'sex film', 'erotic thriller'],
+       'roman porno', 'sex film', 'erotic thriller', 'erotic', 'erotica', 'erotic film'],
       key, fetchImpl),
     resolveKeywords('vampire-erotic-visual',
       ['female nudity', 'male nudity', 'sex scene', 'simulated sex',
@@ -1716,8 +1717,11 @@ async function collectEroticVampirePool(key, fetchImpl) {
   if (vampKw) {
     // Vampiro + terror sem keyword erótica na fonte: o gate nos detalhes
     // decide (adult/keyword forte/certificação adulta).
-    addSource({ ...base, with_keywords: vampKw, with_genres: '27', sort_by: 'popularity.desc' }, 10);
-    addSource({ ...base, with_keywords: vampKw, with_genres: '27', sort_by: 'primary_release_date.asc' }, 10);
+    addSource({ ...base, with_keywords: vampKw, with_genres: '27', sort_by: 'popularity.desc' }, 25);
+    addSource({ ...base, with_keywords: vampKw, with_genres: '27', sort_by: 'primary_release_date.asc' }, 25);
+    addSource({ ...base, with_keywords: vampKw, sort_by: 'popularity.desc' }, 25);
+    addSource({ ...base, with_keywords: vampKw, sort_by: 'primary_release_date.asc' }, 25);
+    addSource({ ...base, with_keywords: vampKw, sort_by: 'vote_average.desc', 'vote_count.gte': '3' }, 10);
     for (const [country, cert] of [['US', 'NC-17'], ['US', 'X'], ['GB', 'R18'], ['IT', 'VM18'], ['ES', 'X']]) {
       addSource({ ...base, with_keywords: vampKw, certification_country: country,
         certification: cert, sort_by: 'popularity.desc' }, 3);
@@ -1747,6 +1751,10 @@ async function collectEroticVampirePool(key, fetchImpl) {
       addSource({ ...byLang, sort_by: 'primary_release_date.asc' }, 1);
     }
   }
+  if (strongKw) {
+    addSource({ ...base, with_keywords: strongKw, with_genres: '27', sort_by: 'popularity.desc' }, 20);
+    addSource({ ...base, with_keywords: strongKw, with_genres: '27', sort_by: 'primary_release_date.asc' }, 20);
+  }
   const classicsPromise = resolveEroticVampireClassics(key, fetchImpl);
   const requests = [];
   sources.forEach((source, sourceIndex) => {
@@ -1770,7 +1778,15 @@ async function collectEroticVampirePool(key, fetchImpl) {
     });
   }
   const classics = await classicsPromise;
-  const lists = [classics, ...perSource];
+  const searchQueries = ['dracula', 'vampire', 'vampiro', 'nosferatu', 'vampyros', 'countess', 'karnstein', 'carmilla'];
+  const searchLists = await Promise.all(searchQueries.map(async query => {
+    const pages = await Promise.all([1, 2, 3, 4, 5].map(page =>
+      jsonFetch(tmdbUrl('/search/movie', key, {
+        query, language: 'pt-BR', region: 'BR', include_adult: 'true', page: String(page)
+      }), fetchImpl).catch(() => null)));
+    return pages.flatMap(data => data?.results || []).filter(item => item.poster_path);
+  }));
+  const lists = [classics, ...searchLists, ...perSource];
   const interleaved = [];
   const seen = new Set();
   const longest = Math.max(0, ...lists.map(list => list.length));
