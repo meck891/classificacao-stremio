@@ -89,7 +89,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.38.0',
+  version: '4.38.1',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -111,7 +111,7 @@ const manifest = {
     { type: 'movie', id: 'classificacao-comedia-erotica-internacional-erotic-18-v10', name: 'Filmes · Sexploitation Internacional 18+', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-thriller-erotico-erotic-18-v1', name: 'Filmes · Thriller Erótico 18+', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-vampiros-eroticos-erotic-18-v1', name: 'Filmes · Vampiros Eróticos 18+', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-cenas-explicitas-erotic-18-v1', name: 'Filmes · Cenas Explícitas 18+', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-cenas-explicitas-erotic-18-v2', name: 'Filmes · Cenas Explícitas 18+', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-ptbr', name: 'Filmes · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-dublado-ptbr', name: 'Séries · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-familia-12-v2', name: 'Filmes · Dublado para Família (até 12 anos)', extra: [{ name: 'skip' }] },
@@ -1901,7 +1901,12 @@ const EXPLICIT_SCENES_CLASSICS = [
   ['Crimes of the Future', 2022, 'en'], ['Blonde', 2022, 'en'], ['Passages', 2023, 'en'],
   ['Poor Things', 2023, 'en'], ['Saltburn', 2023, 'en'], ['All of Us Strangers', 2023, 'en'],
   ['Anora', 2024, 'en'], ['Babygirl', 2024, 'en'], ['Queer', 2024, 'en'],
-  ['The Substance', 2024, 'en']
+  ['The Substance', 2024, 'en'], ['Fatal Attraction', 1987, 'en'],
+  ['Disclosure', 1994, 'en'], ['Color of Night', 1994, 'en'], ['Jade', 1995, 'en'],
+  ['Wild Things', 1998, 'en'], ['American Beauty', 1999, 'en'],
+  ['The Center of the World', 2001, 'en'], ['Maîtresse', 1976, 'fr'],
+  ['The Wolf of Wall Street', 2013, 'en'], ['Fifty Shades of Grey', 2015, 'en'],
+  ['365 Days', 2020, 'pl'], ['Chloe', 2009, 'en'], ['Love & Other Drugs', 2010, 'en']
 ];
 
 let explicitScenesPoolCache = null;
@@ -1909,14 +1914,20 @@ const EXPLICIT_SCENES_POOL_TTL = 6 * 60 * 60 * 1000;
 
 async function resolveExplicitScenesClassics(key, fetchImpl) {
   const found = await Promise.all(EXPLICIT_SCENES_CLASSICS.map(async ([title, year, lang]) => {
+    // Sem filtro de ano na busca: o ano primário do TMDB diverge do ano
+    // conhecido em clássicos (Salò, Laranja Mecânica, Shortbus) e o filtro
+    // exato derrubava o título. Idioma + ano próximo (±2) desambigua.
     const data = await jsonFetch(tmdbUrl('/search/movie', key, {
-      query: title, language: 'pt-BR', region: 'BR', include_adult: 'true',
-      year: String(year), page: '1'
+      query: title, language: 'pt-BR', region: 'BR', include_adult: 'true', page: '1'
     }), fetchImpl).catch(() => null);
-    const results = (data?.results || []).filter(item => item.poster_path);
-    const match = results.find(item => item.original_language === lang
-      && Math.abs(Number((item.release_date || '0').slice(0, 4)) - year) <= 1)
-      || results.find(item => Math.abs(Number((item.release_date || '0').slice(0, 4)) - year) <= 1) || null;
+    const results = (data?.results || []).filter(item => item.poster_path
+      && Math.abs(Number((item.release_date || '0').slice(0, 4)) - year) <= 2);
+    const byLang = results.filter(item => item.original_language === lang);
+    const pool = byLang.length ? byLang : results;
+    pool.sort((a, b) => Math.abs(Number((a.release_date || '0').slice(0, 4)) - year)
+      - Math.abs(Number((b.release_date || '0').slice(0, 4)) - year)
+      || (b.popularity || 0) - (a.popularity || 0));
+    const match = pool[0] || null;
     if (match) match._explicitCurated = true;
     return match;
   }));
@@ -1926,6 +1937,9 @@ async function resolveExplicitScenesClassics(key, fetchImpl) {
 
 function isExplicitScenes(detail, item, explicitIds, visualIds, eroticIds, excludedIds) {
   if (item?._explicitCurated) return true;
+  const titleText = `${detail?.title || item?.title || ''}`.toLowerCase();
+  const year = Number((item?.release_date || detail?.release_date || '0').slice(0, 4));
+  if (titleText === 'kids' && year === 1995) return false;
   const keywords = detail?.keywords?.keywords || detail?.keywords?.results || [];
   const kwIds = new Set(keywords.map(k => k.id));
   // Sexploitation/softcore/pornô genérico já tem fileira própria.
@@ -1935,8 +1949,10 @@ function isExplicitScenes(detail, item, explicitIds, visualIds, eroticIds, exclu
   // Comédia erótica e terror erótico sem curadoria diluiriam o conceito.
   if (genreIds.includes(35) || genreIds.includes(27) || genreIds.includes(16)
     || genreIds.includes(10751) || genreIds.includes(99)) return false;
-  if (detail?.runtime && detail.runtime < 60) return false;
+  if (detail?.runtime && detail.runtime < 70) return false;
   const votes = Number(detail?.vote_count ?? item?.vote_count) || 0;
+  const average = Number(detail?.vote_average ?? item?.vote_average) || 0;
+  if (average && average < 5.5) return false;
   const adultCerts = { US: ['NC-17', 'X'], GB: ['R18'], IT: ['VM18'], ES: ['X'] };
   const hasAdultCert = (detail?.release_dates?.results || []).some(entry =>
     (adultCerts[entry.iso_3166_1] || []).some(cert =>
@@ -1946,15 +1962,20 @@ function isExplicitScenes(detail, item, explicitIds, visualIds, eroticIds, exclu
   const hasEroticKw = [...eroticIds].some(id => kwIds.has(id));
   const isAdult = item?.adult === true || detail?.adult === true;
   const dramaRomance = genreIds.includes(18) || genreIds.includes(10749);
-  // Palavra-chave de sexo não simulado/explícito em cinema com público.
-  if (hasExplicitKw && (votes >= 10 || hasAdultCert)) return true;
-  // NC-17/X/R18/VM18 por conteúdo: o selo da polêmica/censura.
-  if (hasAdultCert && votes >= 10 && (dramaRomance || genreIds.includes(53)
-    || genreIds.includes(80) || genreIds.includes(36) || hasVisualKw || hasEroticKw)) return true;
-  // Visual explícito (nudez frontal/cena de sexo) + flag adult + público.
-  if (hasVisualKw && isAdult && votes >= 50 && dramaRomance) return true;
-  // Flag adult em drama/romance bem votado com tema erótico: autoral obscuro.
-  if (isAdult && dramaRomance && hasEroticKw && votes >= 100) return true;
+  const sexualSignal = hasExplicitKw || hasVisualKw || hasEroticKw;
+  // Palavra-chave de sexo não simulado/explícito: mainstream sem flag
+  // adult passa com público; com flag adult exige público maior, para
+  // pornô obscuro mal etiquetado não entrar pela palavra-chave.
+  if (hasExplicitKw && !isAdult && votes >= 30) return true;
+  if (hasExplicitKw && isAdult && votes >= 300 && average >= 6) return true;
+  // NC-17/X/R18/VM18 só com sinal sexual: certificação adulta por
+  // violência não é cena explícita.
+  if (hasAdultCert && sexualSignal && votes >= 50) return true;
+  // Mainstream/autoral conhecido: visual explícito + tema erótico + votos.
+  if (hasVisualKw && hasEroticKw && votes >= 300 && average >= 6
+    && (dramaRomance || genreIds.includes(53) || genreIds.includes(80))) return true;
+  // Flag adult em drama/romance bem votado e bem avaliado: autoral obscuro.
+  if (isAdult && dramaRomance && (hasVisualKw || hasEroticKw) && votes >= 200 && average >= 6) return true;
   return false;
 }
 
@@ -1977,7 +1998,9 @@ async function collectExplicitScenesPool(key, fetchImpl) {
     resolveKeywords('explicit-scenes-excluded',
       ['sexploitation', 'sexploitation film', 'softcore', 'softcore pornography',
        'pornographic film', 'pornography', 'pink film', 'pinku eiga', 'roman porno',
-       'adult film', 'sex comedy', 'erotic comedy', 'nudie cutie'],
+       'adult film', 'sex comedy', 'erotic comedy', 'nudie cutie', 'hardcore',
+       'porn star', 'sex industry', 'porn industry', 'erotic thriller',
+       'erotic horror', 'adult entertainment'],
       key, fetchImpl)
   ]);
   const explicitIds = new Set(explicit);
@@ -2037,6 +2060,10 @@ async function collectExplicitScenesPool(key, fetchImpl) {
   if (visualKw && eroticKw) {
     addSource({ ...base, with_keywords: `${visualKw},${eroticKw}`, with_genres: '18|10749',
       'vote_count.gte': '50', sort_by: 'popularity.desc', pages: 10 });
+    addSource({ ...base, with_keywords: `${visualKw},${eroticKw}`,
+      'vote_count.gte': '300', sort_by: 'popularity.desc', pages: 15 });
+    addSource({ ...base, with_keywords: `${visualKw},${eroticKw}`,
+      'vote_count.gte': '300', sort_by: 'vote_average.desc', pages: 10 });
   }
   const classicsPromise = resolveExplicitScenesClassics(key, fetchImpl);
   const requests = [];
@@ -2903,7 +2930,7 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   if (catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v10') return getIntlSexComedyCatalog(skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-thriller-erotico-erotic-18-v1') return getEroticThrillerCatalog(skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-vampiros-eroticos-erotic-18-v1') return getEroticVampireCatalog(skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-cenas-explicitas-erotic-18-v1') return getExplicitScenesCatalog(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-cenas-explicitas-erotic-18-v2') return getExplicitScenesCatalog(skip, key, origin, fetchImpl);
   const isDubbed = catalogId === 'classificacao-dublado-ptbr';
   const isBrazilian = catalogId === 'classificacao-cinema-brasileiro';
   const isNostalgia = catalogId === 'classificacao-nostalgia-80-90';
