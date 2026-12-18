@@ -89,7 +89,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.38.2',
+  version: '4.38.3',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -111,7 +111,7 @@ const manifest = {
     { type: 'movie', id: 'classificacao-comedia-erotica-internacional-erotic-18-v10', name: 'Filmes · Sexploitation Internacional 18+', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-thriller-erotico-erotic-18-v1', name: 'Filmes · Thriller Erótico 18+', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-vampiros-eroticos-erotic-18-v1', name: 'Filmes · Vampiros Eróticos 18+', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-cenas-explicitas-erotic-18-v3', name: 'Filmes · Cenas Explícitas 18+', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-cenas-explicitas-erotic-18-v4', name: 'Filmes · Cenas Explícitas 18+', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-ptbr', name: 'Filmes · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-dublado-ptbr', name: 'Séries · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-familia-12-v2', name: 'Filmes · Dublado para Família (até 12 anos)', extra: [{ name: 'skip' }] },
@@ -1913,25 +1913,32 @@ let explicitScenesPoolCache = null;
 const EXPLICIT_SCENES_POOL_TTL = 6 * 60 * 60 * 1000;
 
 async function resolveExplicitScenesClassics(key, fetchImpl) {
-  const found = await Promise.all(EXPLICIT_SCENES_CLASSICS.map(async ([title, year, lang]) => {
-    // Sem filtro de ano na busca: o ano primário do TMDB diverge do ano
-    // conhecido em clássicos (Salò, Laranja Mecânica, Shortbus) e o filtro
-    // exato derrubava o título. Idioma + ano próximo (±2) desambigua.
-    const data = await jsonFetch(tmdbUrl('/search/movie', key, {
-      query: title, language: 'pt-BR', region: 'BR', include_adult: 'true', page: '1'
-    }), fetchImpl).catch(() => null);
-    const results = (data?.results || []).filter(item => item.poster_path
-      && !(item.genre_ids || []).includes(99) && !(item.genre_ids || []).includes(16)
-      && Math.abs(Number((item.release_date || '0').slice(0, 4)) - year) <= 2);
-    const byLang = results.filter(item => item.original_language === lang);
-    const pool = byLang.length ? byLang : results;
-    pool.sort((a, b) => Math.abs(Number((a.release_date || '0').slice(0, 4)) - year)
-      - Math.abs(Number((b.release_date || '0').slice(0, 4)) - year)
-      || (b.vote_count || 0) - (a.vote_count || 0) || a.id - b.id);
-    const match = pool[0] || null;
-    if (match) match._explicitCurated = true;
-    return match;
-  }));
+  // Em lotes com uma nova tentativa: disparar as ~140 buscas de uma vez
+  // fazia o TMDB derrubar parte das respostas e clássicos sumiam da fileira.
+  const found = [];
+  for (let i = 0; i < EXPLICIT_SCENES_CLASSICS.length; i += 25) {
+    const batch = EXPLICIT_SCENES_CLASSICS.slice(i, i + 25);
+    found.push(...await Promise.all(batch.map(async ([title, year, lang]) => {
+      // Sem filtro de ano na busca: o ano primário do TMDB diverge do ano
+      // conhecido em clássicos (Salò, Laranja Mecânica, Shortbus) e o filtro
+      // exato derrubava o título. Idioma + ano próximo (±2) desambigua.
+      const search = () => jsonFetch(tmdbUrl('/search/movie', key, {
+        query: title, language: 'pt-BR', region: 'BR', include_adult: 'true', page: '1'
+      }), fetchImpl).catch(() => null);
+      const data = await search() || await search();
+      const results = (data?.results || []).filter(item => item.poster_path
+        && !(item.genre_ids || []).includes(99) && !(item.genre_ids || []).includes(16)
+        && Math.abs(Number((item.release_date || '0').slice(0, 4)) - year) <= 2);
+      const byLang = results.filter(item => item.original_language === lang);
+      const pool = byLang.length ? byLang : results;
+      pool.sort((a, b) => Math.abs(Number((a.release_date || '0').slice(0, 4)) - year)
+        - Math.abs(Number((b.release_date || '0').slice(0, 4)) - year)
+        || (b.vote_count || 0) - (a.vote_count || 0) || a.id - b.id);
+      const match = pool[0] || null;
+      if (match) match._explicitCurated = true;
+      return match;
+    })));
+  }
   // Conhecidos primeiro: curados por votos (estável entre instâncias,
   // ao contrário da popularidade, que mudava a paginação a cada build).
   return found.filter(Boolean).sort((a, b) => (b.vote_count || 0) - (a.vote_count || 0) || a.id - b.id);
@@ -2067,7 +2074,7 @@ async function collectExplicitScenesPool(key, fetchImpl) {
     addSource({ ...base, with_keywords: `${visualKw},${eroticKw}`,
       'vote_count.gte': '300', sort_by: 'vote_average.desc', pages: 10 });
   }
-  const classicsPromise = resolveExplicitScenesClassics(key, fetchImpl);
+  const classics = await resolveExplicitScenesClassics(key, fetchImpl);
   const requests = [];
   sources.forEach((source, sourceIndex) => {
     const { pages, ...params } = source;
@@ -2089,7 +2096,6 @@ async function collectExplicitScenesPool(key, fetchImpl) {
       perSource[batch[index].sourceIndex].push(...results);
     });
   }
-  const classics = await classicsPromise;
   const lists = [classics, ...perSource];
   const interleaved = [];
   const seen = new Set();
@@ -2935,7 +2941,7 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   if (catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v10') return getIntlSexComedyCatalog(skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-thriller-erotico-erotic-18-v1') return getEroticThrillerCatalog(skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-vampiros-eroticos-erotic-18-v1') return getEroticVampireCatalog(skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-cenas-explicitas-erotic-18-v3') return getExplicitScenesCatalog(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-cenas-explicitas-erotic-18-v4') return getExplicitScenesCatalog(skip, key, origin, fetchImpl);
   const isDubbed = catalogId === 'classificacao-dublado-ptbr';
   const isBrazilian = catalogId === 'classificacao-cinema-brasileiro';
   const isNostalgia = catalogId === 'classificacao-nostalgia-80-90';
