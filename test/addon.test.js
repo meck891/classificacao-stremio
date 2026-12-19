@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const handler = require('../api/index.js');
-const { getMeta, classificationBlock, contentThemes, manifest, getCatalog, getSearch, badgeSvg, compositePoster } = handler;
+const { getMeta, classificationBlock, contentThemes, manifest, getCatalog, getSearch, badgeSvg, compositePoster, compositeThumbnail, collectionThumbnail } = handler;
 
 function fakeFetch(routes) {
   return async (url) => {
@@ -119,7 +119,7 @@ test('manifesto, rotas e erro de configuração via HTTP', async () => {
   try {
     const man = await (await fetch(`${base}/manifest.json`)).json();
     assert.equal(man.id, manifest.id);
-    assert.equal(man.version, '4.38.8');
+    assert.equal(man.version, '4.39.0');
     assert.equal(man.catalogs.length, 45);
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-cabe-no-tempo'));
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-dublado-familia-12-v2'));
@@ -457,4 +457,30 @@ test('stats conta usuários únicos por dia sem guardar IP nem user-agent', asyn
   } finally {
     server.close();
   }
+});
+
+
+test('coletânea: thumbnail horizontal clara com pôster inteiro e background', async () => {
+  const sharp = require('sharp');
+  const poster = await sharp({ create: { width: 342, height: 513, channels: 3, background: { r: 60, g: 60, b: 60 } } }).jpeg().toBuffer();
+  const backdrop = await sharp({ create: { width: 780, height: 439, channels: 3, background: { r: 80, g: 80, b: 80 } } }).jpeg().toBuffer();
+  const output = await compositeThumbnail(poster, backdrop, '12', true);
+  const meta = await sharp(output).metadata();
+  assert.equal(meta.format, 'jpeg');
+  assert.equal(meta.width, 780);
+  assert.equal(meta.height, 439);
+  // Clareada: média acima do backdrop original (80).
+  const stats = await sharp(output).stats();
+  assert.ok(stats.channels[0].mean > 80, `média ${stats.channels[0].mean}`);
+  assert.equal(
+    collectionThumbnail({ thumbLandscape: 'https://exemplo.app/thumb/12-dub/p.jpg/b.jpg', poster: 'x' }),
+    'https://exemplo.app/thumb/12-dub/p.jpg/b.jpg'
+  );
+  assert.equal(
+    collectionThumbnail({ poster: 'https://exemplo.app/poster/16-dub/w342/p.jpg', background: 'https://image.tmdb.org/t/p/w780/b.jpg' }),
+    'https://exemplo.app/thumb/16-dub/p.jpg/b.jpg'
+  );
+  assert.ok(manifest.idPrefixes.includes('genero2:') && manifest.idPrefixes.includes('colecao2:'));
+  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-generos-v3'));
+  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-colecoes-v2'));
 });
