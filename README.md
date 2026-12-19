@@ -61,6 +61,13 @@ pôster.
 - Outros addons, inclusive o Cinemeta, podem ser priorizados pelo Stremio:
   instalar este addon não garante que a descrição dele seja a exibida.
   Confira a ordem dos addons no aplicativo.
+- O servidor mantém uma contagem anônima de acessos e de usuários únicos
+  por dia (fuso America/Boa_Vista) em `/stats.json`, só com totais
+  agregados: nenhum IP, user-agent ou dado pessoal é guardado ou exposto
+  (o IP vira um hash irreversível com salt que gira todo dia, apagado na
+  virada do dia). A contagem fica na memória do servidor, zera em
+  reinício/deploy e subconta, porque respostas do cache não chegam ao
+  servidor.
 
 ## Como instalar
 

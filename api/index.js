@@ -1,6 +1,7 @@
 'use strict';
 
 const http = require('node:http');
+const crypto = require('node:crypto');
 
 // Faixas dos catálogos por idade. "lte" = até aquela idade (inclui as menores).
 const CATALOG_BANDS = [
@@ -89,7 +90,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.38.7',
+  version: '4.38.8',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -3166,14 +3167,64 @@ function send(res, status, value) {
   res.end(JSON.stringify(value));
 }
 
-// Contagem anônima de acessos: só o caminho acessado e o dia, sem IP nem
-// dado de usuário. Fica na memória do servidor (zera quando ele reinicia
-// ou em novo deploy) e subconta de propósito: respostas servidas pelo
-// cache da Vercel nem chegam aqui.
-const accessStats = { startedAt: new Date().toISOString(), days: {} };
+// Contagem anônima de acessos e de usuários únicos por dia (fuso
+// America/Boa_Vista). Privacidade: IP e user-agent são usados só de forma
+// transitória, dentro desta função, e nunca são guardados nem expostos.
+// Para contar únicos sem identificar ninguém, o IP vira um hash SHA-256
+// com salt secreto (variável STATS_SALT ou sorteado na memória do
+// processo) combinado com o dia — o salt efetivo gira todo dia, então o
+// mesmo IP gera hashes diferentes em dias diferentes e não dá para
+// acompanhar uma pessoa entre dias. Só o total agregado por dia sai no
+// /stats.json; os hashes ficam num Set em memória, apagado quando o dia
+// vira, e nunca aparecem em resposta ou log. Tudo fica na memória do
+// servidor: zera quando ele reinicia ou em novo deploy, e subconta de
+// propósito, porque respostas servidas pelo cache da Vercel nem chegam
+// aqui. Mesmo IP compartilhado (casa, operadora) conta 1; IP dinâmico
+// pode contar a mesma pessoa mais de uma vez no dia.
+const STATS_TIMEZONE = 'America/Boa_Vista';
+const statsSalt = process.env.STATS_SALT || crypto.randomBytes(32).toString('hex');
+const accessStats = { startedAt: new Date().toISOString(), timezone: STATS_TIMEZONE, days: {}, uniqueUsers: {} };
+const uniqueHashesByDay = new Map();
+const MAX_UNIQUE_HASHES_PER_DAY = 200000;
+const dayFormatter = new Intl.DateTimeFormat('en-CA', {
+  timeZone: STATS_TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit'
+});
 
-function countAccess(path) {
-  const day = new Date().toISOString().slice(0, 10);
+function statsDay(now = new Date()) {
+  return dayFormatter.format(now);
+}
+
+function clientIp(req) {
+  const forwarded = req.headers['x-forwarded-for'];
+  const first = Array.isArray(forwarded) ? forwarded[0] : String(forwarded || '').split(',')[0];
+  const ip = (first || req.headers['x-real-ip'] || req.socket?.remoteAddress || '').trim();
+  return ip.replace(/^::ffff:/, '').slice(0, 64);
+}
+
+// Bots óbvios não contam como usuário. O user-agent é lido só aqui,
+// de forma transitória, e nunca é guardado.
+const BOT_UA = /bot|crawler|spider|slurp|headless|facebookexternalhit|bingpreview|curl\/|wget\/|python-requests|go-http-client|uptime|monitor/i;
+
+function countUniqueUser(req, day) {
+  if (BOT_UA.test(String(req.headers['user-agent'] || ''))) return;
+  const ip = clientIp(req);
+  if (!ip) return;
+  let hashes = uniqueHashesByDay.get(day);
+  if (!hashes) {
+    // Dia novo: apaga os hashes de dias anteriores (só o total fica).
+    uniqueHashesByDay.clear();
+    hashes = new Set();
+    uniqueHashesByDay.set(day, hashes);
+  }
+  if (hashes.size >= MAX_UNIQUE_HASHES_PER_DAY) return;
+  const dailySalt = crypto.createHmac('sha256', statsSalt).update(day).digest('hex');
+  const hash = crypto.createHash('sha256').update(`${dailySalt}:${ip}`).digest('hex').slice(0, 32);
+  hashes.add(hash);
+  accessStats.uniqueUsers[day] = hashes.size;
+}
+
+function countAccess(path, req) {
+  const day = statsDay();
   const bucket = accessStats.days[day] || (accessStats.days[day] = {});
   const key = path
     .replace(/^\/publico(?=\/)/, '')
@@ -3181,6 +3232,7 @@ function countAccess(path) {
     .replace(/^\/meta\/(movie|series)\/tt\d+\.json$/, '/meta/$1')
     .replace(/^\/poster\/.*$/, '/poster');
   bucket[key] = (bucket[key] || 0) + 1;
+  if (req) countUniqueUser(req, day);
 }
 
 async function handler(req, res) {
@@ -3188,7 +3240,7 @@ async function handler(req, res) {
   if (req.method !== 'GET') return send(res, 405, { error: 'Método não permitido' });
   const rawPath = new URL(req.url, 'http://localhost').pathname;
   if (rawPath === '/stats.json') return send(res, 200, accessStats);
-  countAccess(rawPath);
+  countAccess(rawPath, req);
   if (rawPath === '/publico' || rawPath === '/publico/' || rawPath === '/publico/manifest.json') return send(res, 200, manifestPublic);
   const path = decodeURIComponent(rawPath.replace(/^\/publico(?=\/)/, ''));
   if (rawPath.startsWith('/publico/') && path.includes('erotic')) return send(res, 404, { error: 'Rota não encontrada' });
@@ -3273,6 +3325,8 @@ module.exports.badgeSvg = badgeSvg;
 module.exports.compositePoster = compositePoster;
 module.exports.manifest = manifest;
 module.exports.manifestPublic = manifestPublic;
+module.exports.accessStats = accessStats;
+module.exports.statsDay = statsDay;
 
 if (require.main === module) {
   const port = Number(process.env.PORT) || 3000;
