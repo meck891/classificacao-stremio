@@ -3,7 +3,8 @@
 Addon de catálogo e metadados para Stremio/Nuvio que mostra, no topo da
 descrição de filmes e séries, a classificação indicativa brasileira com o
 máximo de detalhe disponível em fontes legítimas, além de 38 fileiras na
-versão pública: filmes e séries por idade em fileiras separadas, com selo
+versão pública: filmes e séries por idade em fileiras separadas por faixa
+exata (Livre, 10, 12, 14, 16 e 18 anos, sem mistura), com selo
 no pôster; dublado para família (até 12 anos), filmes curtinhos que cabem
 no seu tempo (até 90 min) e estreias recentes no Brasil; uma fileira de
 filmes por gênero em coletâneas (55 temas,

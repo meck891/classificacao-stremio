@@ -3,15 +3,29 @@
 const http = require('node:http');
 const crypto = require('node:crypto');
 
-// Faixas dos catálogos por idade. "lte" = até aquela idade (inclui as menores).
+// Faixas dos catálogos por idade: faixa EXATA, sem mistura. A fileira
+// "10 anos" só tem selo 10, a "12 anos" só selo 12 etc. (Livre não entra
+// na de 10, 12 não entra na de 10). Ids v2 para furar o cache das
+// fileiras antigas "até", que misturavam faixas.
 const CATALOG_BANDS = [
-  { id: 'livre', name: 'Livre', cert: 'L', mode: 'exact' },
-  { id: 'ate-10', name: 'Até 10 anos', cert: '10', mode: 'lte' },
-  { id: 'ate-12', name: 'Até 12 anos', cert: '12', mode: 'lte' },
-  { id: 'ate-14', name: 'Até 14 anos', cert: '14', mode: 'lte' },
-  { id: 'ate-16', name: 'Até 16 anos', cert: '16', mode: 'lte' },
-  { id: '18', name: '18 anos', cert: '18', mode: 'exact' }
+  { id: 'livre-v2', name: 'Livre', cert: 'L', mode: 'exact' },
+  { id: '10-v2', name: '10 anos', cert: '10', mode: 'exact' },
+  { id: '12-v2', name: '12 anos', cert: '12', mode: 'exact' },
+  { id: '14-v2', name: '14 anos', cert: '14', mode: 'exact' },
+  { id: '16-v2', name: '16 anos', cert: '16', mode: 'exact' },
+  { id: '18-v2', name: '18 anos', cert: '18', mode: 'exact' }
 ];
+
+// Ids antigos das fileiras por idade (antes da faixa exata) continuam
+// respondendo, já com o filtro novo, para instalações antigas não quebrarem.
+const LEGACY_BAND_IDS = {
+  'classificacao-livre': 'L',
+  'classificacao-ate-10': '10',
+  'classificacao-ate-12': '12',
+  'classificacao-ate-14': '14',
+  'classificacao-ate-16': '16',
+  'classificacao-18': '18'
+};
 
 
 // Fileira especial que muda com a época do ano.
@@ -90,7 +104,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.39.0',
+  version: '4.40.0',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -115,7 +129,7 @@ const manifest = {
     { type: 'movie', id: 'classificacao-cenas-explicitas-erotic-18-v8', name: 'Filmes · Cenas Explícitas 18+', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-ptbr', name: 'Filmes · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-dublado-ptbr', name: 'Séries · Dublado PT-BR', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-dublado-familia-12-v2', name: 'Filmes · Dublado para Família (até 12 anos)', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-dublado-familia-12-v3', name: 'Filmes · Dublado para Família (até 12 anos)', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-cabe-no-tempo', name: 'Filmes · Cabe no Meu Tempo (até 90 min)', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-estreias-brasil', name: 'Filmes · Estreias no Brasil', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-busca', name: 'Busca com classificação (BR)', extra: [{ name: 'search', isRequired: true }] },
@@ -266,12 +280,22 @@ function tmdbUrl(path, key, extra = {}) {
   return url.toString();
 }
 
+// Normaliza a faixa brasileira para o selo usado no pôster: "Livre"/"L"
+// viram "L"; "12 ANOS"/"12+" viram "12". Formato desconhecido vira ''.
+function normalizeCert(raw) {
+  const value = String(raw || '').trim().toUpperCase();
+  if (value === 'L' || value === 'LIVRE' || value === '0') return 'L';
+  const match = value.match(/^(6|10|12|14|16|18)(\s*ANOS|\+)?$/);
+  return match ? match[1] : '';
+}
+
 function certificate(data, type) {
   if (type === 'movie') {
     const entries = data.release_dates?.results?.find(x => x.iso_3166_1 === 'BR')?.release_dates || [];
-    return entries.find(x => typeof x.certification === 'string' && x.certification.trim())?.certification.trim() || '';
+    const raw = entries.find(x => typeof x.certification === 'string' && x.certification.trim())?.certification || '';
+    return normalizeCert(raw);
   }
-  return data.content_ratings?.results?.find(x => x.iso_3166_1 === 'BR')?.rating?.trim() || '';
+  return normalizeCert(data.content_ratings?.results?.find(x => x.iso_3166_1 === 'BR')?.rating || '');
 }
 
 // Descritores oficiais, quando a fonte os fornece (campo descriptors do TMDB).
@@ -3063,7 +3087,7 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   const isSoapOpera = catalogId === 'classificacao-novelas-brasileiras';
   const isAnimeDubbed = catalogId === 'classificacao-anime-dublado';
   const isTrueStory = catalogId === 'classificacao-fatos-reais';
-  const isDubbedFamily = catalogId === 'classificacao-dublado-familia-12-v2';
+  const isDubbedFamily = catalogId === 'classificacao-dublado-familia-12-v3' || catalogId === 'classificacao-dublado-familia-12-v2';
   const isShortFilm = catalogId === 'classificacao-cabe-no-tempo';
   const isNewInBrazil = catalogId === 'classificacao-estreias-brasil';
   const decadeMatch = catalogId.match(/^classificacao-classicos-(70|80|90|2000)$/);
@@ -3071,12 +3095,15 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   const isSpecial = catalogId === 'classificacao-especial';
   const topRatedBand = catalogId.startsWith('classificacao-bem-avaliados-')
     ? CATALOG_BANDS.find(b => `classificacao-bem-avaliados-${b.id}` === catalogId)
+      || CATALOG_BANDS.find(b => b.cert === LEGACY_BAND_IDS[catalogId.replace('classificacao-bem-avaliados-', 'classificacao-')])
     : null;
+  const ageBand = CATALOG_BANDS.find(b => `classificacao-${b.id}` === catalogId)
+    || CATALOG_BANDS.find(b => b.cert === LEGACY_BAND_IDS[catalogId]);
   const band = isErotic
     ? { id: 'eroticos-18', name: 'Eróticos 18+', cert: '18', mode: 'exact' }
     : isDubbed || isBrazilian || isFinishedSeries || isSoapOpera || isNostalgia || isAnimeDubbed || isTrueStory || isDubbedFamily || isShortFilm || isNewInBrazil || decadeStart || isSpecial
       ? { id: catalogId, name: catalogId, cert: '', mode: 'none' }
-      : topRatedBand || CATALOG_BANDS.find(b => `classificacao-${b.id}` === catalogId);
+      : topRatedBand || ageBand;
   if (!band) return null;
   const kind = type === 'movie' ? 'movie' : 'tv';
   const page = Math.floor((Number(skip) || 0) / 20) + 1;
@@ -3189,24 +3216,39 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
       params['vote_count.gte'] = '20';
     }
   }
-  if (isDubbedFamily) {
-    // O filtro de certificação do TMDB pode casar com outro lançamento do
-    // título e trazer faixa acima de 12; confere o selo real de cada um e
-    // busca páginas seguintes até completar a fileira só com até 12 anos.
-    const collected = [];
-    const seenIds = new Set();
-    for (let p = page; p < page + 3 && collected.length < 20; p++) {
-      const pageData = await jsonFetch(tmdbUrl(`/discover/${kind}`, key, { ...params, page: String(p) }), fetchImpl).catch(() => null);
-      const pageResults = (pageData?.results || []).filter(item => item.poster_path);
-      if (!pageResults.length) break;
-      const pageMetas = await buildMetas(type, pageResults, key, origin, fetchImpl, '', true);
-      for (const meta of pageMetas) {
-        if (!/\/poster\/(L|6|10|12)(-dub)?\//.test(meta.poster) || seenIds.has(meta.id)) continue;
-        seenIds.add(meta.id);
-        collected.push(meta);
+  // Fileiras com promessa de idade: faixa exata (Livre/10/12/14/16/18) ou
+  // teto de verdade (Dublado para Família até 12 = L/6/10/12, nunca 14+;
+  // especial infantil até 10 = L/6/10). O filtro de certificação do TMDB
+  // casa com QUALQUER lançamento do título (ex.: Titanic tem entrada 10 e
+  // faixa real 12), então ele só serve de fonte: quem decide é a faixa BR
+  // real de cada título, a mesma do selo do pôster, conferida título a
+  // título. Sem faixa BR informada, o título não entra (nada de selo
+  // presumido). Cada página da fileira consome 3 páginas da fonte, em
+  // bloco fixo, para encher os 20 sem repetir entre páginas.
+  const exactBand = (ageBand || topRatedBand) ? band : null;
+  const maxAge = isDubbedFamily ? 12 : (isSpecial && currentSpecial().kids ? 10 : null);
+  if (exactBand || maxAge) {
+    const allowed = exactBand
+      ? new Set([exactBand.cert])
+      : new Set(['L', '6', '10', '12'].filter(c => c === 'L' || Number(c) <= maxAge));
+    const catalogPage = Math.floor((Number(skip) || 0) / 20);
+    const sourcePages = [1, 2, 3].map(offset => catalogPage * 3 + offset);
+    const pagesData = await Promise.all(sourcePages.map(p =>
+      jsonFetch(tmdbUrl(`/discover/${kind}`, key, { ...params, page: String(p) }), fetchImpl).catch(() => null)));
+    const seenSource = new Set();
+    const results = [];
+    for (const pageData of pagesData) {
+      for (const item of pageData?.results || []) {
+        if (!item.poster_path || seenSource.has(item.id)) continue;
+        seenSource.add(item.id);
+        results.push(item);
       }
     }
-    return collected.slice(0, 20);
+    const metas = await buildMetas(type, results, key, origin, fetchImpl, '',
+      isDubbedFamily ? true : undefined,
+      detail => allowed.has(certificate(detail, type)));
+    const seenIds = new Set();
+    return metas.filter(meta => !seenIds.has(meta.id) && seenIds.add(meta.id)).slice(0, 20);
   }
   const discover = await jsonFetch(tmdbUrl(`/discover/${kind}`, key, params), fetchImpl);
   const results = (discover.results || []).filter(item => item.poster_path);

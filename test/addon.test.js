@@ -119,12 +119,13 @@ test('manifesto, rotas e erro de configuração via HTTP', async () => {
   try {
     const man = await (await fetch(`${base}/manifest.json`)).json();
     assert.equal(man.id, manifest.id);
-    assert.equal(man.version, '4.39.0');
+    assert.equal(man.version, '4.40.0');
     assert.equal(man.catalogs.length, 45);
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-cabe-no-tempo'));
-    assert.ok(man.catalogs.some(c => c.id === 'classificacao-dublado-familia-12-v2'));
+    assert.ok(man.catalogs.some(c => c.id === 'classificacao-dublado-familia-12-v3'));
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-estreias-brasil'));
-    assert.ok(man.catalogs.some(c => c.type === 'movie' && c.id === 'classificacao-ate-12'));
+    assert.ok(man.catalogs.some(c => c.type === 'movie' && c.id === 'classificacao-12-v2'));
+    assert.ok(man.catalogs.every(c => !c.id.includes('ate-')));
     const missing = await fetch(`${base}/meta/movie/tt0000001.json`);
     assert.equal(missing.status, 503);
     const notFound = await fetch(`${base}/qualquer`);
@@ -137,20 +138,28 @@ test('manifesto, rotas e erro de configuração via HTTP', async () => {
   }
 });
 
-test('catálogo por idade retorna metas com pôster selado e ID IMDb', async () => {
+test('catálogo por idade é faixa exata: só entra o selo da fileira', async () => {
   const routes = {
     '/discover/movie': { results: [
       { id: 10, title: 'Filme Livre', poster_path: '/a.jpg', release_date: '2024-01-01', overview: 'Sinopse.' },
-      { id: 11, title: 'Sem IMDb', poster_path: '/b.jpg', release_date: '2024-02-01' }
+      { id: 11, title: 'Filme 10', poster_path: '/b.jpg', release_date: '2024-02-01' },
+      { id: 12, title: 'Filme 12', poster_path: '/c.jpg', release_date: '2024-03-01' },
+      { id: 13, title: 'Sem Faixa BR', poster_path: '/d.jpg', release_date: '2024-04-01' }
     ] },
     '/movie/10': { external_ids: { imdb_id: 'tt0000010' }, release_dates: { results: [{ iso_3166_1: 'BR', release_dates: [{ certification: 'L' }] }] } },
-    '/movie/11': { external_ids: {}, release_dates: { results: [] } }
+    '/movie/11': { external_ids: { imdb_id: 'tt0000011' }, release_dates: { results: [{ iso_3166_1: 'BR', release_dates: [{ certification: '10' }] }] } },
+    '/movie/12': { external_ids: { imdb_id: 'tt0000012' }, release_dates: { results: [{ iso_3166_1: 'BR', release_dates: [{ certification: '12 ANOS' }] }] } },
+    '/movie/13': { external_ids: { imdb_id: 'tt0000013' }, release_dates: { results: [] } }
   };
-  const metas = await getCatalog('movie', 'classificacao-ate-12', 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
-  assert.equal(metas.length, 1);
-  assert.equal(metas[0].id, 'tt0000010');
-  assert.equal(metas[0].poster, 'https://exemplo.app/poster/L/w342/a.jpg');
-  assert.equal(metas[0].releaseInfo, '2024');
+  // Fileira 10: Livre e 12 fora, sem faixa fora.
+  const metas10 = await getCatalog('movie', 'classificacao-10-v2', 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
+  assert.deepEqual(metas10.map(m => m.id), ['tt0000011']);
+  assert.equal(metas10[0].poster, 'https://exemplo.app/poster/10/w342/b.jpg');
+  assert.equal(metas10[0].releaseInfo, '2024');
+  // Id antigo "até 12" responde já com faixa exata 12.
+  const metas12 = await getCatalog('movie', 'classificacao-ate-12', 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
+  assert.deepEqual(metas12.map(m => m.id), ['tt0000012']);
+  assert.equal(metas12[0].poster, 'https://exemplo.app/poster/12/w342/c.jpg');
 });
 
 test('catálogo desconhecido retorna null', async () => {
@@ -261,10 +270,10 @@ test('fileiras novas respondem com selo: cabe no tempo, dublado família e estre
     ] },
     '/movie/90': { external_ids: { imdb_id: 'tt0000090' }, release_dates: { results: [{ iso_3166_1: 'BR', release_dates: [{ certification: '10' }] }] } }
   };
-  for (const id of ['classificacao-cabe-no-tempo', 'classificacao-dublado-familia-12-v2', 'classificacao-estreias-brasil']) {
+  for (const id of ['classificacao-cabe-no-tempo', 'classificacao-dublado-familia-12-v3', 'classificacao-estreias-brasil']) {
     const metas = await getCatalog('movie', id, 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
     assert.equal(metas.length, 1, id);
-    const expected = id === 'classificacao-dublado-familia-12-v2' ? '10-dub' : '10';
+    const expected = id === 'classificacao-dublado-familia-12-v3' ? '10-dub' : '10';
     assert.equal(metas[0].poster, `https://exemplo.app/poster/${expected}/w342/c.jpg`, id);
   }
 });
