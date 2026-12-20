@@ -104,14 +104,14 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.40.1',
+  version: '4.41.0',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
   types: ['movie', 'series'],
-  idPrefixes: ['tt', 'colecao:', 'genero:', 'colecao2:', 'genero2:'],
+  idPrefixes: ['tt', 'colecao:', 'genero:', 'colecao2:', 'genero2:', 'colecao3:', 'genero3:'],
   catalogs: [
-    { type: 'series', id: 'classificacao-generos-v3', name: 'Filmes por Gênero (coletâneas)', extra: [{ name: 'skip' }] },
+    { type: 'series', id: 'classificacao-generos-v4', name: 'Filmes por Gênero (coletâneas)', extra: [{ name: 'skip' }] },
     ...['movie', 'series'].flatMap(type => CATALOG_BANDS.map(band => ({
       type,
       id: `classificacao-${band.id}`,
@@ -139,7 +139,7 @@ const manifest = {
     { type: 'movie', id: 'classificacao-especial', name: currentSpecial().name, extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-sessao-da-tarde', name: 'Filmes · Sessão da Tarde', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-cinema-em-casa-v3', name: 'Filmes · Cinema em Casa', extra: [{ name: 'skip' }] },
-    { type: 'series', id: 'classificacao-colecoes-v2', name: 'Coleções de Filmes (sagas completas)', extra: [{ name: 'skip' }] },
+    { type: 'series', id: 'classificacao-colecoes-v3', name: 'Coleções de Filmes (sagas completas)', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-novelas-estrangeiras-dubladas', name: 'Séries · Novelas Estrangeiras Dubladas', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-novelas-globo', name: 'Séries · Novelas da Globo', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-novelas-sbt', name: 'Séries · Novelas do SBT', extra: [{ name: 'skip' }] },
@@ -621,29 +621,24 @@ function posterUrl(origin, cert, dubbed, posterPath) {
   return `${origin}/poster/${badge}/w342${posterPath}`;
 }
 
-// Thumbnail de coletânea (gênero/saga) para TV: o cliente mostra episódios
-// em cartão horizontal 16:9 com véu escuro. Pôster vertical w342 nesse
-// cartão era cortado, esticado e escurecido ("apagado" na TV). A thumbnail
-// vira uma imagem horizontal clara: backdrop do filme clareado ao fundo e o
-// pôster inteiro (com selo de idade/DUB) à esquerda, sem corte.
+// Thumbnail de coletânea (gênero/saga) para TV, modelo limpo pedido pelo
+// usuário (foto do card de coleção do cliente): imagem horizontal nítida
+// do filme (backdrop), sem pôster embutido, sem borrão e sem clarear demais.
+// Só os selos de idade/DUB nos cantos inferiores. O véu/texto que o cliente
+// põe sobre "episódios" não é controlável pelo addon; a limpeza vem de não
+// mandar overview nem data no vídeo (ver collectionVideos).
 async function compositeThumbnail(posterBuffer, backdropBuffer, cert, dubbed = false) {
   const sharp = require('sharp');
   const W = 780, H = 439;
-  const poster = await compositePoster(posterBuffer, cert, dubbed);
-  // Intermediários em raw (sem JPEG): uma codificação só no fim corta CPU
-  // e evita perda de qualidade em cascata.
-  const posterCard = await sharp(poster)
-    .resize({ height: H - 36 })
-    .modulate({ brightness: 1.08, saturation: 1.12 })
-    .raw().toBuffer({ resolveWithObject: true });
-  const baseSource = backdropBuffer || poster;
-  const base = sharp(baseSource)
+  const source = backdropBuffer || posterBuffer;
+  const layers = [];
+  if (cert) layers.push({ input: Buffer.from(badgeSvg(cert, 64)), left: 14, top: H - 78 });
+  if (dubbed) layers.push({ input: Buffer.from(dubBadgeSvg(96, 44)), left: W - 110, top: H - 58 });
+  return sharp(source)
     .resize(W, H, { fit: 'cover' })
-    .modulate({ brightness: backdropBuffer ? 1.22 : 1.25, saturation: 1.15 });
-  if (backdropBuffer) base.blur(1.2); else base.blur(8);
-  return base
-    .composite([{ input: posterCard.data, raw: posterCard.info, left: 28, top: 18 }])
-    .jpeg({ quality: 78, mozjpeg: true }).toBuffer();
+    .modulate({ brightness: 1.04, saturation: 1.06 })
+    .composite(layers)
+    .jpeg({ quality: 80, mozjpeg: true }).toBuffer();
 }
 
 // URL da thumbnail horizontal a partir do meta do filme (pôster selado +
@@ -655,7 +650,7 @@ function collectionThumbnail(film) {
   const sealed = poster.match(/^(https?:\/\/[^/]+)\/poster\/(L|6|10|12|14|16|18|dub)(?:-(dub))?\/w342\/([\w.-]+\.jpg)$/);
   if (sealed && backdropFile) {
     const badge = sealed[3] ? `${sealed[2]}-dub` : sealed[2];
-    return `${sealed[1]}/thumb/${badge}/${sealed[4]}/${backdropFile}`;
+    return `${sealed[1]}/thumb2/${badge}/${sealed[4]}/${backdropFile}`;
   }
   return poster || undefined;
 }
@@ -770,7 +765,7 @@ async function buildMetas(type, results, key, origin, fetchImpl, fallbackCert = 
       poster: posterUrl(origin, cert, dubbed, item.poster_path),
       posterShape: 'poster',
       background: item.backdrop_path ? `https://image.tmdb.org/t/p/w780${item.backdrop_path}` : undefined,
-      thumbLandscape: item.backdrop_path ? `${origin}/thumb/${badge}${item.poster_path}${item.backdrop_path}` : undefined,
+      thumbLandscape: item.backdrop_path ? `${origin}/thumb2/${badge}${item.poster_path}${item.backdrop_path}` : undefined,
       releaseInfo: date ? date.slice(0, 4) : undefined,
       description: item.overview || undefined
     });
@@ -2462,7 +2457,7 @@ async function getCollections(skip, key, origin, fetchImpl = fetch) {
     const found = await jsonFetch(tmdbUrl('/search/collection', key, { query: saga.query, language: 'pt-BR' }), fetchImpl).catch(() => null);
     const collection = (found?.results || []).find(item => item.name?.toLowerCase().includes(saga.query.toLowerCase())) || (found?.results || [])[0];
     metas.push({
-      id: `colecao2:${id.replace('classificacao-saga-', '')}`,
+      id: `colecao3:${id.replace('classificacao-saga-', '')}`,
       type: 'series',
       name: `Saga ${saga.name}`,
       poster: collection?.poster_path ? `https://image.tmdb.org/t/p/w500${collection.poster_path}` : undefined,
@@ -2474,29 +2469,37 @@ async function getCollections(skip, key, origin, fetchImpl = fetch) {
   return metas;
 }
 
+
+// Vídeos da coletânea no formato mais limpo que o protocolo permite:
+// título com ano, SEM overview (sinopse por cima do card poluía a TV) e
+// SEM released (a data falsa de 1º de janeiro virava "31 de dezembro do
+// ano anterior" no fuso local). O cliente ainda rotula como episódio —
+// isso é do cliente, não há campo de coleção no protocolo Stremio.
+function collectionVideos(films) {
+  return films.map((film, index) => ({
+    id: film.id,
+    title: film.releaseInfo ? `${film.name} (${film.releaseInfo})` : film.name,
+    season: 1,
+    episode: index + 1,
+    thumbnail: collectionThumbnail(film),
+    available: true
+  }));
+}
+
 async function getCollectionMeta(slug, key, origin, fetchImpl = fetch) {
   const entry = Object.entries(SAGAS).find(([id]) => id.replace('classificacao-saga-', '') === slug);
   if (!entry) return null;
   const [, saga] = entry;
   const films = await getSaga(saga, key, origin, fetchImpl);
   return {
-    id: `colecao2:${slug}`,
+    id: `colecao3:${slug}`,
     type: 'series',
     name: `Saga ${saga.name}`,
     poster: films[0]?.poster?.replace('/w342/', '/w500/'),
     posterShape: 'poster',
     background: films[0]?.background?.replace('/w780/', '/w1280/'),
     description: `Coletânea completa da saga ${saga.name}: ${films.length} filmes em ordem de lançamento, com selo de classificação indicativa no pôster.`,
-    videos: films.map((film, index) => ({
-      id: film.id,
-      title: film.name,
-      season: 1,
-      episode: index + 1,
-      released: film.releaseInfo ? `${film.releaseInfo}-01-01T00:00:00.000Z` : undefined,
-      thumbnail: collectionThumbnail(film),
-      overview: film.description,
-      available: true
-    }))
+    videos: collectionVideos(films)
   };
 }
 
@@ -3017,7 +3020,7 @@ async function getGenres(skip, key, origin, fetchImpl = fetch) {
   const metas = await Promise.all(slice.map(async ([slug, genre]) => {
     const films = await getGenreFilms(slug, key, origin, fetchImpl);
     return {
-      id: `genero2:${slug}`,
+      id: `genero3:${slug}`,
       type: 'series',
       name: genre.name,
       poster: films[0]?.poster?.replace('/w342/', '/w500/'),
@@ -3060,23 +3063,14 @@ async function getGenreMeta(slug, key, origin, fetchImpl = fetch) {
   if (!genre) return null;
   const films = await getGenreFilms(slug, key, origin, fetchImpl);
   return {
-    id: `genero2:${slug}`,
+    id: `genero3:${slug}`,
     type: 'series',
     name: genre.name,
     poster: films[0]?.poster?.replace('/w342/', '/w500/'),
     posterShape: 'poster',
     background: films[0]?.background?.replace('/w780/', '/w1280/'),
     description: `Coletânea de ${genre.name.toLowerCase()}: os mais famosos primeiro, com selo de classificação indicativa no pôster.`,
-    videos: films.map((film, index) => ({
-      id: film.id,
-      title: film.name,
-      season: 1,
-      episode: index + 1,
-      released: film.releaseInfo ? `${film.releaseInfo}-01-01T00:00:00.000Z` : undefined,
-      thumbnail: collectionThumbnail(film),
-      overview: film.description,
-      available: true
-    }))
+    videos: collectionVideos(films)
   };
 }
 
@@ -3094,8 +3088,8 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
     return getCatalog(type, target, '0', key, origin, fetchImpl);
   }
   if (SOAP_NETWORKS[catalogId]) return getSoapByNetwork(SOAP_NETWORKS[catalogId], skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-colecoes-v2' || catalogId === 'classificacao-colecoes') return getCollections(skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-generos-v3' || catalogId === 'classificacao-generos-v2') return getGenres(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-colecoes-v3' || catalogId === 'classificacao-colecoes-v2' || catalogId === 'classificacao-colecoes') return getCollections(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-generos-v4' || catalogId === 'classificacao-generos-v3' || catalogId === 'classificacao-generos-v2') return getGenres(skip, key, origin, fetchImpl);
   if (PINNED_CATALOGS[catalogId]) return getPinned(catalogId, skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-novelas-estrangeiras-dubladas') return getForeignSoaps(skip, key, origin, fetchImpl);
   if (SAGAS[catalogId]) return getSaga(SAGAS[catalogId], key, origin, fetchImpl);
@@ -3392,12 +3386,12 @@ async function handler(req, res) {
     res.setHeader('Cache-Control', CACHE_IMAGE);
     return res.end(LOGO_SVG);
   }
-  const thumbMatch = path.match(/^\/thumb\/(L|6|10|12|14|16|18|dub|none)(?:-(dub))?(\/[\w.-]+\.jpg)(\/[\w.-]+\.jpg)$/);
+  const thumbMatch = path.match(/^\/thumb2?\/(L|6|10|12|14|16|18|dub|none)(?:-(dub))?(\/[\w.-]+\.jpg)(\/[\w.-]+\.jpg)$/);
   if (thumbMatch) {
     try {
       const [posterRes, backdropRes] = await Promise.all([
         fetch(`https://image.tmdb.org/t/p/w342${thumbMatch[3]}`, { signal: AbortSignal.timeout(10000) }),
-        fetch(`https://image.tmdb.org/t/p/w500${thumbMatch[4]}`, { signal: AbortSignal.timeout(10000) }).catch(() => null)
+        fetch(`https://image.tmdb.org/t/p/w780${thumbMatch[4]}`, { signal: AbortSignal.timeout(10000) }).catch(() => null)
       ]);
       if (!posterRes.ok) return send(res, 502, { error: 'Pôster indisponível' });
       const posterBuffer = Buffer.from(await posterRes.arrayBuffer());
@@ -3433,8 +3427,8 @@ async function handler(req, res) {
   }
   const catalogMatch = path.match(/^\/catalog\/(movie|series)\/([\w-]+)(?:\/(skip|search|genre)=([^/]+))?\.json$/);
   const match = path.match(/^\/meta\/(movie|series)\/(tt\d+)\.json$/);
-  const collectionMatch = path.match(/^\/meta\/series\/colecao2?:([\w-]+)\.json$/);
-  const genreMatch = path.match(/^\/meta\/series\/genero2?:([\w-]+)\.json$/);
+  const collectionMatch = path.match(/^\/meta\/series\/colecao[23]?:([\w-]+)\.json$/);
+  const genreMatch = path.match(/^\/meta\/series\/genero[23]?:([\w-]+)\.json$/);
   if (!catalogMatch && !match && !collectionMatch && !genreMatch) return send(res, 404, { error: 'Rota não encontrada' });
   if (!process.env.TMDB_API_KEY) return send(res, 503, { error: 'TMDB_API_KEY não configurada no servidor' });
   if (catalogMatch) {
@@ -3487,6 +3481,7 @@ module.exports.badgeSvg = badgeSvg;
 module.exports.compositePoster = compositePoster;
 module.exports.compositeThumbnail = compositeThumbnail;
 module.exports.collectionThumbnail = collectionThumbnail;
+module.exports.collectionVideos = collectionVideos;
 module.exports.manifest = manifest;
 module.exports.manifestPublic = manifestPublic;
 module.exports.accessStats = accessStats;
