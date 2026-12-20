@@ -1,1 +1,91 @@
-{"headers":[{"headers":[{"key":"Cache-Control","value":"public, max-age=3600, s-maxage=21600, stale-while-revalidate=86400"}],"source":"/catalog/(.*)"},{"headers":[{"key":"Cache-Control","value":"public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400"}],"source":"/meta/(.*)"},{"headers":[{"key":"Cache-Control","value":"public, max-age=604800, s-maxage=604800, immutable"}],"source":"/poster/(.*)"}],"rewrites":[{"destination":"/api/index","source":"/(.*)"}]}
+{
+  "headers": [
+    {
+      "source": "/catalog/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600, s-maxage=43200, stale-while-revalidate=604800"
+        }
+      ]
+    },
+    {
+      "source": "/publico/catalog/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600, s-maxage=43200, stale-while-revalidate=604800"
+        }
+      ]
+    },
+    {
+      "source": "/meta/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600, s-maxage=259200, stale-while-revalidate=604800"
+        }
+      ]
+    },
+    {
+      "source": "/publico/meta/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600, s-maxage=259200, stale-while-revalidate=604800"
+        }
+      ]
+    },
+    {
+      "source": "/poster/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=2592000, s-maxage=2592000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/thumb/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=2592000, s-maxage=2592000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/manifest.json",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400"
+        }
+      ]
+    },
+    {
+      "source": "/publico/manifest.json",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400"
+        }
+      ]
+    },
+    {
+      "source": "/logo.svg",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=2592000, s-maxage=2592000, immutable"
+        }
+      ]
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/api/index"
+    }
+  ]
+}

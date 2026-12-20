@@ -104,7 +104,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.40.0',
+  version: '4.40.1',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -267,10 +267,45 @@ const CONTENT_KEYWORDS = {
   'bullying': 'bullying'
 };
 
+// Cache em memória das respostas JSON externas (TMDB/Cinemeta) + dedupe de
+// pedidos simultâneos idênticos: corta CPU e chamadas repetidas quando o
+// CDN da Vercel erra (miss) em regiões diferentes e vários catálogos pedem
+// a mesma página do TMDB. Só vale para a rede real — fetch injetado (testes)
+// nunca é cacheado. A chave nunca guarda a api_key.
+const jsonCache = new Map();
+const jsonInFlight = new Map();
+const JSON_CACHE_MAX = 600;
+
+function jsonCacheTtl(url) {
+  if (url.includes('v3-cinemeta.strem.io')) return 24 * 60 * 60 * 1000;
+  if (/\/(discover|search)\//.test(url)) return 6 * 60 * 60 * 1000;
+  if (/\/(find|collection|keyword)(\/|\?)/.test(url) || url.includes('/search/keyword')) return 7 * 24 * 60 * 60 * 1000;
+  if (/\/(movie|tv)\/\d+/.test(url)) return 24 * 60 * 60 * 1000;
+  return 0;
+}
+
 async function jsonFetch(url, fetchImpl = fetch) {
-  const response = await fetchImpl(url, { signal: AbortSignal.timeout(10000) });
-  if (!response.ok) throw new UpstreamError(`Serviço externo retornou HTTP ${response.status}`);
-  return response.json();
+  const ttl = fetchImpl === fetch ? jsonCacheTtl(String(url)) : 0;
+  const cacheKey = ttl ? String(url).replace(/([?&])api_key=[^&]+/, '$1') : '';
+  if (ttl) {
+    const cached = jsonCache.get(cacheKey);
+    if (cached && Date.now() - cached.at < ttl) return cached.value;
+    const pending = jsonInFlight.get(cacheKey);
+    if (pending) return pending;
+  }
+  const request = (async () => {
+    const response = await fetchImpl(url, { signal: AbortSignal.timeout(10000) });
+    if (!response.ok) throw new UpstreamError(`Serviço externo retornou HTTP ${response.status}`);
+    return response.json();
+  })();
+  if (ttl) {
+    jsonInFlight.set(cacheKey, request);
+    request.then(value => {
+      if (jsonCache.size >= JSON_CACHE_MAX) jsonCache.delete(jsonCache.keys().next().value);
+      jsonCache.set(cacheKey, { at: Date.now(), value });
+    }).catch(() => {}).finally(() => jsonInFlight.delete(cacheKey));
+  }
+  return request;
 }
 
 function tmdbUrl(path, key, extra = {}) {
@@ -566,7 +601,7 @@ async function compositePoster(imageBuffer, cert, dubbed = false) {
     const dubH = Math.max(34, Math.round(badgeSize * 0.55));
     layers.push({ input: Buffer.from(dubBadgeSvg(dubW, dubH)), left: Math.max(0, width - dubW - 10), top: Math.max(0, height - dubH - 10) });
   }
-  return image.composite(layers).jpeg({ quality: 85 }).toBuffer();
+  return image.composite(layers).jpeg({ quality: 80, mozjpeg: true }).toBuffer();
 }
 
 // Sinal de dublagem já usado nas fileiras Dublado: streaming (flatrate) no
@@ -595,28 +630,20 @@ async function compositeThumbnail(posterBuffer, backdropBuffer, cert, dubbed = f
   const sharp = require('sharp');
   const W = 780, H = 439;
   const poster = await compositePoster(posterBuffer, cert, dubbed);
+  // Intermediários em raw (sem JPEG): uma codificação só no fim corta CPU
+  // e evita perda de qualidade em cascata.
   const posterCard = await sharp(poster)
     .resize({ height: H - 36 })
     .modulate({ brightness: 1.08, saturation: 1.12 })
-    .jpeg({ quality: 88 }).toBuffer();
-  const cardMeta = await sharp(posterCard).metadata();
-  let base;
-  if (backdropBuffer) {
-    base = await sharp(backdropBuffer)
-      .resize(W, H, { fit: 'cover' })
-      .modulate({ brightness: 1.22, saturation: 1.15 })
-      .blur(1.2)
-      .jpeg({ quality: 85 }).toBuffer();
-  } else {
-    base = await sharp(poster)
-      .resize(W, H, { fit: 'cover' })
-      .modulate({ brightness: 1.25, saturation: 1.15 })
-      .blur(8)
-      .jpeg({ quality: 85 }).toBuffer();
-  }
-  return sharp(base)
-    .composite([{ input: posterCard, left: 28, top: 18 }])
-    .jpeg({ quality: 86 }).toBuffer();
+    .raw().toBuffer({ resolveWithObject: true });
+  const baseSource = backdropBuffer || poster;
+  const base = sharp(baseSource)
+    .resize(W, H, { fit: 'cover' })
+    .modulate({ brightness: backdropBuffer ? 1.22 : 1.25, saturation: 1.15 });
+  if (backdropBuffer) base.blur(1.2); else base.blur(8);
+  return base
+    .composite([{ input: posterCard.data, raw: posterCard.info, left: 28, top: 18 }])
+    .jpeg({ quality: 78, mozjpeg: true }).toBuffer();
 }
 
 // URL da thumbnail horizontal a partir do meta do filme (pôster selado +
@@ -3258,6 +3285,9 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
 
 function send(res, status, value) {
   res.statusCode = status;
+  if (status === 404 && !res.getHeader('Cache-Control')) {
+    res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300');
+  }
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
@@ -3334,21 +3364,32 @@ function countAccess(path, req) {
   if (req) countUniqueUser(req, day);
 }
 
+// Cache pensado para o plano Hobby da Vercel: CDN segura a resposta o
+// máximo seguro (s-maxage + stale-while-revalidate) e o navegador/cliente
+// também (max-age), então a função só roda na revalidação. Pôster e
+// thumbnail têm URL determinística (arquivo + selo): immutable por 30 dias.
+// Catálogo muda devagar (popularidade): 12h de CDN. Meta: 3 dias (onde
+// assistir pode mudar). Manifesto: 1h, para versão nova aparecer logo.
+const CACHE_MANIFEST = 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400';
+const CACHE_CATALOG = 'public, max-age=3600, s-maxage=43200, stale-while-revalidate=604800';
+const CACHE_META = 'public, max-age=3600, s-maxage=259200, stale-while-revalidate=604800';
+const CACHE_IMAGE = 'public, max-age=2592000, s-maxage=2592000, immutable';
+
 async function handler(req, res) {
   if (req.method === 'OPTIONS') return send(res, 204, null);
   if (req.method !== 'GET') return send(res, 405, { error: 'Método não permitido' });
   const rawPath = new URL(req.url, 'http://localhost').pathname;
-  if (rawPath === '/stats.json') return send(res, 200, accessStats);
+  if (rawPath === '/stats.json') { res.setHeader('Cache-Control', 'no-store'); return send(res, 200, accessStats); }
   countAccess(rawPath, req);
-  if (rawPath === '/publico' || rawPath === '/publico/' || rawPath === '/publico/manifest.json') return send(res, 200, manifestPublic);
+  if (rawPath === '/publico' || rawPath === '/publico/' || rawPath === '/publico/manifest.json') { res.setHeader('Cache-Control', CACHE_MANIFEST); return send(res, 200, manifestPublic); }
   const path = decodeURIComponent(rawPath.replace(/^\/publico(?=\/)/, ''));
   if (rawPath.startsWith('/publico/') && path.includes('erotic')) return send(res, 404, { error: 'Rota não encontrada' });
-  if (path === '/' || path === '/manifest.json') return send(res, 200, manifest);
+  if (path === '/' || path === '/manifest.json') { res.setHeader('Cache-Control', CACHE_MANIFEST); return send(res, 200, manifest); }
   if (path === '/logo.svg') {
     res.statusCode = 200;
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Content-Type', 'image/svg+xml');
-    res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
+    res.setHeader('Cache-Control', CACHE_IMAGE);
     return res.end(LOGO_SVG);
   }
   const thumbMatch = path.match(/^\/thumb\/(L|6|10|12|14|16|18|dub|none)(?:-(dub))?(\/[\w.-]+\.jpg)(\/[\w.-]+\.jpg)$/);
@@ -3356,7 +3397,7 @@ async function handler(req, res) {
     try {
       const [posterRes, backdropRes] = await Promise.all([
         fetch(`https://image.tmdb.org/t/p/w342${thumbMatch[3]}`, { signal: AbortSignal.timeout(10000) }),
-        fetch(`https://image.tmdb.org/t/p/w780${thumbMatch[4]}`, { signal: AbortSignal.timeout(10000) }).catch(() => null)
+        fetch(`https://image.tmdb.org/t/p/w500${thumbMatch[4]}`, { signal: AbortSignal.timeout(10000) }).catch(() => null)
       ]);
       if (!posterRes.ok) return send(res, 502, { error: 'Pôster indisponível' });
       const posterBuffer = Buffer.from(await posterRes.arrayBuffer());
@@ -3366,7 +3407,7 @@ async function handler(req, res) {
       res.statusCode = 200;
       res.setHeader('Access-Control-Allow-Origin', '*');
       res.setHeader('Content-Type', 'image/jpeg');
-      res.setHeader('Cache-Control', 'public, max-age=604800');
+      res.setHeader('Cache-Control', CACHE_IMAGE);
       return res.end(output);
     } catch (error) {
       console.error('Falha ao gerar thumbnail:', error.name);
@@ -3383,7 +3424,7 @@ async function handler(req, res) {
       res.statusCode = 200;
       res.setHeader('Access-Control-Allow-Origin', '*');
       res.setHeader('Content-Type', 'image/jpeg');
-      res.setHeader('Cache-Control', 'public, max-age=604800');
+      res.setHeader('Cache-Control', CACHE_IMAGE);
       return res.end(output);
     } catch (error) {
       console.error('Falha ao gerar pôster:', error.name);
@@ -3404,8 +3445,8 @@ async function handler(req, res) {
         ? await getSearch(catalogMatch[1], decodeURIComponent(catalogMatch[4]), process.env.TMDB_API_KEY, origin)
         : await getCatalog(catalogMatch[1], catalogMatch[2], catalogMatch[4], process.env.TMDB_API_KEY, origin);
       if (!metas) return send(res, 404, { error: 'Catálogo não encontrado' });
-      res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=21600, stale-while-revalidate=86400');
-      return send(res, 200, { metas });
+      res.setHeader('Cache-Control', CACHE_CATALOG);
+      return send(res, 200, { metas: metas.map(({ thumbLandscape, ...meta }) => meta) });
     } catch (error) {
       console.error('Falha ao consultar catálogo:', error instanceof UpstreamError ? error.message : error.name);
       return send(res, 502, { error: 'Não foi possível consultar o catálogo. Tente novamente.' });
@@ -3420,7 +3461,7 @@ async function handler(req, res) {
         ? await getGenreMeta(genreMatch[1], process.env.TMDB_API_KEY, origin)
         : await getMeta(match[1], match[2], process.env.TMDB_API_KEY);
     if (!meta) return send(res, 404, { error: 'Título não encontrado no TMDB' });
-    res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400');
+    res.setHeader('Cache-Control', CACHE_META);
     return send(res, 200, { meta });
   } catch (error) {
     // Never log request URLs: TMDB credentials are in the query string.
