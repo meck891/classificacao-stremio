@@ -104,7 +104,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.42.4',
+  version: '4.42.5',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -284,7 +284,7 @@ function jsonCacheTtl(url) {
   return 0;
 }
 
-const UPSTREAM_MAX_CONCURRENT = 24;
+const UPSTREAM_MAX_CONCURRENT = 40;
 let upstreamActive = 0;
 const upstreamWaiters = [];
 function acquireUpstreamSlot() {
