@@ -104,7 +104,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.42.6',
+  version: '4.42.7',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -274,7 +274,7 @@ const CONTENT_KEYWORDS = {
 // nunca é cacheado. A chave nunca guarda a api_key.
 const jsonCache = new Map();
 const jsonInFlight = new Map();
-const JSON_CACHE_MAX = 1200;
+const JSON_CACHE_MAX = 400;
 
 function jsonCacheTtl(url) {
   if (url.includes('v3-cinemeta.strem.io')) return 24 * 60 * 60 * 1000;
@@ -752,7 +752,7 @@ async function getEroticClassics(key, origin, fetchImpl) {
 // para o mesmo filme/série entre fileiras e usuários.
 const detailCache = new Map();
 const DETAIL_CACHE_TTL = 24 * 60 * 60 * 1000;
-const DETAIL_CACHE_MAX = 5000;
+const DETAIL_CACHE_MAX = 800;
 
 async function fetchDetail(kind, id, append, key, fetchImpl) {
   const cacheKey = `${kind}:${id}`;
@@ -3440,7 +3440,7 @@ async function cachedResponse(key, ttl, builder, shouldCache = value => Boolean(
 // composto do zero, disputando a única CPU com os catálogos.
 const imageCache = new Map();
 const imageInFlight = new Map();
-const IMAGE_CACHE_MAX = 300;
+const IMAGE_CACHE_MAX = 150;
 const SHARP_MAX_CONCURRENT = 4;
 let sharpActive = 0;
 const sharpWaiters = [];
@@ -3618,31 +3618,13 @@ if (require.main === module) {
   const port = Number(process.env.PORT) || 3000;
   http.createServer(handler).listen(port, () => console.log(`Addon disponível em http://localhost:${port}/manifest.json`));
 
-  // Espelho Render free: sem CDN, fileira fria demora e a instância dorme
-  // após 15 min sem tráfego. Aquecimento GENTIL após a subida: uma fileira
-  // principal por vez, com pausa longa entre elas, abortando se a memória
-  // subir (pré-aquecimento agressivo já derrubou a instância com 503).
+  // Espelho Render free: a instância dorme após 15 min sem tráfego.
   // Keep-alive só no horário de uso (06h-23h America/Boa_Vista): ~17h/dia
   // fica bem abaixo das 750h/mês do free; de madrugada dorme de propósito.
+  // SEM aquecimento na subida: mesmo gentil, somado ao tráfego real e aos
+  // caches em memória, derrubou a instância (503) nos 512MB do free.
   const selfUrl = process.env.RENDER_EXTERNAL_URL;
   if (selfUrl) {
-    const warmRows = [
-      'series/classificacao-generos-v4', 'movie/classificacao-livre-v2',
-      'movie/classificacao-10-v2', 'movie/classificacao-12-v2',
-      'movie/classificacao-14-v2', 'movie/classificacao-16-v2',
-      'movie/classificacao-18-v2', 'movie/classificacao-dublado-ptbr',
-      'movie/classificacao-dublado-familia-12-v3',
-      'movie/classificacao-sessao-da-tarde', 'movie/classificacao-cinema-em-casa-v3',
-      'series/classificacao-colecoes-v3'
-    ];
-    (async () => {
-      await new Promise(r => setTimeout(r, 25000));
-      for (const row of warmRows) {
-        if (process.memoryUsage().rss > 380 * 1024 * 1024) break;
-        try { await fetch(`${selfUrl}/catalog/${row}.json`, { signal: AbortSignal.timeout(60000) }); } catch {}
-        await new Promise(r => setTimeout(r, 8000));
-      }
-    })();
     setInterval(() => {
       const hour = Number(new Intl.DateTimeFormat('en-US', { hour: 'numeric', hour12: false, timeZone: 'America/Boa_Vista' }).format(new Date()));
       if (hour >= 6 && hour < 23) fetch(`${selfUrl}/manifest.json`, { signal: AbortSignal.timeout(30000) }).catch(() => {});
