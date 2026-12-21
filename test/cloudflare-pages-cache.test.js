@@ -1,0 +1,99 @@
+// Testes da Pages Function de cache (cloudflare-pages/functions/_lib/cache.js)
+// com mocks da Cache API e da origem (Render). Rodam em `node --test`.
+import { test, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { handle } from '../cloudflare-pages/functions/_lib/cache.js';
+
+const BASE = 'https://classificacao-indicativa.pages.dev';
+let store, originCalls, originResponder, pending;
+
+function ctx() {
+  return { waitUntil(p) { pending.push(Promise.resolve(p)); } };
+}
+async function settle() { await Promise.all(pending.splice(0)); }
+function req(path) { return new Request(BASE + path); }
+
+beforeEach(() => {
+  store = new Map(); originCalls = []; pending = [];
+  globalThis.caches = {
+    default: {
+      async match(key) {
+        const hit = store.get(key.url);
+        return hit ? hit.clone() : undefined;
+      },
+      async put(key, res) { store.set(key.url, res.clone()); },
+    },
+  };
+  originResponder = () => new Response(
+    JSON.stringify({ metas: [{ id: 'tt1', poster: 'https://classificacao-stremio.onrender.com/poster/12/x.jpg' }] }),
+    { status: 200, headers: { 'Content-Type': 'application/json' } });
+  globalThis.fetch = async (url) => { originCalls.push(String(url)); return originResponder(String(url)); };
+});
+
+test('MISS na primeira, HIT na segunda, pôster reescrito pro pages.dev', async () => {
+  const r1 = await handle(req('/catalog/movie/x.json'), ctx()); await settle();
+  assert.equal(r1.headers.get('X-Cache'), 'MISS');
+  const body = await r1.text();
+  assert.ok(body.includes(BASE + '/poster/12/x.jpg'), body);
+  assert.ok(!body.includes('onrender.com'));
+  const r2 = await handle(req('/catalog/movie/x.json'), ctx()); await settle();
+  assert.equal(r2.headers.get('X-Cache'), 'HIT');
+  assert.equal(originCalls.length, 1);
+});
+
+test('manifest cacheia; stats passa direto sem cache', async () => {
+  originResponder = (url) => new Response(JSON.stringify({ ok: url }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  await handle(req('/manifest.json'), ctx()); await settle();
+  const r = await handle(req('/manifest.json'), ctx()); await settle();
+  assert.equal(r.headers.get('X-Cache'), 'HIT');
+  const s1 = await handle(req('/stats.json'), ctx()); await settle();
+  const s2 = await handle(req('/stats.json'), ctx()); await settle();
+  assert.equal(s1.headers.get('Cache-Control'), 'no-store');
+  assert.equal(originCalls.filter(u => u.includes('stats')).length, 2);
+});
+
+test('catálogo vazio e erro não cacheiam', async () => {
+  originResponder = () => new Response(JSON.stringify({ metas: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  const r1 = await handle(req('/catalog/movie/vazio.json'), ctx()); await settle();
+  assert.equal(r1.headers.get('X-Cache'), 'BYPASS');
+  originResponder = () => new Response('erro', { status: 502 });
+  const r2 = await handle(req('/catalog/movie/erro.json'), ctx()); await settle();
+  assert.equal(r2.status, 502);
+  assert.equal(store.size, 0);
+});
+
+test('vencido serve STALE e revalida em segundo plano', async () => {
+  await handle(req('/catalog/movie/x.json'), ctx()); await settle();
+  const key = BASE + '/catalog/movie/x.json';
+  const old = store.get(key);
+  const aged = new Response(await old.text(), old);
+  aged.headers.set('X-Worker-Cached-At', String(Date.now() - 13 * 3600 * 1000)); // >12h fresco, <7d velho
+  store.set(key, aged);
+  const r = await handle(req('/catalog/movie/x.json'), ctx());
+  assert.equal(r.headers.get('X-Cache'), 'STALE');
+  await settle();
+  assert.equal(originCalls.length, 2);
+  const r2 = await handle(req('/catalog/movie/x.json'), ctx()); await settle();
+  assert.equal(r2.headers.get('X-Cache'), 'HIT');
+});
+
+test('origem fora com cópia guardada serve STALE-ERROR; sem cópia, 502', async () => {
+  await handle(req('/catalog/movie/x.json'), ctx()); await settle();
+  const key = BASE + '/catalog/movie/x.json';
+  const old = store.get(key);
+  const aged = new Response(await old.text(), old);
+  aged.headers.set('X-Worker-Cached-At', String(Date.now() - 8 * 86400 * 1000)); // além do velho
+  store.set(key, aged);
+  globalThis.fetch = async () => { throw new Error('down'); };
+  const r = await handle(req('/catalog/movie/x.json'), ctx()); await settle();
+  assert.equal(r.headers.get('X-Cache'), 'STALE-ERROR');
+  const r2 = await handle(req('/catalog/movie/sem-copia.json'), ctx()); await settle();
+  assert.equal(r2.status, 502);
+});
+
+test('OPTIONS responde CORS sem ir à origem', async () => {
+  const r = await handle(new Request(BASE + '/manifest.json', { method: 'OPTIONS' }), ctx());
+  assert.equal(r.status, 204);
+  assert.equal(r.headers.get('Access-Control-Allow-Origin'), '*');
+  assert.equal(originCalls.length, 0);
+});

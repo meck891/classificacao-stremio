@@ -1,5 +1,10 @@
 # Cache na frente do Render (Cloudflare Worker)
 
+> **Aviso (21/12/2026):** este Worker em `*.workers.dev` responde, mas a
+> Cache API é no-op nesse domínio (`X-Cache` sempre `MISS`). O caminho
+> oficial agora é o Pages: ver `../cloudflare-pages/README.md`. Este arquivo
+> fica só como referência da lógica.
+
 O addon roda no Render gratuito, que satura quando a home pede dezenas de
 fileiras e pôsteres em paralelo. Este Worker (plano free da Cloudflare)
 guarda as respostas prontas e responde por elas; o Render só é acionado
