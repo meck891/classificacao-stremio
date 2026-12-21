@@ -72,13 +72,14 @@ pôster.
 
 ## Como instalar
 
-1. Copie o link do addon (endereço principal, no Render):
-   - Versão pública: `https://classificacao-stremio.onrender.com/publico/manifest.json`
-   - Versão completa (18+): `https://classificacao-stremio.onrender.com/manifest.json`
+1. Copie o link do addon (endereço principal, com cache na Cloudflare):
+   - Versão pública: `https://classificacao-stremio.pages.dev/publico/manifest.json`
+   - Versão completa (18+): `https://classificacao-stremio.pages.dev/manifest.json`
 
-   > O endereço antigo na Vercel (`classificacao-stremio.vercel.app`) pode
-   > pausar por limite do plano gratuito. Se você instalou por ele e o
-   > addon parar de carregar, reinstale por um dos links acima.
+   > Os endereços no Render (`classificacao-stremio.onrender.com`) e na
+   > Vercel (`classificacao-stremio.vercel.app`) são reserva e podem ficar
+   > lentos ou pausar por limite do plano gratuito. Se você instalou por
+   > um deles, reinstale por um dos links acima.
 2. No Stremio ou no Nuvio, abra a área de addons e escolha instalar por
    link/URL.
 3. Cole o link copiado e confirme a instalação.
