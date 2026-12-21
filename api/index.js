@@ -104,7 +104,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.42.2',
+  version: '4.42.3',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -274,7 +274,7 @@ const CONTENT_KEYWORDS = {
 // nunca é cacheado. A chave nunca guarda a api_key.
 const jsonCache = new Map();
 const jsonInFlight = new Map();
-const JSON_CACHE_MAX = 3000;
+const JSON_CACHE_MAX = 1200;
 
 function jsonCacheTtl(url) {
   if (url.includes('v3-cinemeta.strem.io')) return 24 * 60 * 60 * 1000;
@@ -284,7 +284,7 @@ function jsonCacheTtl(url) {
   return 0;
 }
 
-const UPSTREAM_MAX_CONCURRENT = 32;
+const UPSTREAM_MAX_CONCURRENT = 24;
 let upstreamActive = 0;
 const upstreamWaiters = [];
 function acquireUpstreamSlot() {
@@ -3425,7 +3425,7 @@ async function cachedResponse(key, ttl, builder, shouldCache = value => Boolean(
 // composto do zero, disputando a única CPU com os catálogos.
 const imageCache = new Map();
 const imageInFlight = new Map();
-const IMAGE_CACHE_MAX = 500;
+const IMAGE_CACHE_MAX = 300;
 const SHARP_MAX_CONCURRENT = 4;
 let sharpActive = 0;
 const sharpWaiters = [];
@@ -3465,24 +3465,6 @@ async function catalogBody(type, catalogId, skip, origin) {
     if (!metas) return null;
     return { metas: metas.map(({ thumbLandscape, ...meta }) => meta) };
   }, body => Boolean(body && body.metas.length));
-}
-
-// Pré-aquecimento na subida do servidor próprio (Render): monta a primeira
-// página de cada fileira em segundo plano, poucas por vez, para a primeira
-// abertura do usuário já cair no cache. Na Vercel (serverless) não roda.
-async function warmupCatalogs() {
-  const origin = process.env.RENDER_EXTERNAL_URL;
-  if (!origin || !process.env.TMDB_API_KEY) return;
-  const rows = manifest.catalogs.filter(c => !c.extra?.some(e => e.name === 'search'));
-  let index = 0;
-  async function worker() {
-    while (index < rows.length) {
-      const row = rows[index++];
-      try { await catalogBody(row.type, row.id, undefined, origin); } catch { /* tenta na próxima abertura */ }
-    }
-  }
-  await Promise.all([worker(), worker(), worker()]);
-  console.log(`Pré-aquecimento concluído: ${rows.length} fileiras em cache.`);
 }
 
 async function handler(req, res) {
@@ -3619,8 +3601,5 @@ module.exports.statsDay = statsDay;
 
 if (require.main === module) {
   const port = Number(process.env.PORT) || 3000;
-  http.createServer(handler).listen(port, () => {
-    console.log(`Addon disponível em http://localhost:${port}/manifest.json`);
-    warmupCatalogs().catch(() => {});
-  });
+  http.createServer(handler).listen(port, () => console.log(`Addon disponível em http://localhost:${port}/manifest.json`));
 }
