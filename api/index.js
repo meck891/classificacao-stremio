@@ -104,7 +104,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.42.3',
+  version: '4.42.4',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -311,9 +311,18 @@ async function jsonFetch(url, fetchImpl = fetch) {
     // abrindo juntas disparavam centenas de pedidos e saturavam tudo.
     await acquireUpstreamSlot();
     try {
-      const response = await fetchImpl(url, { signal: AbortSignal.timeout(8000) });
-      if (!response.ok) throw new UpstreamError(`Serviço externo retornou HTTP ${response.status}`);
-      return await response.json();
+      for (let attempt = 0; ; attempt++) {
+        const response = await fetchImpl(url, { signal: AbortSignal.timeout(6000) });
+        if (response.ok) return await response.json();
+        // TMDB limita rajadas (429): espera curta e tenta de novo uma vez,
+        // em vez de derrubar a fileira inteira com 502.
+        if ((response.status === 429 || response.status >= 500) && attempt < 1) {
+          const retryAfter = Math.min(Number(response.headers?.get?.('retry-after')) || 1, 3);
+          await new Promise(resolve => setTimeout(resolve, retryAfter * 1000));
+          continue;
+        }
+        throw new UpstreamError(`Serviço externo retornou HTTP ${response.status}`);
+      }
     } finally { releaseUpstreamSlot(); }
   })();
   if (ttl) {
@@ -762,10 +771,7 @@ async function buildMetas(type, results, key, origin, fetchImpl, fallbackCert = 
   const append = type === 'movie' ? 'external_ids,release_dates,translations,watch/providers,keywords' : 'external_ids,content_ratings,translations,watch/providers,keywords';
   // Em lotes: coletâneas têm até 100 títulos e disparar todos de uma vez
   // fazia o TMDB derrubar parte das respostas (fileira vinha truncada).
-  const details = [];
-  for (let i = 0; i < results.length; i += 25) {
-    details.push(...await Promise.all(results.slice(i, i + 25).map(item => fetchDetail(kind, item.id, append, key, fetchImpl))));
-  }
+  const details = await Promise.all(results.map(item => fetchDetail(kind, item.id, append, key, fetchImpl)));
   const metas = [];
   results.forEach((item, index) => {
     const detail = details[index];
@@ -3283,11 +3289,19 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
         results.push(item);
       }
     }
-    const metas = await buildMetas(type, results, key, origin, fetchImpl, '',
-      isDubbedFamily ? true : undefined,
-      detail => allowed.has(certificate(detail, type)));
+    // Só busca detalhe até encher os 20 da página: antes eram os 60
+    // candidatos sempre, o triplo de chamadas ao TMDB por fileira de idade.
     const seenIds = new Set();
-    return metas.filter(meta => !seenIds.has(meta.id) && seenIds.add(meta.id)).slice(0, 20);
+    const metas = [];
+    for (let i = 0; i < results.length && metas.length < 20; i += 20) {
+      const chunk = await buildMetas(type, results.slice(i, i + 20), key, origin, fetchImpl, '',
+        isDubbedFamily ? true : undefined,
+        detail => allowed.has(certificate(detail, type)));
+      for (const meta of chunk) {
+        if (!seenIds.has(meta.id)) { seenIds.add(meta.id); metas.push(meta); }
+      }
+    }
+    return metas.slice(0, 20);
   }
   const discover = await jsonFetch(tmdbUrl(`/discover/${kind}`, key, params), fetchImpl);
   const results = (discover.results || []).filter(item => item.poster_path);
