@@ -119,7 +119,7 @@ test('manifesto, rotas e erro de configuração via HTTP', async () => {
   try {
     const man = await (await fetch(`${base}/manifest.json`)).json();
     assert.equal(man.id, manifest.id);
-    assert.equal(man.version, '4.41.0');
+    assert.equal(man.version, '4.42.0');
     assert.equal(man.catalogs.length, 45);
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-cabe-no-tempo'));
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-dublado-familia-12-v3'));
@@ -154,12 +154,12 @@ test('catálogo por idade é faixa exata: só entra o selo da fileira', async ()
   // Fileira 10: Livre e 12 fora, sem faixa fora.
   const metas10 = await getCatalog('movie', 'classificacao-10-v2', 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
   assert.deepEqual(metas10.map(m => m.id), ['tt0000011']);
-  assert.equal(metas10[0].poster, 'https://exemplo.app/poster/10/w342/b.jpg');
+  assert.equal(metas10[0].poster, 'https://exemplo.app/poster/10/w185/b.jpg');
   assert.equal(metas10[0].releaseInfo, '2024');
   // Id antigo "até 12" responde já com faixa exata 12.
   const metas12 = await getCatalog('movie', 'classificacao-ate-12', 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
   assert.deepEqual(metas12.map(m => m.id), ['tt0000012']);
-  assert.equal(metas12[0].poster, 'https://exemplo.app/poster/12/w342/c.jpg');
+  assert.equal(metas12[0].poster, 'https://exemplo.app/poster/12/w185/c.jpg');
 });
 
 test('catálogo desconhecido retorna null', async () => {
@@ -187,7 +187,7 @@ test('catálogo erótico 18+ filtra por palavra-chave e selo 18', async () => {
   };
   const metas = await getCatalog('movie', 'classificacao-eroticos-18-v2', 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
   assert.equal(metas.length, 1);
-  assert.equal(metas[0].poster, 'https://exemplo.app/poster/18/w342/e.jpg');
+  assert.equal(metas[0].poster, 'https://exemplo.app/poster/18/w185/e.jpg');
   // Acervo deduplicado: o mesmo título vindo de várias fontes não repete,
   // e a página seguinte não traz o título de novo.
   assert.equal(new Set(metas.map(meta => meta.id)).size, metas.length);
@@ -204,7 +204,7 @@ test('busca retorna resultados com selo da classificação', async () => {
   };
   const metas = await getSearch('movie', 'filme buscado', 'chave', 'https://exemplo.app', fakeFetch(routes));
   assert.equal(metas.length, 1);
-  assert.equal(metas[0].poster, 'https://exemplo.app/poster/14/w342/s.jpg');
+  assert.equal(metas[0].poster, 'https://exemplo.app/poster/14/w185/s.jpg');
 });
 
 test('catálogo dublado e séries eróticas respondem', async () => {
@@ -220,9 +220,9 @@ test('catálogo dublado e séries eróticas respondem', async () => {
     '/tv/81': { external_ids: { imdb_id: 'tt0000081' }, content_ratings: { results: [{ iso_3166_1: 'BR', rating: '18' }] } }
   };
   const dubbed = await getCatalog('movie', 'classificacao-dublado-ptbr', 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
-  assert.equal(dubbed[0].poster, 'https://exemplo.app/poster/12-dub/w342/d.jpg');
+  assert.equal(dubbed[0].poster, 'https://exemplo.app/poster/12-dub/w185/d.jpg');
   const series = await getCatalog('series', 'classificacao-eroticas-18-v2', 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
-  assert.equal(series[0].poster, 'https://exemplo.app/poster/18/w342/e.jpg');
+  assert.equal(series[0].poster, 'https://exemplo.app/poster/18/w185/e.jpg');
 });
 
 test('versão pública não lista fileiras eróticas', () => {
@@ -274,7 +274,7 @@ test('fileiras novas respondem com selo: cabe no tempo, dublado família e estre
     const metas = await getCatalog('movie', id, 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
     assert.equal(metas.length, 1, id);
     const expected = id === 'classificacao-dublado-familia-12-v3' ? '10-dub' : '10';
-    assert.equal(metas[0].poster, `https://exemplo.app/poster/${expected}/w342/c.jpg`, id);
+    assert.equal(metas[0].poster, `https://exemplo.app/poster/${expected}/w185/c.jpg`, id);
   }
 });
 
@@ -486,7 +486,7 @@ test('coletânea: thumbnail horizontal limpa (backdrop nítido) e vídeos sem si
     'https://exemplo.app/thumb2/12-dub/p.jpg/b.jpg'
   );
   assert.equal(
-    collectionThumbnail({ poster: 'https://exemplo.app/poster/16-dub/w342/p.jpg', background: 'https://image.tmdb.org/t/p/w780/b.jpg' }),
+    collectionThumbnail({ poster: 'https://exemplo.app/poster/16-dub/w185/p.jpg', background: 'https://image.tmdb.org/t/p/w780/b.jpg' }),
     'https://exemplo.app/thumb2/16-dub/p.jpg/b.jpg'
   );
   assert.ok(manifest.idPrefixes.includes('genero2:') && manifest.idPrefixes.includes('colecao2:'));

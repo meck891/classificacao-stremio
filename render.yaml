@@ -1,0 +1,18 @@
+# Espelho gratuito do addon no Render (plano de resgate, 21/12/2026).
+# Deploy: Render Dashboard -> New -> Blueprint -> conectar o repo
+# meck891/classificacao-stremio. A única variável a preencher é
+# TMDB_API_KEY (sync: false = o Render pede o valor na tela, nunca fica
+# gravado no repositório).
+services:
+  - type: web
+    name: classificacao-stremio
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /manifest.json
+    envVars:
+      - key: TMDB_API_KEY
+        sync: false
+      - key: NODE_VERSION
+        value: "20"
