@@ -104,7 +104,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.42.7',
+  version: '4.42.8',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -3043,7 +3043,9 @@ async function getGenres(skip, key, origin, fetchImpl = fetch) {
   const page = Math.floor((Number(skip) || 0) / 20);
   const slice = entries.slice(page * 20, page * 20 + 20);
   const metas = await Promise.all(slice.map(async ([slug, genre]) => {
-    const films = await getGenreFilms(slug, key, origin, fetchImpl);
+    // Catálogo só precisa da capa: montar as 20 coletâneas inteiras
+    // (até 160 detalhes cada) fazia a fileira fria passar de 60s no Render.
+    const films = await getGenreCover(slug, key, origin, fetchImpl);
     return {
       id: `genero3:${slug}`,
       type: 'series',
@@ -3058,6 +3060,29 @@ async function getGenres(skip, key, origin, fetchImpl = fetch) {
 }
 
 const genreCache = new Map();
+const genreCoverCache = new Map();
+
+async function getGenreCover(slug, key, origin, fetchImpl = fetch) {
+  if (genreCache.has(slug)) return genreCache.get(slug);
+  if (genreCoverCache.has(slug)) return genreCoverCache.get(slug);
+  const genre = GENRES[slug];
+  if (!genre) return [];
+  const params = {
+    language: 'pt-BR', region: 'BR', sort_by: 'vote_count.desc',
+    'vote_count.gte': '200', page: '1'
+  };
+  if (genre.genres) params.with_genres = genre.genres;
+  if (genre.voteAverage) params['vote_average.gte'] = genre.voteAverage;
+  if (genre.keywords) {
+    const ids = await resolveKeywords(`genre-${slug}`, genre.keywords, key, fetchImpl);
+    if (ids.length) params.with_keywords = ids.join('|');
+  }
+  const data = await jsonFetch(tmdbUrl('/discover/movie', key, params), fetchImpl).catch(() => null);
+  const results = (data?.results || []).filter(item => item.poster_path).slice(0, 3);
+  const metas = await buildMetas('movie', results, key, origin, fetchImpl);
+  genreCoverCache.set(slug, metas);
+  return metas;
+}
 
 async function getGenreFilms(slug, key, origin, fetchImpl = fetch) {
   if (genreCache.has(slug)) return genreCache.get(slug);
