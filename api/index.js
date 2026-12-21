@@ -104,7 +104,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.42.10',
+  version: '4.42.11',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -2348,78 +2348,113 @@ const SOAP_NETWORKS = {
 
 const soapNetworkCache = {};
 
-async function collectSoapByNetwork(networkKeys, key, origin, fetchImpl) {
+// Novelas por emissora sem varrer 800 detalhes: resolve o ID da rede no
+// TMDB a partir de uma novela-semente conhecida, filtra direto no discover
+// (with_networks, páginas em paralelo) e só busca detalhe (certificado +
+// IMDb) em blocos até encher a página pedida. Antes eram 40 páginas
+// sequenciais x 20 detalhes = 60s+ no Render free.
+const SOAP_NETWORK_SEED = { globo: 'Avenida Brasil', sbt: 'Carrossel', record: 'Os Dez Mandamentos' };
+const soapNetworkIdCache = {};
+
+async function resolveSoapNetworkId(networkKeys, key, fetchImpl) {
+  const cacheKey = networkKeys.join(',');
+  if (soapNetworkIdCache[cacheKey]) return soapNetworkIdCache[cacheKey];
+  const seed = SOAP_NETWORK_SEED[networkKeys[0]];
+  if (!seed) return null;
+  const found = await jsonFetch(tmdbUrl('/search/tv', key, { query: seed, language: 'pt-BR' }), fetchImpl).catch(() => null);
+  const show = (found?.results || [])[0];
+  if (!show) return null;
+  const detail = await jsonFetch(tmdbUrl(`/tv/${show.id}`, key, {}), fetchImpl).catch(() => null);
+  const network = (detail?.networks || []).find(n =>
+    networkKeys.some(k => (n.name || '').toLowerCase().includes(k)));
+  if (network?.id) soapNetworkIdCache[cacheKey] = network.id;
+  return network?.id || null;
+}
+
+async function collectSoapCandidates(networkKeys, key, fetchImpl) {
   const cacheKey = networkKeys.join(',');
   if (soapNetworkCache[cacheKey]) return soapNetworkCache[cacheKey];
-  const collected = [];
-  const seen = new Set();
-  // Duas varreduras: gênero novela e drama longo (muita novela antiga está
-  // cadastrada só como drama). Filtra pela emissora nos detalhes.
+  const networkId = await resolveSoapNetworkId(networkKeys, key, fetchImpl);
   const passes = [
-    { with_genres: '10766', maxPages: 25, minEpisodes: 0 },
-    { with_genres: '18', maxPages: 15, minEpisodes: 40 }
+    { with_genres: '10766', maxPages: 25 },
+    { with_genres: '18', maxPages: 15 }
   ];
-  for (const pass of passes) {
-    for (let discoverPage = 1; discoverPage <= pass.maxPages; discoverPage++) {
-      const discover = await jsonFetch(tmdbUrl('/discover/tv', key, {
-        language: 'pt-BR', region: 'BR', sort_by: 'popularity.desc',
+  const seen = new Set();
+  const candidates = [];
+  await Promise.all(passes.map(async pass => {
+    const params = page => {
+      const base = {
+        language: 'pt-BR', region: 'BR', sort_by: 'first_air_date.asc',
         with_genres: pass.with_genres, with_original_language: 'pt', with_origin_country: 'BR',
-        'vote_count.gte': '0', page: String(discoverPage)
-      }), fetchImpl).catch(() => null);
-      const results = (discover?.results || []).filter(item => item.poster_path && !seen.has(item.id));
-      if (!results.length) break;
-      const details = await Promise.all(results.map(item =>
-        jsonFetch(tmdbUrl(`/tv/${item.id}`, key, { append_to_response: 'external_ids,content_ratings' }), fetchImpl).catch(() => null)
-      ));
-      results.forEach((item, index) => {
-        const detail = details[index];
-        const networks = (detail?.networks || []).map(n => (n.name || '').toLowerCase());
-        if (!networks.some(name => networkKeys.some(k => name.includes(k)))) return;
-        if (pass.minEpisodes && (detail?.number_of_episodes || 0) < pass.minEpisodes) return;
-        const imdbId = detail?.external_ids?.imdb_id;
-        if (!imdbId || seen.has(item.id)) return;
+        'vote_count.gte': '0', page: String(page)
+      };
+      if (networkId) base.with_networks = String(networkId);
+      return base;
+    };
+    const first = await jsonFetch(tmdbUrl('/discover/tv', key, params(1)), fetchImpl).catch(() => null);
+    const totalPages = Math.min(first?.total_pages || 1, pass.maxPages);
+    const rest = await Promise.all(Array.from({ length: totalPages - 1 }, (_, i) =>
+      jsonFetch(tmdbUrl('/discover/tv', key, params(i + 2)), fetchImpl).catch(() => null)));
+    for (const discover of [first, ...rest]) {
+      for (const item of discover?.results || []) {
+        if (!item.poster_path || seen.has(item.id)) continue;
         seen.add(item.id);
-        const cert = certificate(detail, 'series').toUpperCase() || '12';
-        const date = item.first_air_date || '';
-        collected.push({
-          id: imdbId,
-          type: 'series',
-          name: item.name || imdbId,
-          poster: `${origin}/poster/${cert}/w185${item.poster_path}`,
-          posterShape: 'poster',
-          releaseInfo: date ? date.slice(0, 4) : undefined,
-          description: item.overview || undefined
-        });
-      });
+        candidates.push(item);
+      }
     }
-  }
-  soapNetworkCache[cacheKey] = collected;
-  return collected;
+  }));
+  candidates.sort((a, b) => (a.first_air_date || '9999').localeCompare(b.first_air_date || '9999')
+    || (a.name || '').localeCompare(b.name || '', 'pt-BR'));
+  const state = { candidates, metas: [], ids: new Set(), offset: 0, networkId };
+  soapNetworkCache[cacheKey] = state;
+  return state;
 }
 
 async function getSoapByNetwork(networkKeys, skip, key, origin, fetchImpl) {
   const page = Math.floor((Number(skip) || 0) / 20) + 1;
-  let collected = await collectSoapByNetwork(networkKeys, key, origin, fetchImpl);
-  if (networkKeys.includes('globo')) {
+  const state = await collectSoapCandidates(networkKeys, key, fetchImpl);
+  const end = page * 20;
+  // Detalhe só do bloco necessário pra encher a página (certificado/IMDb/
+  // episódios). Sem ID de rede resolvido, o detalhe também filtra emissora.
+  while (state.offset < state.candidates.length && state.metas.length < end) {
+    const chunk = state.candidates.slice(state.offset, state.offset + 40);
+    state.offset += chunk.length;
+    const details = await Promise.all(chunk.map(item =>
+      jsonFetch(tmdbUrl(`/tv/${item.id}`, key, { append_to_response: 'external_ids,content_ratings' }), fetchImpl).catch(() => null)));
+    chunk.forEach((item, index) => {
+      const detail = details[index];
+      if (!detail) return;
+      if (!state.networkId) {
+        const networks = (detail.networks || []).map(n => (n.name || '').toLowerCase());
+        if (!networks.some(name => networkKeys.some(k => name.includes(k)))) return;
+      }
+      const isSoapGenre = (item.genre_ids || []).includes(10766);
+      if (!isSoapGenre && (detail.number_of_episodes || 0) < 40) return;
+      const imdbId = detail.external_ids?.imdb_id;
+      if (!imdbId || state.ids.has(imdbId)) return;
+      state.ids.add(imdbId);
+      const cert = certificate(detail, 'series').toUpperCase() || '12';
+      const date = item.first_air_date || '';
+      state.metas.push({
+        id: imdbId,
+        type: 'series',
+        name: item.name || imdbId,
+        poster: `${origin}/poster/${cert}/w185${item.poster_path}`,
+        posterShape: 'poster',
+        releaseInfo: date ? date.slice(0, 4) : undefined,
+        description: item.overview || undefined
+      });
+    });
+  }
+  let collected = state.metas;
+  if (networkKeys.includes('globo') && page === 1) {
     // Malhação entra separada por ano dentro da fileira da Globo.
     const index = collected.findIndex(meta => meta.name.toLowerCase() === 'malhação');
-    if (index >= 0) {
+    if (index >= 0 && index < 20) {
       const years = await getMalhacao(0, key, origin, fetchImpl);
-      const allYears = [...years];
-      for (let s = 20; ; s += 20) {
-        const more = await getMalhacao(s, key, origin, fetchImpl);
-        if (!more.length) break;
-        allYears.push(...more);
-      }
-      collected = [...collected.slice(0, index), ...allYears, ...collected.slice(index + 1)];
+      collected = [...collected.slice(0, index), ...years, ...collected.slice(index + 1)];
     }
   }
-  // Organiza a fileira por ano, da novela mais antiga para a mais nova.
-  collected = [...collected].sort((a, b) => {
-    const yearA = Number(a.releaseInfo) || 9999;
-    const yearB = Number(b.releaseInfo) || 9999;
-    return yearA - yearB || a.name.localeCompare(b.name, 'pt-BR');
-  });
   return collected.slice((page - 1) * 20, page * 20);
 }
 
@@ -2477,11 +2512,10 @@ async function getCollections(skip, key, origin, fetchImpl = fetch) {
   const entries = Object.entries(SAGAS);
   const page = Math.floor((Number(skip) || 0) / 20);
   const slice = entries.slice(page * 20, page * 20 + 20);
-  const metas = [];
-  for (const [id, saga] of slice) {
+  const metas = await Promise.all(slice.map(async ([id, saga]) => {
     const found = await jsonFetch(tmdbUrl('/search/collection', key, { query: saga.query, language: 'pt-BR' }), fetchImpl).catch(() => null);
     const collection = (found?.results || []).find(item => item.name?.toLowerCase().includes(saga.query.toLowerCase())) || (found?.results || [])[0];
-    metas.push({
+    return {
       id: `colecao3:${id.replace('classificacao-saga-', '')}`,
       type: 'series',
       name: `Saga ${saga.name}`,
@@ -2489,8 +2523,8 @@ async function getCollections(skip, key, origin, fetchImpl = fetch) {
       posterShape: 'poster',
       background: collection?.backdrop_path ? `https://image.tmdb.org/t/p/w1280${collection.backdrop_path}` : undefined,
       description: `Todos os filmes da saga ${saga.name}, em ordem de lançamento. Abra para ver a coletânea completa.`
-    });
-  }
+    };
+  }));
   return metas;
 }
 
@@ -2738,21 +2772,49 @@ const PINNED_CATALOGS = {
 
 const pinnedCache = new Map();
 
-async function getPinned(catalogId, skip, key, origin, fetchImpl = fetch) {
-  if (!pinnedCache.has(catalogId)) {
-    const items = await Promise.all(PINNED_CATALOGS[catalogId].map(async ([title, year]) => {
-      const data = await jsonFetch(tmdbUrl('/search/movie', key, { query: title, year: String(year), language: 'pt-BR' }), fetchImpl).catch(() => null);
-      const results = data?.results || [];
-      return results.find(item => item.poster_path && (item.release_date || '').startsWith(String(year)))
-        || results.find(item => item.poster_path) || null;
-    }));
-    const seen = new Set();
-    const unique = items.filter(item => item && !seen.has(item.id) && seen.add(item.id));
-    pinnedCache.set(catalogId, await buildMetas('movie', unique, key, origin, fetchImpl));
-  }
-  const metas = pinnedCache.get(catalogId);
+// Resolução progressiva das curadorias: antes a fileira inteira (100+
+// buscas + 100+ detalhes) era montada pra servir a primeira página de 20
+// e estourava 60s no Render free, nunca entrando no cache da Cloudflare.
+// Agora resolve em blocos de 20 até encher a página pedida e guarda o
+// progresso em memória; páginas seguintes continuam de onde parou.
+const pinnedProgress = new Map();
+
+async function resolvePinnedChunk(kind, entries, key, origin, fetchImpl, dubbedOverride) {
+  const items = await Promise.all(entries.map(async ([title, year]) => {
+    const params = kind === 'movie'
+      ? { query: title, year: String(year), language: 'pt-BR' }
+      : { query: title, first_air_date_year: String(year), language: 'pt-BR' };
+    const data = await jsonFetch(tmdbUrl(`/search/${kind}`, key, params), fetchImpl).catch(() => null);
+    const results = data?.results || [];
+    const dateField = kind === 'movie' ? 'release_date' : 'first_air_date';
+    return results.find(item => item.poster_path && (item[dateField] || '').startsWith(String(year)))
+      || results.find(item => item.poster_path) || null;
+  }));
+  const seen = new Set();
+  const unique = items.filter(item => item && !seen.has(item.id) && seen.add(item.id));
+  return buildMetas(kind === 'movie' ? 'movie' : 'series', unique, key, origin, fetchImpl, '', dubbedOverride);
+}
+
+async function getPinnedPage(cacheKey, kind, list, skip, key, origin, fetchImpl, dubbedOverride) {
+  let state = pinnedProgress.get(cacheKey);
+  if (!state) { state = { metas: [], ids: new Set(), offset: 0 }; pinnedProgress.set(cacheKey, state); }
   const page = Math.floor((Number(skip) || 0) / 20);
-  return metas.slice(page * 20, page * 20 + 20);
+  const end = (page + 1) * 20;
+  while (state.offset < list.length && state.metas.length < end) {
+    const chunk = list.slice(state.offset, state.offset + 24);
+    state.offset += chunk.length;
+    const metas = await resolvePinnedChunk(kind, chunk, key, origin, fetchImpl, dubbedOverride);
+    for (const meta of metas) {
+      if (state.ids.has(meta.id)) continue;
+      state.ids.add(meta.id);
+      state.metas.push(meta);
+    }
+  }
+  return state.metas.slice(page * 20, end);
+}
+
+async function getPinned(catalogId, skip, key, origin, fetchImpl = fetch) {
+  return getPinnedPage(catalogId, 'movie', PINNED_CATALOGS[catalogId], skip, key, origin, fetchImpl, undefined);
 }
 
 // Novelas estrangeiras dubladas famosas no Brasil, curadoria por título/ano.
@@ -2962,21 +3024,7 @@ const FOREIGN_SOAPS = [
 ];
 
 async function getForeignSoaps(skip, key, origin, fetchImpl = fetch) {
-  const cacheKey = 'novelas-estrangeiras-dubladas';
-  if (!pinnedCache.has(cacheKey)) {
-    const items = await Promise.all(FOREIGN_SOAPS.map(async ([title, year]) => {
-      const data = await jsonFetch(tmdbUrl('/search/tv', key, { query: title, first_air_date_year: String(year), language: 'pt-BR' }), fetchImpl).catch(() => null);
-      const results = data?.results || [];
-      return results.find(item => item.poster_path && (item.first_air_date || '').startsWith(String(year)))
-        || results.find(item => item.poster_path) || null;
-    }));
-    const seen = new Set();
-    const unique = items.filter(item => item && !seen.has(item.id) && seen.add(item.id));
-    pinnedCache.set(cacheKey, await buildMetas('series', unique, key, origin, fetchImpl, '', true));
-  }
-  const metas = pinnedCache.get(cacheKey);
-  const page = Math.floor((Number(skip) || 0) / 20);
-  return metas.slice(page * 20, page * 20 + 20);
+  return getPinnedPage('novelas-estrangeiras-dubladas', 'tv', FOREIGN_SOAPS, skip, key, origin, fetchImpl, true);
 }
 
 // Coletâneas por gênero/tema: uma fileira só, clicou abre os mais famosos.
@@ -3451,7 +3499,7 @@ const META_CACHE_TTL = 6 * 60 * 60 * 1000;
 // da home, que têm pista própria com 4 vagas.
 const buildLanes = {
   light: { max: 4, active: 0, waiters: [] },
-  heavy: { max: 1, active: 0, waiters: [] }
+  heavy: { max: 3, active: 0, waiters: [] }
 };
 let buildsActive = 0;
 function acquireBuildSlot(heavy) {
