@@ -104,7 +104,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.42.8',
+  version: '4.42.9',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -284,7 +284,7 @@ function jsonCacheTtl(url) {
   return 0;
 }
 
-const UPSTREAM_MAX_CONCURRENT = 40;
+const UPSTREAM_MAX_CONCURRENT = 16;
 let upstreamActive = 0;
 const upstreamWaiters = [];
 function acquireUpstreamSlot() {
@@ -3440,6 +3440,24 @@ const CATALOG_CACHE_TTL = 3 * 60 * 60 * 1000;
 const SEARCH_CACHE_TTL = 10 * 60 * 1000;
 const META_CACHE_TTL = 6 * 60 * 60 * 1000;
 
+// Fila global de construção: a home pede dezenas de fileiras de uma vez;
+// sem limite, todos os builds frios disputavam CPU/memória/TMDB e a
+// instância free saturava (só 3 fileiras carregavam no app, manifest
+// estourava timeout). Com 3 builds por vez, as primeiras fileiras
+// terminam rápido e as demais entram em seguida, sem derrubar o processo.
+// Quem já tem resposta em cache (mesmo vencida) nunca espera na fila.
+const BUILD_MAX_CONCURRENT = 3;
+let buildsActive = 0;
+const buildWaiters = [];
+function acquireBuildSlot() {
+  if (buildsActive < BUILD_MAX_CONCURRENT) { buildsActive++; return Promise.resolve(); }
+  return new Promise(resolve => buildWaiters.push(resolve));
+}
+function releaseBuildSlot() {
+  const next = buildWaiters.shift();
+  if (next) next(); else buildsActive--;
+}
+
 async function cachedResponse(key, ttl, builder, shouldCache = value => Boolean(value)) {
   const cached = responseCache.get(key);
   const fresh = cached && Date.now() - cached.at < ttl;
@@ -3447,7 +3465,9 @@ async function cachedResponse(key, ttl, builder, shouldCache = value => Boolean(
   let pending = responseInFlight.get(key);
   if (!pending) {
     pending = (async () => {
-      const value = await builder();
+      await acquireBuildSlot();
+      let value;
+      try { value = await builder(); } finally { releaseBuildSlot(); }
       if (shouldCache(value)) {
         if (responseCache.size >= RESPONSE_CACHE_MAX) responseCache.delete(responseCache.keys().next().value);
         responseCache.set(key, { at: Date.now(), value });
@@ -3466,7 +3486,7 @@ async function cachedResponse(key, ttl, builder, shouldCache = value => Boolean(
 const imageCache = new Map();
 const imageInFlight = new Map();
 const IMAGE_CACHE_MAX = 150;
-const SHARP_MAX_CONCURRENT = 4;
+const SHARP_MAX_CONCURRENT = 2;
 let sharpActive = 0;
 const sharpWaiters = [];
 function acquireSharpSlot() {
@@ -3477,21 +3497,25 @@ function releaseSharpSlot() {
   const next = sharpWaiters.shift();
   if (next) next(); else sharpActive--;
 }
+async function withSharpSlot(fn) {
+  await acquireSharpSlot();
+  try { return await fn(); } finally { releaseSharpSlot(); }
+}
 async function cachedImage(key, builder) {
   const cached = imageCache.get(key);
   if (cached) return cached;
   let pending = imageInFlight.get(key);
   if (!pending) {
     pending = (async () => {
-      await acquireSharpSlot();
-      try {
-        const buffer = await builder();
-        if (buffer) {
-          if (imageCache.size >= IMAGE_CACHE_MAX) imageCache.delete(imageCache.keys().next().value);
-          imageCache.set(key, buffer);
-        }
-        return buffer;
-      } finally { releaseSharpSlot(); }
+      // Slot de sharp NÃO é segurado aqui: o builder inclui fetch de rede
+      // (até 10s) e travaria a fila de composição. Quem compõe adquire o
+      // slot só ao redor do sharp, via withSharpSlot.
+      const buffer = await builder();
+      if (buffer) {
+        if (imageCache.size >= IMAGE_CACHE_MAX) imageCache.delete(imageCache.keys().next().value);
+        imageCache.set(key, buffer);
+      }
+      return buffer;
     })().finally(() => imageInFlight.delete(key));
     imageInFlight.set(key, pending);
   }
@@ -3536,7 +3560,7 @@ async function handler(req, res) {
         const posterBuffer = Buffer.from(await posterRes.arrayBuffer());
         const backdropBuffer = backdropRes?.ok ? Buffer.from(await backdropRes.arrayBuffer()) : null;
         const cert = ['dub', 'none'].includes(thumbMatch[1]) ? '' : thumbMatch[1];
-        return compositeThumbnail(posterBuffer, backdropBuffer, cert, thumbMatch[1] === 'dub' || thumbMatch[2] === 'dub');
+        return withSharpSlot(() => compositeThumbnail(posterBuffer, backdropBuffer, cert, thumbMatch[1] === 'dub' || thumbMatch[2] === 'dub'));
       });
       if (!output) return send(res, 502, { error: 'Pôster indisponível' });
       res.statusCode = 200;
@@ -3556,7 +3580,7 @@ async function handler(req, res) {
         const response = await fetch(`https://image.tmdb.org/t/p/${posterMatch[3]}${posterMatch[4]}`, { signal: AbortSignal.timeout(10000) });
         if (!response.ok) return null;
         const buffer = Buffer.from(await response.arrayBuffer());
-        return compositePoster(buffer, posterMatch[1] === 'dub' ? '' : posterMatch[1], posterMatch[1] === 'dub' || posterMatch[2] === 'dub');
+        return withSharpSlot(() => compositePoster(buffer, posterMatch[1] === 'dub' ? '' : posterMatch[1], posterMatch[1] === 'dub' || posterMatch[2] === 'dub'));
       });
       if (!output) return send(res, 502, { error: 'Pôster indisponível' });
       res.statusCode = 200;
@@ -3646,13 +3670,31 @@ if (require.main === module) {
   // Espelho Render free: a instância dorme após 15 min sem tráfego.
   // Keep-alive só no horário de uso (06h-23h America/Boa_Vista): ~17h/dia
   // fica bem abaixo das 750h/mês do free; de madrugada dorme de propósito.
-  // SEM aquecimento na subida: mesmo gentil, somado ao tráfego real e aos
-  // caches em memória, derrubou a instância (503) nos 512MB do free.
+  // Aquecimento SÓ ocioso, um catálogo por vez com pausa longa: aquecer
+  // na subida junto do tráfego real derrubou a instância 2x (503/OOM).
+  // Aqui cada passo só roda sem build/upstream ativo e com memória
+  // folgada; sob carga ele simplesmente pula o passo.
   const selfUrl = process.env.RENDER_EXTERNAL_URL;
   if (selfUrl) {
     setInterval(() => {
       const hour = Number(new Intl.DateTimeFormat('en-US', { hour: 'numeric', hour12: false, timeZone: 'America/Boa_Vista' }).format(new Date()));
       if (hour >= 6 && hour < 23) fetch(`${selfUrl}/manifest.json`, { signal: AbortSignal.timeout(30000) }).catch(() => {});
     }, 10 * 60 * 1000).unref?.();
+
+    const warmList = manifest.catalogs.filter(c => !(c.extra || []).some(e => e.name === 'search'));
+    let warmIndex = 0;
+    let warming = false;
+    const warmTimer = setInterval(async () => {
+      if (warming || buildsActive > 0 || upstreamActive > 0) return;
+      if (process.memoryUsage().rss > 320 * 1024 * 1024) return;
+      const hour = Number(new Intl.DateTimeFormat('en-US', { hour: 'numeric', hour12: false, timeZone: 'America/Boa_Vista' }).format(new Date()));
+      if (hour < 6 || hour >= 23) return;
+      const target = warmList[warmIndex++ % warmList.length];
+      warming = true;
+      try { await catalogBody(target.type, target.id, undefined, selfUrl.replace(/\/$/, '')); }
+      catch { /* próximo passo tenta outra fileira */ }
+      finally { warming = false; }
+    }, 25 * 1000);
+    warmTimer.unref?.();
   }
 }
