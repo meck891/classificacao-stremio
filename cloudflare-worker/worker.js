@@ -1,0 +1,168 @@
+// Classificação Indicativa Brasil — cache na frente do Render (Cloudflare Worker, plano free).
+//
+// O addon roda no Render gratuito (instância única, sem CDN): a home pede
+// dezenas de fileiras + pôsteres em paralelo e a instância satura. Este
+// Worker guarda as respostas prontas no cache da Cloudflare e responde por
+// ele; o Render só é acionado quando o cache vence.
+//
+// Regras:
+// - manifest: fresco por 1h, servido velho (revalidando em segundo plano) por até 1 dia
+// - catálogo: fresco por 12h, velho por até 7 dias
+// - busca: fresco por 1h, velho por até 1 dia
+// - meta: fresco por 3 dias, velho por até 7 dias
+// - pôster/thumbnail/logo: 30 dias (URL determinística, immutable)
+// - erro (não-200) e catálogo vazio NUNCA entram no cache
+// - /stats.json passa direto, sem cache
+// - URLs de pôster/logo dentro do JSON são reescritas para o domínio do
+//   Worker, senão o app buscaria as imagens direto no Render e furaria o cache
+
+const ORIGIN = 'https://classificacao-stremio.onrender.com';
+// Endereços antigos que podem aparecer dentro do JSON (logo/background).
+const REWRITE_FROM = [ORIGIN, 'https://classificacao-stremio.vercel.app'];
+
+const RULES = [
+  { test: p => p === '/manifest.json' || p === '/publico/manifest.json' || p === '/' || p === '/publico' || p === '/publico/',
+    fresh: 3600, stale: 86400, client: 'public, max-age=3600, stale-while-revalidate=86400' },
+  { test: p => p.includes('/search='),
+    fresh: 3600, stale: 86400, client: 'public, max-age=3600, stale-while-revalidate=86400' },
+  { test: p => p.includes('/catalog/'),
+    fresh: 43200, stale: 604800, client: 'public, max-age=3600, s-maxage=43200, stale-while-revalidate=604800' },
+  { test: p => p.includes('/meta/'),
+    fresh: 259200, stale: 604800, client: 'public, max-age=3600, s-maxage=259200, stale-while-revalidate=604800' },
+  { test: p => p.startsWith('/poster/') || p.startsWith('/thumb/') || p.startsWith('/thumb2/') || p === '/logo.svg',
+    fresh: 2592000, stale: 2592000, client: 'public, max-age=2592000, s-maxage=2592000, immutable' },
+];
+
+function ruleFor(pathname) {
+  return RULES.find(r => r.test(pathname)) || null;
+}
+
+function corsHeaders(headers) {
+  headers.set('Access-Control-Allow-Origin', '*');
+  headers.set('Access-Control-Allow-Methods', 'GET, OPTIONS');
+  headers.set('Access-Control-Allow-Headers', 'Content-Type');
+  return headers;
+}
+
+// Busca no Render e prepara a resposta para guardar/servir.
+// Retorna null quando não deve cachear (erro ou catálogo vazio).
+async function fetchFromOrigin(request, url, rule) {
+  const originUrl = ORIGIN + url.pathname + url.search;
+  const res = await fetch(originUrl, {
+    method: 'GET',
+    headers: {
+      'Accept': request.headers.get('Accept') || '*/*',
+      'User-Agent': request.headers.get('User-Agent') || 'cloudflare-worker-cache',
+    },
+  });
+  if (res.status !== 200) return { response: res, cacheable: false };
+
+  const contentType = res.headers.get('Content-Type') || '';
+  const headers = new Headers();
+  if (contentType) headers.set('Content-Type', contentType);
+  corsHeaders(headers);
+  headers.set('Cache-Control', rule.client);
+  headers.set('X-Worker-Cached-At', String(Date.now()));
+
+  if (contentType.includes('application/json')) {
+    let text = await res.text();
+    // Catálogo vazio não cacheia: pode ser o Render acordando ou TMDB fora.
+    try {
+      const data = JSON.parse(text);
+      if (Array.isArray(data.metas) && data.metas.length === 0) {
+        return { response: new Response(text, { status: 200, headers }), cacheable: false };
+      }
+    } catch { /* JSON inválido: serve como veio, sem cachear */ 
+      return { response: new Response(text, { status: 200, headers }), cacheable: false };
+    }
+    for (const from of REWRITE_FROM) text = text.split(from).join(url.origin);
+    return { response: new Response(text, { status: 200, headers }), cacheable: true };
+  }
+
+  const body = await res.arrayBuffer();
+  if (body.byteLength === 0) {
+    return { response: new Response(body, { status: 200, headers }), cacheable: false };
+  }
+  return { response: new Response(body, { status: 200, headers }), cacheable: true };
+}
+
+// Cópia para guardar: max-age longo para a Cache API não descartar a entrada
+// antes do fim da janela "velho" — quem controla frescor é o X-Worker-Cached-At.
+function storeCopy(response, rule) {
+  const copy = new Response(response.clone().body, response);
+  copy.headers.set('Cache-Control', `public, max-age=${rule.stale}`);
+  return copy;
+}
+
+async function handle(request, ctx) {
+  const url = new URL(request.url);
+
+  if (request.method === 'OPTIONS') {
+    return new Response(null, { status: 204, headers: corsHeaders(new Headers()) });
+  }
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    return fetch(ORIGIN + url.pathname + url.search, request);
+  }
+
+  const rule = ruleFor(url.pathname);
+  if (!rule || url.pathname === '/stats.json') {
+    // Sem regra de cache: passa direto, só garantindo CORS.
+    const res = await fetch(ORIGIN + url.pathname + url.search, {
+      headers: { 'Accept': request.headers.get('Accept') || '*/*' },
+    });
+    const headers = corsHeaders(new Headers(res.headers));
+    if (url.pathname === '/stats.json') headers.set('Cache-Control', 'no-store');
+    return new Response(res.body, { status: res.status, headers });
+  }
+
+  const cache = caches.default;
+  const cacheKey = new Request(url.origin + url.pathname + url.search, { method: 'GET' });
+  const cached = await cache.match(cacheKey);
+
+  if (cached) {
+    const cachedAt = Number(cached.headers.get('X-Worker-Cached-At') || 0);
+    const ageSeconds = (Date.now() - cachedAt) / 1000;
+    if (ageSeconds < rule.fresh) {
+      const hit = new Response(cached.body, cached);
+      hit.headers.set('X-Cache', 'HIT');
+      return hit;
+    }
+    if (ageSeconds < rule.stale) {
+      // Serve o velho na hora e revalida em segundo plano.
+      ctx.waitUntil((async () => {
+        try {
+          const { response, cacheable } = await fetchFromOrigin(request, url, rule);
+          if (cacheable) await cache.put(cacheKey, storeCopy(response, rule));
+        } catch { /* mantém o velho */ }
+      })());
+      const stale = new Response(cached.body, cached);
+      stale.headers.set('X-Cache', 'STALE');
+      return stale;
+    }
+  }
+
+  try {
+    const { response, cacheable } = await fetchFromOrigin(request, url, rule);
+    if (cacheable) ctx.waitUntil(cache.put(cacheKey, storeCopy(response, rule)));
+    const out = new Response(response.body, response);
+    out.headers.set('X-Cache', cacheable ? 'MISS' : 'BYPASS');
+    return out;
+  } catch (err) {
+    // Render fora do ar: se tiver qualquer cópia guardada, serve ela.
+    if (cached) {
+      const stale = new Response(cached.body, cached);
+      stale.headers.set('X-Cache', 'STALE-ERROR');
+      return stale;
+    }
+    return new Response(JSON.stringify({ error: 'Addon temporariamente indisponível' }), {
+      status: 502,
+      headers: corsHeaders(new Headers({ 'Content-Type': 'application/json' })),
+    });
+  }
+}
+
+export default {
+  fetch(request, env, ctx) {
+    return handle(request, ctx);
+  },
+};
