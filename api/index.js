@@ -104,7 +104,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.42.11',
+  version: '4.42.12',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -798,6 +798,152 @@ async function buildMetas(type, results, key, origin, fetchImpl, fallbackCert = 
   return metas;
 }
 
+// Motor progressivo dos pools eróticos privados: antes cada fileira
+// montava o acervo inteiro (centenas de páginas discover + buscas de
+// clássicos) antes de servir a primeira página de 20 — frio em paralelo
+// estourava 50-70s no Render free e nunca entrava no cache da Cloudflare.
+// Agora as fontes são buscadas em segmentos (página 1 das fontes, depois
+// página 2...; clássicos curados em blocos), os candidatos entram numa
+// fila com progresso em memória e cada página varre blocos pelo gate só
+// até encher. Rolagem profunda continua de onde parou até esgotar todas
+// as fontes: quantidade total alcançável e filtros/gates são os mesmos,
+// só a ordem vira aproximação por segmento da intercalação antiga.
+function interleaveLists(lists) {
+  const out = [];
+  const longest = Math.max(0, ...lists.map(list => list.length));
+  for (let i = 0; i < longest; i++) {
+    for (const list of lists) if (list[i]) out.push(list[i]);
+  }
+  return out;
+}
+
+function prioritizeItems(items, isPriority, ratio = 2) {
+  if (!isPriority) return items;
+  const first = items.filter(isPriority);
+  const rest = items.filter(item => !isPriority(item));
+  if (!first.length || !rest.length) return items;
+  const out = [];
+  let f = 0;
+  let r = 0;
+  while (f < first.length || r < rest.length) {
+    for (let n = 0; n < ratio && f < first.length; n++) out.push(first[f++]);
+    if (r < rest.length) out.push(rest[r++]);
+  }
+  return out;
+}
+
+function makeProgressiveState(extra = {}) {
+  return {
+    ...extra,
+    at: Date.now(),
+    queue: [],
+    seen: new Set(),
+    requests: [],
+    reqOffset: 0,
+    classicsChunks: [],
+    classicsOffset: 0,
+    collected: [],
+    collectedIds: new Set(),
+    scanOffset: 0,
+    pendingInitialMetas: null,
+    lock: Promise.resolve()
+  };
+}
+
+function progressiveDone(state) {
+  return state.reqOffset >= state.requests.length
+    && state.classicsOffset >= state.classicsChunks.length;
+}
+
+function appendCandidates(state, items) {
+  const fresh = (items || []).filter(item => item && item.poster_path && !state.seen.has(item.id));
+  for (const item of fresh) state.seen.add(item.id);
+  state.queue.push(...prioritizeItems(fresh, state.isPriority, state.priorityRatio || 2));
+  return fresh.length;
+}
+
+// Busca o próximo segmento: um bloco de clássicos curados (quando a fila
+// está baixa) e/ou um lote de páginas discover. Lote de 24 pedidos casa
+// com o teto global de upstream sem monopolizar a instância.
+async function fetchProgressiveSegment(state, key, fetchImpl) {
+  if (state.classicsOffset < state.classicsChunks.length
+    && state.queue.length - state.scanOffset < 48) {
+    const chunkFn = state.classicsChunks[state.classicsOffset++];
+    appendCandidates(state, await chunkFn().catch(() => []));
+    if (state.queue.length - state.scanOffset >= 24 || progressiveDone(state)) return;
+  }
+  if (state.reqOffset >= state.requests.length) return;
+  const batch = state.requests.slice(state.reqOffset, state.reqOffset + 24);
+  state.reqOffset += batch.length;
+  const data = await Promise.all(batch.map(request =>
+    jsonFetch(tmdbUrl(request.path || '/discover/movie', key,
+      { ...request.params, page: String(request.page) }), fetchImpl).catch(() => null)));
+  const perSource = new Map();
+  data.forEach((discover, index) => {
+    const request = batch[index];
+    const results = (discover?.results || []).filter(item =>
+      state.itemFilter ? state.itemFilter(item, request) : item.poster_path);
+    if (request.tier) for (const item of results) item._intlTier = request.tier;
+    if (!perSource.has(request.sourceIndex)) perSource.set(request.sourceIndex, []);
+    perSource.get(request.sourceIndex).push(...results);
+  });
+  appendCandidates(state, interleaveLists([...perSource.values()]));
+}
+
+// Serve a página pedida varrendo candidatos em blocos de 36 pelo gate
+// (buildChunk monta metas já filtradas), buscando segmentos novos só
+// quando a fila acaba. Metas aprovadas ficam em memória: página seguinte
+// não revarre nem reconsulta detalhe já visto. Lock por pool evita duas
+// páginas simultâneas mexendo no mesmo progresso.
+function progressivePage(state, skip, buildChunk, key, fetchImpl) {
+  const run = async () => {
+    if (state.pendingInitialMetas) {
+      const initial = await state.pendingInitialMetas().catch(() => []);
+      state.pendingInitialMetas = null;
+      for (const meta of initial || []) {
+        if (state.collectedIds.has(meta.id)) continue;
+        state.collectedIds.add(meta.id);
+        state.collected.push(meta);
+      }
+    }
+    const page = Math.floor((Number(skip) || 0) / 20);
+    const end = (page + 1) * 20;
+    while (state.collected.length < end) {
+      if (state.scanOffset < state.queue.length) {
+        const chunk = state.queue.slice(state.scanOffset, state.scanOffset + 36);
+        state.scanOffset += chunk.length;
+        const metas = await buildChunk(chunk);
+        for (const meta of metas) {
+          if (state.collectedIds.has(meta.id)) continue;
+          state.collectedIds.add(meta.id);
+          state.collected.push(meta);
+        }
+      } else if (!progressiveDone(state)) {
+        await fetchProgressiveSegment(state, key, fetchImpl);
+      } else break;
+    }
+    return state.collected.slice(page * 20, end);
+  };
+  const result = state.lock.then(run, run);
+  state.lock = result.catch(() => {});
+  return result;
+}
+
+// Pedidos ordenados por página e depois fonte: o primeiro segmento já
+// mistura as fontes (populares, bem avaliados, antigos, países...).
+function sortProgressiveRequests(requests) {
+  return requests.sort((a, b) => a.page - b.page || a.sourceIndex - b.sourceIndex);
+}
+
+function classicsChunkFns(list, size, resolveChunk, firstPromise) {
+  const chunks = [];
+  for (let i = 0; i < list.length; i += size) {
+    const slice = list.slice(i, i + size);
+    chunks.push(i === 0 && firstPromise ? () => firstPromise : () => resolveChunk(slice));
+  }
+  return chunks;
+}
+
 // Acervo das fileiras privadas 18+: várias fontes do TMDB (grupos de
 // palavras-chave x ordenações) intercaladas, para conhecidos e
 // desconhecidos aparecerem desde as primeiras páginas, sem duplicar.
@@ -806,11 +952,12 @@ async function buildMetas(type, results, key, origin, fetchImpl, fallbackCert = 
 // (sem pôster ou sem ID do IMDb) e a página precisa voltar cheia.
 const eroticPoolCache = new Map();
 const EROTIC_POOL_TTL = 6 * 60 * 60 * 1000;
-const EROTIC_CHUNK = 44;
 
-async function collectEroticPool(type, key, fetchImpl) {
+async function collectEroticPool(type, key, origin, fetchImpl) {
   const cached = eroticPoolCache.get(type);
   if (cached && Date.now() - cached.at < EROTIC_POOL_TTL) return cached;
+  // Clássicos garantidos resolvem em paralelo com as palavras-chave.
+  const classicsPromise = type === 'movie' ? getEroticClassics(key, origin, fetchImpl) : null;
   const kind = type === 'movie' ? 'movie' : 'tv';
   const dateField = type === 'movie' ? 'primary_release_date' : 'first_air_date';
   const groups = (await resolveEroticKeywordGroups(key, fetchImpl)).filter(ids => ids.length);
@@ -828,35 +975,27 @@ async function collectEroticPool(type, key, fetchImpl) {
   }
   const requests = [];
   sources.forEach((source, sourceIndex) => {
-    for (let page = 1; page <= source.pages; page++) requests.push({ source, sourceIndex, page });
-  });
-  const perSource = sources.map(() => []);
-  for (let i = 0; i < requests.length; i += 15) {
-    const batch = requests.slice(i, i + 15);
-    const data = await Promise.all(batch.map(({ source, page }) => jsonFetch(tmdbUrl(`/discover/${kind}`, key, {
-      language: 'pt-BR', region: 'BR', include_adult: 'true', 'vote_count.gte': '0',
-      with_keywords: source.with_keywords, sort_by: source.sort_by, page: String(page), ...source.extra
-    }), fetchImpl).catch(() => null)));
-    data.forEach((discover, index) => {
-      const results = (discover?.results || []).filter(item => item.poster_path);
-      perSource[batch[index].sourceIndex].push(...results);
-    });
-  }
-  // Intercala as fontes (conhecidos, bem avaliados, antigos, recentes e
-  // temas) para os obscuros não ficarem inalcançáveis no fim da fileira.
-  const pool = [];
-  const seen = new Set();
-  const longest = Math.max(0, ...perSource.map(list => list.length));
-  for (let i = 0; i < longest; i++) {
-    for (const list of perSource) {
-      const item = list[i];
-      if (!item || seen.has(item.id)) continue;
-      seen.add(item.id);
-      pool.push(item);
+    for (let page = 1; page <= source.pages; page++) {
+      requests.push({
+        path: `/discover/${kind}`, sourceIndex, page,
+        params: {
+          language: 'pt-BR', region: 'BR', include_adult: 'true', 'vote_count.gte': '0',
+          with_keywords: source.with_keywords, sort_by: source.sort_by, ...source.extra
+        }
+      });
     }
-  }
-  eroticPoolCache.set(type, { at: Date.now(), pool, ids: seen });
-  return eroticPoolCache.get(type);
+  });
+  const state = makeProgressiveState({
+    coreKw: groups.length ? groups[0].join('|') : '',
+    kind,
+    fallbackNextPage: popPages + 1,
+    fallbackDone: false,
+    fallbackNoNew: 0
+  });
+  state.requests = sortProgressiveRequests(requests);
+  if (classicsPromise) state.pendingInitialMetas = () => classicsPromise;
+  eroticPoolCache.set(type, state);
+  return state;
 }
 
 function forceAdultBadge(metas) {
@@ -871,35 +1010,46 @@ function forceAdultBadge(metas) {
 }
 
 async function getEroticCatalog(type, skip, key, origin, fetchImpl) {
+  const state = await collectEroticPool(type, key, origin, fetchImpl);
+  const metas = await progressivePage(state, skip,
+    chunk => buildMetas(type, chunk, key, origin, fetchImpl, '18').then(forceAdultBadge),
+    key, fetchImpl);
   const page = Math.floor((Number(skip) || 0) / 20);
-  const { pool, ids } = await collectEroticPool(type, key, fetchImpl);
-  const poolPages = Math.ceil(pool.length / EROTIC_CHUNK);
-  if (page >= poolPages) {
-    // Depois do acervo misturado, continua pelo catálogo completo do
-    // núcleo de palavras-chave, pulando quem já apareceu no acervo:
-    // alcance total maior que o da fileira antiga, sem repetir título.
-    const kind = type === 'movie' ? 'movie' : 'tv';
-    const groups = await resolveEroticKeywordGroups(key, fetchImpl);
-    const core = (groups[0] || []).join('|');
-    if (!core) return [];
-    const fallbackPage = page - poolPages;
-    const data = await Promise.all([1, 2, 3].map(offset => jsonFetch(tmdbUrl(`/discover/${kind}`, key, {
-      language: 'pt-BR', region: 'BR', include_adult: 'true', 'vote_count.gte': '0',
-      with_keywords: core, sort_by: 'popularity.desc', page: String(fallbackPage * 3 + offset)
-    }), fetchImpl).catch(() => null)));
-    const results = data.flatMap(discover => discover?.results || [])
-      .filter(item => item.poster_path && !ids.has(item.id));
-    const metas = forceAdultBadge(await buildMetas(type, results, key, origin, fetchImpl, '18'));
-    return metas.slice(0, 20);
-  }
-  const chunk = pool.slice(page * EROTIC_CHUNK, (page + 1) * EROTIC_CHUNK);
-  const metas = forceAdultBadge(await buildMetas(type, chunk, key, origin, fetchImpl, '18'));
-  if (type === 'movie' && page === 0) {
-    const classics = await getEroticClassics(key, origin, fetchImpl);
-    const seen = new Set(classics.map(meta => meta.id));
-    return [...classics, ...metas.filter(meta => !seen.has(meta.id))].slice(0, 20);
-  }
-  return metas.slice(0, 20);
+  const end = (page + 1) * 20;
+  if (metas.length >= 20 || !progressiveDone(state) || !state.coreKw || state.fallbackDone) return metas;
+  // Depois do acervo misturado, continua pelo catálogo completo do
+  // núcleo de palavras-chave, pulando quem já apareceu: alcance total
+  // maior que o da fileira antiga, sem repetir título. Também
+  // progressivo: 3 páginas da fonte por vez até encher a página pedida.
+  const run = async () => {
+    let batches = 0;
+    while (state.collected.length < end && !state.fallbackDone && batches < 12) {
+      batches++;
+      const basePage = state.fallbackNextPage;
+      state.fallbackNextPage += 3;
+      const data = await Promise.all([1, 2, 3].map(offset => jsonFetch(tmdbUrl(`/discover/${state.kind}`, key, {
+        language: 'pt-BR', region: 'BR', include_adult: 'true', 'vote_count.gte': '0',
+        with_keywords: state.coreKw, sort_by: 'popularity.desc', page: String(basePage + offset - 1)
+      }), fetchImpl).catch(() => null)));
+      const results = data.flatMap(discover => discover?.results || [])
+        .filter(item => item.poster_path && !state.seen.has(item.id));
+      if (!data.some(discover => (discover?.results || []).length)) { state.fallbackDone = true; break; }
+      // Lotes sem título novo seguidos: fonte esgotada na prática.
+      if (!results.length && ++state.fallbackNoNew >= 2) { state.fallbackDone = true; break; }
+      if (results.length) state.fallbackNoNew = 0;
+      for (const item of results) state.seen.add(item.id);
+      const built = forceAdultBadge(await buildMetas(type, results, key, origin, fetchImpl, '18'));
+      for (const meta of built) {
+        if (state.collectedIds.has(meta.id)) continue;
+        state.collectedIds.add(meta.id);
+        state.collected.push(meta);
+      }
+    }
+    return state.collected.slice(page * 20, end);
+  };
+  const result = state.lock.then(run, run);
+  state.lock = result.catch(() => {});
+  return result;
 }
 
 // Pornochanchadas: comédias eróticas brasileiras da Boca do Lixo e do Rio,
@@ -951,8 +1101,8 @@ const PORNOCHANCHADA_CLASSICS = [
 let pornochanchadaPoolCache = null;
 const PORNOCHANCHADA_POOL_TTL = 6 * 60 * 60 * 1000;
 
-async function resolvePornochanchadaClassics(key, fetchImpl) {
-  const found = await Promise.all(PORNOCHANCHADA_CLASSICS.map(async ([title, year]) => {
+async function resolvePornochanchadaClassics(key, fetchImpl, list = PORNOCHANCHADA_CLASSICS) {
+  const found = await Promise.all(list.map(async ([title, year]) => {
     const data = await jsonFetch(tmdbUrl('/search/movie', key, {
       query: title, language: 'pt-BR', region: 'BR', include_adult: 'true',
       year: String(year), page: '1'
@@ -960,16 +1110,19 @@ async function resolvePornochanchadaClassics(key, fetchImpl) {
     const results = (data?.results || []).filter(item => item.poster_path);
     // Mesmo título pode existir em outro país/ano: exige idioma original
     // português e ano próximo do clássico procurado.
-    return results.find(item => item.original_language === 'pt'
+    const match = results.find(item => item.original_language === 'pt'
       && Math.abs(Number((item.release_date || '0').slice(0, 4)) - year) <= 1) || null;
+    if (match) match._pornoCurated = true;
+    return match;
   }));
   return found.filter(Boolean);
 }
 
 async function collectPornochanchadaPool(key, fetchImpl) {
   if (pornochanchadaPoolCache && Date.now() - pornochanchadaPoolCache.at < PORNOCHANCHADA_POOL_TTL) {
-    return pornochanchadaPoolCache.pool;
+    return pornochanchadaPoolCache;
   }
+  const firstClassics = resolvePornochanchadaClassics(key, fetchImpl, PORNOCHANCHADA_CLASSICS.slice(0, 24));
   const groups = await resolveEroticKeywordGroups(key, fetchImpl);
   const genreKeywords = await resolveKeywords('pornochanchada',
     ['pornochanchada', 'boca do lixo', 'sex comedy', 'erotic comedy', 'brazilian sexploitation'], key, fetchImpl);
@@ -986,8 +1139,6 @@ async function collectPornochanchadaPool(key, fetchImpl) {
     sources.push({ ...base, with_genres: '35|10749', with_keywords: coreSub.join('|'), sort_by: 'vote_average.desc', 'vote_count.gte': '1', pages: 15 });
     sources.push({ ...base, with_genres: '35', with_keywords: coreSub.join('|'), sort_by: 'primary_release_date.asc', pages: 15 });
     sources.push({ ...base, with_genres: '35', with_keywords: coreSub.join('|'), sort_by: 'primary_release_date.desc', pages: 15 });
-    // Drama/romance erótico da época (Khouri, Reichenbach): palavra-chave
-    // erótica obrigatória, para não virar drama brasileiro qualquer.
     sources.push({ ...base, with_genres: '18|10749', with_keywords: coreSub.join('|'), sort_by: 'popularity.desc', pages: 15 });
     sources.push({ ...base, with_genres: '18|10749', with_keywords: coreSub.join('|'), sort_by: 'primary_release_date.asc', pages: 15 });
   }
@@ -995,10 +1146,6 @@ async function collectPornochanchadaPool(key, fetchImpl) {
     sources.push({ ...base, with_genres: '35', with_keywords: themes.join('|'), sort_by: 'popularity.desc', pages: 20 });
     sources.push({ ...base, with_genres: '35|10749', with_keywords: themes.join('|'), sort_by: 'primary_release_date.asc', pages: 15 });
   }
-  // Comédia brasileira da época com faixa adulta registrada no Brasil:
-  // na prática, o miolo da pornochanchada, mesmo sem palavra-chave erótica
-  // cadastrada no TMDB (cadastro antigo é falho). Faixa 16/18 + comédia +
-  // Brasil + 1968-1990 mantém o critério defensável e fora o infantil.
   for (const cert of ['18', '16']) {
     sources.push({ ...base, with_genres: '35', certification_country: 'BR', certification: cert, sort_by: 'popularity.desc', pages: 20 });
     sources.push({ ...base, with_genres: '35|10749', certification_country: 'BR', certification: cert, sort_by: 'primary_release_date.asc', pages: 15 });
@@ -1011,46 +1158,24 @@ async function collectPornochanchadaPool(key, fetchImpl) {
     const { pages, ...params } = source;
     for (let page = 1; page <= pages; page++) requests.push({ params, sourceIndex, page });
   });
-  const perSource = sources.map(() => []);
-  for (let i = 0; i < requests.length; i += 30) {
-    const batch = requests.slice(i, i + 30);
-    const data = await Promise.all(batch.map(({ params, page }) =>
-      jsonFetch(tmdbUrl('/discover/movie', key, { ...params, page: String(page) }), fetchImpl).catch(() => null)));
-    data.forEach((discover, index) => {
-      const results = (discover?.results || []).filter(item => item.poster_path);
-      perSource[batch[index].sourceIndex].push(...results);
-    });
-  }
-  const classics = await resolvePornochanchadaClassics(key, fetchImpl);
-  // Clássicos curados intercalados com as fontes do discover: conhecidos e
-  // obscuros juntos desde a primeira página, sem duplicar título.
-  const lists = [classics, ...perSource];
-  const pool = [];
-  const seen = new Set();
-  const longest = Math.max(0, ...lists.map(list => list.length));
-  for (let i = 0; i < longest; i++) {
-    for (const list of lists) {
-      const item = list[i];
-      if (!item || seen.has(item.id)) continue;
-      seen.add(item.id);
-      pool.push(item);
-    }
-  }
-  pornochanchadaPoolCache = { at: Date.now(), pool };
-  return pool;
+  const state = makeProgressiveState({
+    isPriority: item => Boolean(item._pornoCurated)
+  });
+  state.requests = sortProgressiveRequests(requests);
+  state.classicsChunks = classicsChunkFns(PORNOCHANCHADA_CLASSICS, 24,
+    slice => resolvePornochanchadaClassics(key, fetchImpl, slice), firstClassics);
+  pornochanchadaPoolCache = state;
+  return state;
 }
 
 async function getPornochanchadaCatalog(skip, key, origin, fetchImpl) {
-  const page = Math.floor((Number(skip) || 0) / 20);
-  const pool = await collectPornochanchadaPool(key, fetchImpl);
-  // Bloco bem maior que 20: muito título brasileiro antigo não tem ID do
-  // IMDb no TMDB e cai ao montar os metas; sem isso a página volta curta
-  // e a rolagem do Nuvio quebra.
-  const chunkSize = 110;
-  const chunk = pool.slice(page * chunkSize, (page + 1) * chunkSize);
-  if (!chunk.length) return [];
-  const metas = forceAdultBadge(await buildMetas('movie', chunk, key, origin, fetchImpl, '18'));
-  return metas.slice(0, 20);
+  const state = await collectPornochanchadaPool(key, fetchImpl);
+  // Progressivo com metas aprovadas em memória: título antigo sem ID do
+  // IMDb cai sem encurtar a página e nenhum válido é pulado entre páginas
+  // (antes o bloco de 110 descartava o excedente a cada página).
+  return progressivePage(state, skip,
+    chunk => buildMetas('movie', chunk, key, origin, fetchImpl, '18').then(forceAdultBadge),
+    key, fetchImpl);
 }
 
 // Sexploitation internacional: o equivalente estrangeiro das
@@ -1163,8 +1288,9 @@ const INTL_LIGHT_MAINSTREAM_EXCLUDE = new Set([
   'Rambito y Rambón, primera misión', 'Los matamonstruos en la mansión del terror'
 ]);
 
-async function resolveIntlSexComedyClassics(key, fetchImpl) {
-  const classics = INTL_SEX_COMEDY_CLASSICS.filter(([title]) => !INTL_LIGHT_MAINSTREAM_EXCLUDE.has(title));
+const INTL_CLASSICS_FILTERED = INTL_SEX_COMEDY_CLASSICS.filter(([title]) => !INTL_LIGHT_MAINSTREAM_EXCLUDE.has(title));
+
+async function resolveIntlSexComedyClassics(key, fetchImpl, classics = INTL_CLASSICS_FILTERED) {
   const found = await Promise.all(classics.map(async ([title, year, lang]) => {
     const data = await jsonFetch(tmdbUrl('/search/movie', key, {
       query: title, language: 'pt-BR', region: 'BR', include_adult: 'true',
@@ -1206,6 +1332,7 @@ async function collectIntlSexComedyPool(key, fetchImpl) {
   // raso só como candidato — o gate nos detalhes decide. Os grupos fracos
   // antigos (adultério, luxúria, sedução, sexualidade, prostituição,
   // "sex comedy" genérica) saíram: eram eles que traziam comédia leve.
+  const firstClassics = resolveIntlSexComedyClassics(key, fetchImpl, INTL_CLASSICS_FILTERED.slice(0, 24));
   const [specific, visual, generic] = await Promise.all([
     resolveKeywords('intl-sexploitation-specific',
       // Sem "pornography" sozinha: é keyword temática (filme que mostra
@@ -1318,86 +1445,34 @@ async function collectIntlSexComedyPool(key, fetchImpl) {
     const { pages, tier, ...params } = source;
     for (let page = 1; page <= pages; page++) requests.push({ params, sourceIndex, page, tier });
   });
-  const perSource = sources.map(() => []);
-  for (let i = 0; i < requests.length; i += 75) {
-    const batch = requests.slice(i, i + 75);
-    const data = await Promise.all(batch.map(({ params, page }) =>
-      jsonFetch(tmdbUrl('/discover/movie', key, { ...params, page: String(page) }), fetchImpl).catch(() => null)));
-    data.forEach((discover, index) => {
-      const results = (discover?.results || []).filter(item => {
-        if (!item.poster_path) return false;
-        // Não-brasileiro: idioma original português fica fora (é a
-        // fileira das pornochanchadas).
-        if (item.original_language === 'pt') return false;
-        // Franquias de comédia leve mainstream que ainda entravam fundo
-        // na lista por keyword visual (topless/nudez pontual).
-        if (/^(carry on\b|porky's|american pie|animal house|revenge of the nerds|bachelor party|some like it hot)/i
-          .test(item.original_title || item.title || '')) return false;
-        const genres = Array.isArray(item.genre_ids) ? item.genre_ids : [];
-        if (genres.includes(16) || genres.includes(10751) || genres.includes(99)) return false;
-        if (genres.length && !genres.some(genre => [35, 18, 27, 53, 10749, 28, 80].includes(genre))) return false;
-        const year = Number((item.release_date || '0').slice(0, 4));
-        return year >= 1955 && year <= 1999;
-      });
-      for (const item of results) item._intlTier = batch[index].tier;
-      perSource[batch[index].sourceIndex].push(...results);
-    });
-  }
-  const classics = await resolveIntlSexComedyClassics(key, fetchImpl);
-  // Clássicos curados intercalados com todas as fontes: conhecidos,
-  // obscuros e países variados juntos desde a primeira página.
-  const lists = [classics, ...perSource];
-  const interleaved = [];
-  const seen = new Set();
-  const longest = Math.max(0, ...lists.map(list => list.length));
-  for (let i = 0; i < longest; i++) {
-    for (const list of lists) {
-      const item = list[i];
-      if (!item || seen.has(item.id)) continue;
-      seen.add(item.id);
-      interleaved.push(item);
+  const state = makeProgressiveState({
+    strongIds,
+    isPriority: item => item.adult === true || Boolean(item._intlCurated),
+    itemFilter: item => {
+      if (!item.poster_path) return false;
+      if (item.original_language === 'pt') return false;
+      if (/^(carry on\b|porky's|american pie|animal house|revenge of the nerds|bachelor party|some like it hot)/i
+        .test(item.original_title || item.title || '')) return false;
+      const genres = Array.isArray(item.genre_ids) ? item.genre_ids : [];
+      if (genres.includes(16) || genres.includes(10751) || genres.includes(99)) return false;
+      if (genres.length && !genres.some(genre => [35, 18, 27, 53, 10749, 28, 80].includes(genre))) return false;
+      const year = Number((item.release_date || '0').slice(0, 4));
+      return year >= 1955 && year <= 1999;
     }
-  }
-  // Prioriza o mais explícito na ordem: flag adult do TMDB e clássicos
-  // curados entram 2 para 1 contra o restante, preservando a mistura de
-  // países/fontes dentro de cada grupo.
-  const explicitFirst = interleaved.filter(item => item.adult === true || item._intlCurated);
-  const rest = interleaved.filter(item => !(item.adult === true || item._intlCurated));
-  const pool = [];
-  let e = 0;
-  let r = 0;
-  while (e < explicitFirst.length || r < rest.length) {
-    for (let n = 0; n < 2 && e < explicitFirst.length; n++) pool.push(explicitFirst[e++]);
-    if (r < rest.length) pool.push(rest[r++]);
-  }
-  intlSexComedyPoolCache = { at: Date.now(), pool, strongIds };
-  return intlSexComedyPoolCache;
+  });
+  state.requests = sortProgressiveRequests(requests);
+  state.classicsChunks = classicsChunkFns(INTL_CLASSICS_FILTERED, 24,
+    slice => resolveIntlSexComedyClassics(key, fetchImpl, slice), firstClassics);
+  intlSexComedyPoolCache = state;
+  return state;
 }
 
 async function getIntlSexComedyCatalog(skip, key, origin, fetchImpl) {
-  const page = Math.floor((Number(skip) || 0) / 20);
-  const { pool, strongIds } = await collectIntlSexComedyPool(key, fetchImpl);
-  // Varre o acervo em blocos montando metas até completar a página
-  // pedida: título sem ID do IMDb ou sem sinal explícito forte (gate
-  // isExplicitIntl) cai sem encurtar a página, e nenhum título válido é
-  // descartado entre uma página e outra. Detalhes ficam em cache, então
-  // rolar em sequência não reconsulta o TMDB pelos títulos já vistos.
-  const start = page * 20;
-  const end = start + 20;
-  const collected = [];
-  const seen = new Set();
-  const chunkSize = 36;
-  for (let offset = 0; offset < pool.length && collected.length < end; offset += chunkSize) {
-    const chunk = pool.slice(offset, offset + chunkSize);
-    const metas = forceAdultBadge(await buildMetas('movie', chunk, key, origin, fetchImpl, '18', undefined,
-      (detail, item) => isExplicitIntl(detail, item, strongIds)));
-    for (const meta of metas) {
-      if (seen.has(meta.id)) continue;
-      seen.add(meta.id);
-      collected.push(meta);
-    }
-  }
-  return collected.slice(start, end);
+  const state = await collectIntlSexComedyPool(key, fetchImpl);
+  return progressivePage(state, skip,
+    chunk => buildMetas('movie', chunk, key, origin, fetchImpl, '18', undefined,
+      (detail, item) => isExplicitIntl(detail, item, state.strongIds)).then(forceAdultBadge),
+    key, fetchImpl);
 }
 
 // Thriller erótico: suspense/crime/noir com erotismo forte, foco na era
@@ -1491,8 +1566,8 @@ const EROTIC_THRILLER_POOL_TTL = 6 * 60 * 60 * 1000;
 // Thriller, mistério e crime: o esqueleto de suspense da categoria.
 const THRILLER_GENRES = [53, 9648, 80];
 
-async function resolveEroticThrillerClassics(key, fetchImpl) {
-  const found = await Promise.all(EROTIC_THRILLER_CLASSICS.map(async ([title, year, lang]) => {
+async function resolveEroticThrillerClassics(key, fetchImpl, list = EROTIC_THRILLER_CLASSICS) {
+  const found = await Promise.all(list.map(async ([title, year, lang]) => {
     const data = await jsonFetch(tmdbUrl('/search/movie', key, {
       query: title, language: 'pt-BR', region: 'BR', include_adult: 'true',
       year: String(year), page: '1'
@@ -1539,6 +1614,7 @@ async function collectEroticThrillerPool(key, fetchImpl) {
   if (eroticThrillerPoolCache && Date.now() - eroticThrillerPoolCache.at < EROTIC_THRILLER_POOL_TTL) {
     return eroticThrillerPoolCache;
   }
+  const firstClassics = resolveEroticThrillerClassics(key, fetchImpl, EROTIC_THRILLER_CLASSICS.slice(0, 24));
   const [eroticThriller, strong, visual, noir, generic, nudityOnly] = await Promise.all([
     resolveKeywords('thriller-erotic-specific', ['erotic thriller'], key, fetchImpl),
     resolveKeywords('thriller-erotic-strong',
@@ -1635,86 +1711,39 @@ async function collectEroticThrillerPool(key, fetchImpl) {
       addSource({ ...byLang, sort_by: 'primary_release_date.asc' }, 1);
     }
   }
-  // Clássicos curados resolvem em paralelo com as fontes discover.
-  const classicsPromise = resolveEroticThrillerClassics(key, fetchImpl);
   const requests = [];
   sources.forEach((source, sourceIndex) => {
     const { pages, ...params } = source;
     for (let page = 1; page <= pages; page++) requests.push({ params, sourceIndex, page });
   });
-  const perSource = sources.map(() => []);
-  for (let i = 0; i < requests.length; i += 150) {
-    const batch = requests.slice(i, i + 150);
-    const data = await Promise.all(batch.map(({ params, page }) =>
-      jsonFetch(tmdbUrl('/discover/movie', key, { ...params, page: String(page) }), fetchImpl).catch(() => null)));
-    data.forEach((discover, index) => {
-      const results = (discover?.results || []).filter(item => {
-        if (!item.poster_path) return false;
-        const genres = Array.isArray(item.genre_ids) ? item.genre_ids : [];
-        if (genres.includes(16) || genres.includes(10751) || genres.includes(99)) return false;
-        // Sem esqueleto de suspense não é thriller erótico, mesmo com
-        // palavra-chave forte (comédia/drama erótico tem fileira própria).
-        if (genres.length && !genres.some(genre => THRILLER_GENRES.includes(genre))) return false;
-        const year = Number((item.release_date || '0').slice(0, 4));
-        return year >= 1955 && year <= 2005;
-      });
-      perSource[batch[index].sourceIndex].push(...results);
-    });
-  }
-  const classics = await classicsPromise;
-  // Clássicos curados intercalados com todas as fontes: conhecidos,
-  // obscuros de locadora e países variados juntos desde a primeira página.
-  const lists = [classics, ...perSource];
-  const interleaved = [];
-  const seen = new Set();
-  const longest = Math.max(0, ...lists.map(list => list.length));
-  for (let i = 0; i < longest; i++) {
-    for (const list of lists) {
-      const item = list[i];
-      if (!item || seen.has(item.id)) continue;
-      seen.add(item.id);
-      interleaved.push(item);
+  const state = makeProgressiveState({
+    strongIds,
+    mediumIds,
+    isPriority: item => item.adult === true || Boolean(item._thrillerCurated),
+    itemFilter: item => {
+      if (!item.poster_path) return false;
+      const genres = Array.isArray(item.genre_ids) ? item.genre_ids : [];
+      if (genres.includes(10751) || genres.includes(99)) return false;
+      if (genres.includes(16)) return false;
+      if (genres.length && !genres.some(genre => THRILLER_GENRES.includes(genre))) return false;
+      const year = Number((item.release_date || '0').slice(0, 4));
+      return year >= 1955 && year <= 2005;
     }
-  }
-  // Prioriza curado e flag adult na ordem (2 para 1), preservando a
-  // mistura de países/fontes dentro de cada grupo.
-  const explicitFirst = interleaved.filter(item => item.adult === true || item._thrillerCurated);
-  const rest = interleaved.filter(item => !(item.adult === true || item._thrillerCurated));
-  const pool = [];
-  let e = 0;
-  let r = 0;
-  while (e < explicitFirst.length || r < rest.length) {
-    for (let n = 0; n < 2 && e < explicitFirst.length; n++) pool.push(explicitFirst[e++]);
-    if (r < rest.length) pool.push(rest[r++]);
-  }
-  eroticThrillerPoolCache = { at: Date.now(), pool, strongIds, mediumIds };
-  return eroticThrillerPoolCache;
+  });
+  state.requests = sortProgressiveRequests(requests);
+  state.classicsChunks = classicsChunkFns(EROTIC_THRILLER_CLASSICS, 24,
+    slice => resolveEroticThrillerClassics(key, fetchImpl, slice), firstClassics);
+  eroticThrillerPoolCache = state;
+  return state;
 }
 
 async function getEroticThrillerCatalog(skip, key, origin, fetchImpl) {
-  const page = Math.floor((Number(skip) || 0) / 20);
-  const { pool, strongIds, mediumIds } = await collectEroticThrillerPool(key, fetchImpl);
-  // Varre o acervo em blocos montando metas até completar a página
-  // pedida: título sem ID do IMDb ou fora do gate cai sem encurtar a
-  // página, e nenhum título válido é descartado entre páginas.
-  const start = page * 20;
-  const end = start + 20;
-  const collected = [];
-  const seen = new Set();
-  const chunkSize = 36;
-  for (let offset = 0; offset < pool.length && collected.length < end; offset += chunkSize) {
-    const chunk = pool.slice(offset, offset + chunkSize);
-    const metas = forceAdultBadge(await buildMetas('movie', chunk, key, origin, fetchImpl, '18', undefined,
-      (detail, item) => isEroticThriller(detail, item, strongIds, mediumIds)));
-    for (const meta of metas) {
-      if (seen.has(meta.id)) continue;
-      seen.add(meta.id);
-      collected.push(meta);
-    }
-  }
-  return collected.slice(start, end);
+  const state = await collectEroticThrillerPool(key, fetchImpl);
+  return progressivePage(state, skip,
+    chunk => buildMetas('movie', chunk, key, origin, fetchImpl, '18', undefined,
+      (detail, item) => isEroticThriller(detail, item, state.strongIds, state.mediumIds)).then(forceAdultBadge),
+    key, fetchImpl);
 }
-
 
 // Vampiros eróticos: terror gótico de vampiro/Drácula/Nosferatu com
 // erotismo forte, dos clássicos da Hammer e do euro-horror aos obscuros
@@ -1750,8 +1779,8 @@ const EROTIC_VAMPIRE_CLASSICS = [
 let eroticVampirePoolCache = null;
 const EROTIC_VAMPIRE_POOL_TTL = 6 * 60 * 60 * 1000;
 
-async function resolveEroticVampireClassics(key, fetchImpl) {
-  const found = await Promise.all(EROTIC_VAMPIRE_CLASSICS.map(async ([title, year, lang]) => {
+async function resolveEroticVampireClassics(key, fetchImpl, list = EROTIC_VAMPIRE_CLASSICS) {
+  const found = await Promise.all(list.map(async ([title, year, lang]) => {
     const data = await jsonFetch(tmdbUrl('/search/movie', key, {
       query: title, language: 'pt-BR', region: 'BR', include_adult: 'true',
       year: String(year), page: '1'
@@ -1789,6 +1818,7 @@ async function collectEroticVampirePool(key, fetchImpl) {
   if (eroticVampirePoolCache && Date.now() - eroticVampirePoolCache.at < EROTIC_VAMPIRE_POOL_TTL) {
     return eroticVampirePoolCache;
   }
+  const firstClassics = resolveEroticVampireClassics(key, fetchImpl, EROTIC_VAMPIRE_CLASSICS.slice(0, 24));
   const [vampire, gothic, strong, visual, medium] = await Promise.all([
     resolveKeywords('vampire-erotic-vampire',
       ['vampire', 'dracula', 'nosferatu', 'female vampire', 'lesbian vampire',
@@ -1879,88 +1909,50 @@ async function collectEroticVampirePool(key, fetchImpl) {
     addSource({ ...base, with_keywords: strongKw, with_genres: '27', sort_by: 'popularity.desc' }, 20);
     addSource({ ...base, with_keywords: strongKw, with_genres: '27', sort_by: 'primary_release_date.asc' }, 20);
   }
-  const classicsPromise = resolveEroticVampireClassics(key, fetchImpl);
   const requests = [];
   sources.forEach((source, sourceIndex) => {
     const { pages, ...params } = source;
     for (let page = 1; page <= pages; page++) requests.push({ params, sourceIndex, page });
   });
-  const perSource = sources.map(() => []);
-  for (let i = 0; i < requests.length; i += 150) {
-    const batch = requests.slice(i, i + 150);
-    const data = await Promise.all(batch.map(({ params, page }) =>
-      jsonFetch(tmdbUrl('/discover/movie', key, { ...params, page: String(page) }), fetchImpl).catch(() => null)));
-    data.forEach((discover, index) => {
-      const results = (discover?.results || []).filter(item => {
-        if (!item.poster_path) return false;
-        const genres = Array.isArray(item.genre_ids) ? item.genre_ids : [];
-        if (genres.includes(10751) || genres.includes(99)) return false;
-        const year = Number((item.release_date || '0').slice(0, 4));
-        return year >= 1931 && year <= 2026;
-      });
-      perSource[batch[index].sourceIndex].push(...results);
-    });
-  }
-  const classics = await classicsPromise;
+  // Buscas por título (Drácula/vampiro/Nosferatu...) entram como fontes
+  // próprias no mesmo fluxo progressivo, antes das fontes discover.
   const searchQueries = ['dracula', 'vampire', 'vampiro', 'nosferatu', 'vampyros', 'countess', 'karnstein', 'carmilla'];
-  const searchLists = await Promise.all(searchQueries.map(async query => {
-    const pages = await Promise.all([1, 2, 3, 4, 5, 6, 7, 8].map(page =>
-      jsonFetch(tmdbUrl('/search/movie', key, {
-        query, language: 'pt-BR', region: 'BR', include_adult: 'true', page: String(page)
-      }), fetchImpl).catch(() => null)));
-    return pages.flatMap(data => data?.results || []).filter(item => item.poster_path);
-  }));
-  const lists = [classics, ...searchLists, ...perSource];
-  const interleaved = [];
-  const seen = new Set();
-  const longest = Math.max(0, ...lists.map(list => list.length));
-  for (let i = 0; i < longest; i++) {
-    for (const list of lists) {
-      const item = list[i];
-      if (!item || seen.has(item.id)) continue;
-      seen.add(item.id);
-      interleaved.push(item);
+  searchQueries.forEach((query, index) => {
+    for (let page = 1; page <= 8; page++) {
+      requests.push({
+        path: '/search/movie', sourceIndex: -100 + index, page, search: true,
+        params: { query, language: 'pt-BR', region: 'BR', include_adult: 'true' }
+      });
     }
-  }
-  const explicitFirst = interleaved.filter(item => item.adult === true || item._vampireCurated);
-  const rest = interleaved.filter(item => !(item.adult === true || item._vampireCurated));
-  const pool = [];
-  let e = 0;
-  let r = 0;
-  while (e < explicitFirst.length || r < rest.length) {
-    for (let n = 0; n < 3 && e < explicitFirst.length; n++) pool.push(explicitFirst[e++]);
-    if (r < rest.length) pool.push(rest[r++]);
-  }
-  eroticVampirePoolCache = { at: Date.now(), pool, vampireIds, strongIds, mediumIds };
-  return eroticVampirePoolCache;
+  });
+  const state = makeProgressiveState({
+    vampireIds,
+    strongIds,
+    mediumIds,
+    priorityRatio: 3,
+    isPriority: item => item.adult === true || Boolean(item._vampireCurated),
+    itemFilter: (item, request) => {
+      if (!item.poster_path) return false;
+      if (request.search) return true;
+      const genres = Array.isArray(item.genre_ids) ? item.genre_ids : [];
+      if (genres.includes(10751) || genres.includes(99)) return false;
+      const year = Number((item.release_date || '0').slice(0, 4));
+      return year >= 1931 && year <= 2026;
+    }
+  });
+  state.requests = sortProgressiveRequests(requests);
+  state.classicsChunks = classicsChunkFns(EROTIC_VAMPIRE_CLASSICS, 24,
+    slice => resolveEroticVampireClassics(key, fetchImpl, slice), firstClassics);
+  eroticVampirePoolCache = state;
+  return state;
 }
 
 async function getEroticVampireCatalog(skip, key, origin, fetchImpl) {
-  const page = Math.floor((Number(skip) || 0) / 20);
   const state = await collectEroticVampirePool(key, fetchImpl);
-  const { pool, vampireIds, strongIds, mediumIds } = state;
-  const start = page * 20;
-  const end = start + 20;
-  // Cache das metas já aprovadas no gate: página profunda não revarre o
-  // acervo inteiro (cold de página funda passava de 15s sem isso).
-  if (!state.collected) {
-    state.collected = [];
-    state.collectedIds = new Set();
-    state.scanOffset = 0;
-  }
-  const chunkSize = 36;
-  while (state.scanOffset < pool.length && state.collected.length < end) {
-    const chunk = pool.slice(state.scanOffset, state.scanOffset + chunkSize);
-    state.scanOffset += chunkSize;
-    const metas = forceAdultBadge(await buildMetas('movie', chunk, key, origin, fetchImpl, '18', undefined,
-      (detail, item) => isEroticVampire(detail, item, vampireIds, strongIds, mediumIds)));
-    for (const meta of metas) {
-      if (state.collectedIds.has(meta.id)) continue;
-      state.collectedIds.add(meta.id);
-      state.collected.push(meta);
-    }
-  }
-  return state.collected.slice(start, end);
+  return progressivePage(state, skip,
+    chunk => buildMetas('movie', chunk, key, origin, fetchImpl, '18', undefined,
+      (detail, item) => isEroticVampire(detail, item, state.vampireIds, state.strongIds, state.mediumIds)).then(forceAdultBadge),
+    key, fetchImpl);
 }
 
 // Cenas explícitas: cinema NÃO pornográfico (mainstream/autoral) conhecido
@@ -2052,12 +2044,11 @@ const EXPLICIT_IMDB_CLASSICS = [
 let explicitScenesPoolCache = null;
 const EXPLICIT_SCENES_POOL_TTL = 6 * 60 * 60 * 1000;
 
-async function resolveExplicitScenesClassics(key, fetchImpl) {
-  // Em lotes com uma nova tentativa: disparar as ~140 buscas de uma vez
-  // fazia o TMDB derrubar parte das respostas e clássicos sumiam da fileira.
+async function resolveExplicitScenesClassics(key, fetchImpl, list = EXPLICIT_SCENES_CLASSICS) {
+  // Bloco progressivo de clássicos; teto global de upstream segura a rajada.
   const found = [];
-  for (let i = 0; i < EXPLICIT_SCENES_CLASSICS.length; i += 15) {
-    const batch = EXPLICIT_SCENES_CLASSICS.slice(i, i + 15);
+  for (let i = 0; i < list.length; i += 24) {
+    const batch = list.slice(i, i + 24);
     found.push(...await Promise.all(batch.map(async ([title, year, lang]) => {
       // Sem filtro de ano na busca: o ano primário do TMDB diverge do ano
       // conhecido em clássicos (Salò, Laranja Mecânica, Shortbus) e o filtro
@@ -2140,10 +2131,25 @@ function isExplicitScenes(detail, item, explicitIds, visualIds, eroticIds, exclu
   return false;
 }
 
+async function resolveExplicitImdbClassics(key, fetchImpl) {
+  return (await Promise.all(EXPLICIT_IMDB_CLASSICS.map(async imdbId => {
+    const find = () => jsonFetch(tmdbUrl(`/find/${imdbId}`, key,
+      { external_source: 'imdb_id', language: 'pt-BR' }), fetchImpl).catch(() => null);
+    const data = await find() || await find();
+    const item = data?.movie_results?.[0];
+    if (!item?.poster_path) return null;
+    item._explicitCurated = true;
+    item._imdbId = imdbId;
+    return item;
+  }))).filter(Boolean);
+}
+
 async function collectExplicitScenesPool(key, origin, fetchImpl) {
   if (explicitScenesPoolCache && Date.now() - explicitScenesPoolCache.at < EXPLICIT_SCENES_POOL_TTL) {
     return explicitScenesPoolCache;
   }
+  const imdbPromise = resolveExplicitImdbClassics(key, fetchImpl);
+  const firstClassics = resolveExplicitScenesClassics(key, fetchImpl, EXPLICIT_SCENES_CLASSICS.slice(0, 24));
   const [explicit, visual, erotic, excluded] = await Promise.all([
     resolveKeywords('explicit-scenes-explicit',
       ['unsimulated sex', 'explicit sex', 'real sex', 'hardcore sex', 'explicit sex scene',
@@ -2226,108 +2232,56 @@ async function collectExplicitScenesPool(key, origin, fetchImpl) {
     addSource({ ...base, with_keywords: `${visualKw},${eroticKw}`,
       'vote_count.gte': '300', sort_by: 'vote_average.desc', pages: 10 });
   }
-  // Sequencial, não em paralelo: a rajada simultânea fazia o TMDB
-  // derrubar as respostas do /find e os clássicos sumiam.
-  const imdbClassics = (await Promise.all(EXPLICIT_IMDB_CLASSICS.map(async imdbId => {
-    const find = () => jsonFetch(tmdbUrl(`/find/${imdbId}`, key,
-      { external_source: 'imdb_id', language: 'pt-BR' }), fetchImpl).catch(() => null);
-    const data = await find() || await find();
-    const item = data?.movie_results?.[0];
-    if (!item?.poster_path) return null;
-    item._explicitCurated = true;
-    item._imdbId = imdbId;
-    return item;
-  }))).filter(Boolean);
-  const searchClassics = await resolveExplicitScenesClassics(key, fetchImpl);
-  const classics = [...searchClassics, ...imdbClassics];
   const requests = [];
   sources.forEach((source, sourceIndex) => {
     const { pages, ...params } = source;
     for (let page = 1; page <= pages; page++) requests.push({ params, sourceIndex, page });
   });
-  const perSource = sources.map(() => []);
-  for (let i = 0; i < requests.length; i += 150) {
-    const batch = requests.slice(i, i + 150);
-    const data = await Promise.all(batch.map(({ params, page }) =>
-      jsonFetch(tmdbUrl('/discover/movie', key, { ...params, page: String(page) }), fetchImpl).catch(() => null)));
-    data.forEach((discover, index) => {
-      const results = (discover?.results || []).filter(item => {
-        if (!item.poster_path) return false;
-        const genres = Array.isArray(item.genre_ids) ? item.genre_ids : [];
-        if (genres.includes(16) || genres.includes(10751) || genres.includes(99)) return false;
-        const year = Number((item.release_date || '0').slice(0, 4));
-        return year >= 1930 && year <= 2026;
-      });
-      perSource[batch[index].sourceIndex].push(...results);
-    });
-  }
-  const lists = [classics, ...perSource];
-  const interleaved = [];
-  const seen = new Set();
-  const longest = Math.max(0, ...lists.map(list => list.length));
-  for (let i = 0; i < longest; i++) {
-    for (const list of lists) {
-      const item = list[i];
-      if (!item || seen.has(item.id)) continue;
-      seen.add(item.id);
-      interleaved.push(item);
+  const state = makeProgressiveState({
+    explicitIds,
+    visualIds,
+    eroticIds,
+    excludedIds,
+    isPriority: item => Boolean(item._explicitCurated),
+    itemFilter: item => {
+      if (!item.poster_path) return false;
+      const genres = Array.isArray(item.genre_ids) ? item.genre_ids : [];
+      if (genres.includes(16) || genres.includes(10751) || genres.includes(99)) return false;
+      const year = Number((item.release_date || '0').slice(0, 4));
+      return year >= 1930 && year <= 2026;
     }
-  }
-  // Conhecidos curados primeiro, misturados com os obscuros autorais (2:1).
-  // Ordem determinística por votos+id: instâncias diferentes montam o
-  // mesmo acervo na mesma ordem, sem duplicar/pular entre páginas.
-  const byVotes = (a, b) => (b.vote_count || 0) - (a.vote_count || 0) || a.id - b.id;
-  const curatedFirst = interleaved.filter(item => item._explicitCurated).sort(byVotes);
-  const rest = interleaved.filter(item => !item._explicitCurated).sort(byVotes);
-  const pool = [];
-  let c = 0;
-  let r = 0;
-  while (c < curatedFirst.length || r < rest.length) {
-    for (let n = 0; n < 2 && c < curatedFirst.length; n++) pool.push(curatedFirst[c++]);
-    if (r < rest.length) pool.push(rest[r++]);
-  }
-  // Clássicos via IMDb entram como metas garantidas (com DUB quando o
-  // detalhe responde; direto do /find quando não), sem depender do scan
-  // do acervo, onde caíam de forma determinística.
-  const imdbMetas = forceAdultBadge(await buildMetas('movie', imdbClassics, key, origin, fetchImpl, '18'));
-  const imdbMetaIds = new Set(imdbMetas.map(meta => meta.id));
-  for (const item of imdbClassics) {
-    if (imdbMetaIds.has(item._imdbId)) continue;
-    imdbMetas.push({
-      id: item._imdbId, type: 'movie', name: item.title || item._imdbId,
-      poster: `${origin}/poster/18/w185${item.poster_path}`, posterShape: 'poster',
-      releaseInfo: item.release_date ? item.release_date.slice(0, 4) : undefined,
-      description: item.overview || undefined
-    });
-  }
-  explicitScenesPoolCache = { at: Date.now(), pool, explicitIds, visualIds, eroticIds, excludedIds, imdbMetas };
-  return explicitScenesPoolCache;
+  });
+  state.requests = sortProgressiveRequests(requests);
+  state.classicsChunks = classicsChunkFns(EXPLICIT_SCENES_CLASSICS, 24,
+    slice => resolveExplicitScenesClassics(key, fetchImpl, slice), firstClassics);
+  // Clássicos via IMDb entram como metas garantidas no início (com DUB
+  // quando o detalhe responde; direto do /find quando não).
+  state.pendingInitialMetas = async () => {
+    const imdbClassics = await imdbPromise;
+    for (const item of imdbClassics) state.seen.add(item.id);
+    const imdbMetas = forceAdultBadge(await buildMetas('movie', imdbClassics, key, origin, fetchImpl, '18'));
+    const imdbMetaIds = new Set(imdbMetas.map(meta => meta.id));
+    for (const item of imdbClassics) {
+      if (imdbMetaIds.has(item._imdbId)) continue;
+      imdbMetas.push({
+        id: item._imdbId, type: 'movie', name: item.title || item._imdbId,
+        poster: `${origin}/poster/18/w185${item.poster_path}`, posterShape: 'poster',
+        releaseInfo: item.release_date ? item.release_date.slice(0, 4) : undefined,
+        description: item.overview || undefined
+      });
+    }
+    return imdbMetas;
+  };
+  explicitScenesPoolCache = state;
+  return state;
 }
 
 async function getExplicitScenesCatalog(skip, key, origin, fetchImpl) {
-  const page = Math.floor((Number(skip) || 0) / 20);
   const state = await collectExplicitScenesPool(key, origin, fetchImpl);
-  const { pool, explicitIds, visualIds, eroticIds, excludedIds } = state;
-  const start = page * 20;
-  const end = start + 20;
-  if (!state.collected) {
-    state.collected = [...(state.imdbMetas || [])];
-    state.collectedIds = new Set(state.collected.map(meta => meta.id));
-    state.scanOffset = 0;
-  }
-  const chunkSize = 36;
-  while (state.scanOffset < pool.length && state.collected.length < end) {
-    const chunk = pool.slice(state.scanOffset, state.scanOffset + chunkSize);
-    state.scanOffset += chunkSize;
-    const metas = forceAdultBadge(await buildMetas('movie', chunk, key, origin, fetchImpl, '18', undefined,
-      (detail, item) => isExplicitScenes(detail, item, explicitIds, visualIds, eroticIds, excludedIds)));
-    for (const meta of metas) {
-      if (state.collectedIds.has(meta.id)) continue;
-      state.collectedIds.add(meta.id);
-      state.collected.push(meta);
-    }
-  }
-  return state.collected.slice(start, end);
+  return progressivePage(state, skip,
+    chunk => buildMetas('movie', chunk, key, origin, fetchImpl, '18', undefined,
+      (detail, item) => isExplicitScenes(detail, item, state.explicitIds, state.visualIds, state.eroticIds, state.excludedIds)).then(forceAdultBadge),
+    key, fetchImpl);
 }
 
 async function getSearch(type, query, key, origin, fetchImpl = fetch) {
