@@ -104,7 +104,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.42.12',
+  version: '4.42.13',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -908,16 +908,39 @@ function progressivePage(state, skip, buildChunk, key, fetchImpl) {
     }
     const page = Math.floor((Number(skip) || 0) / 20);
     const end = (page + 1) * 20;
+    let lastYield = null;
     while (state.collected.length < end) {
       if (state.scanOffset < state.queue.length) {
-        const chunk = state.queue.slice(state.scanOffset, state.scanOffset + 36);
-        state.scanOffset += chunk.length;
-        const metas = await buildChunk(chunk);
-        for (const meta of metas) {
-          if (state.collectedIds.has(meta.id)) continue;
-          state.collectedIds.add(meta.id);
-          state.collected.push(meta);
+        // Varredura paralela adaptativa: gate que aprova pouco (ex.:
+        // vampiros) ou salto pra página funda varre até 4 blocos de uma
+        // vez; primeira página com rendimento normal varre 1 só, sem
+        // gastar upstream à toa na home. Metas excedentes ficam
+        // coletadas pra página seguinte, nada se perde.
+        const factor = end - state.collected.length > 40 ? 4
+          : (lastYield !== null && lastYield < 6 ? 3 : 1);
+        const chunks = [];
+        while (chunks.length < factor) {
+          if (state.scanOffset < state.queue.length) {
+            const chunk = state.queue.slice(state.scanOffset, state.scanOffset + 36);
+            state.scanOffset += chunk.length;
+            chunks.push(chunk);
+          } else if (!progressiveDone(state)) {
+            await fetchProgressiveSegment(state, key, fetchImpl);
+            if (state.scanOffset >= state.queue.length && progressiveDone(state)) break;
+          } else break;
         }
+        if (!chunks.length) break;
+        const built = await Promise.all(chunks.map(chunk => buildChunk(chunk)));
+        let yielded = 0;
+        for (const metas of built) {
+          yielded += metas.length;
+          for (const meta of metas) {
+            if (state.collectedIds.has(meta.id)) continue;
+            state.collectedIds.add(meta.id);
+            state.collected.push(meta);
+          }
+        }
+        lastYield = yielded / chunks.length;
       } else if (!progressiveDone(state)) {
         await fetchProgressiveSegment(state, key, fetchImpl);
       } else break;
