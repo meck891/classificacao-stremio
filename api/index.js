@@ -104,7 +104,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.42.0',
+  version: '4.42.1',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -284,6 +284,18 @@ function jsonCacheTtl(url) {
   return 0;
 }
 
+const UPSTREAM_MAX_CONCURRENT = 16;
+let upstreamActive = 0;
+const upstreamWaiters = [];
+function acquireUpstreamSlot() {
+  if (upstreamActive < UPSTREAM_MAX_CONCURRENT) { upstreamActive++; return Promise.resolve(); }
+  return new Promise(resolve => upstreamWaiters.push(resolve));
+}
+function releaseUpstreamSlot() {
+  const next = upstreamWaiters.shift();
+  if (next) next(); else upstreamActive--;
+}
+
 async function jsonFetch(url, fetchImpl = fetch) {
   const ttl = fetchImpl === fetch ? jsonCacheTtl(String(url)) : 0;
   const cacheKey = ttl ? String(url).replace(/([?&])api_key=[^&]+/, '$1') : '';
@@ -294,9 +306,15 @@ async function jsonFetch(url, fetchImpl = fetch) {
     if (pending) return pending;
   }
   const request = (async () => {
-    const response = await fetchImpl(url, { signal: AbortSignal.timeout(10000) });
-    if (!response.ok) throw new UpstreamError(`Serviço externo retornou HTTP ${response.status}`);
-    return response.json();
+    // Limite global de chamadas simultâneas ao TMDB/Cinemeta: sem CDN na
+    // frente (ex.: Render free, instância única), dezenas de fileiras
+    // abrindo juntas disparavam centenas de pedidos e saturavam tudo.
+    await acquireUpstreamSlot();
+    try {
+      const response = await fetchImpl(url, { signal: AbortSignal.timeout(8000) });
+      if (!response.ok) throw new UpstreamError(`Serviço externo retornou HTTP ${response.status}`);
+      return await response.json();
+    } finally { releaseUpstreamSlot(); }
   })();
   if (ttl) {
     jsonInFlight.set(cacheKey, request);
@@ -3369,6 +3387,77 @@ const CACHE_CATALOG = 'public, max-age=3600, s-maxage=43200, stale-while-revalid
 const CACHE_META = 'public, max-age=3600, s-maxage=259200, stale-while-revalidate=604800';
 const CACHE_IMAGE = 'public, max-age=2592000, s-maxage=2592000, immutable';
 
+// Cache de resposta em memória (catálogo/meta) com dedupe e
+// stale-while-revalidate: na Vercel o CDN segura isso, mas no Render free
+// não há CDN — sem este cache cada abertura de fileira reconstruía o
+// catálogo inteiro (dezenas de chamadas TMDB) e a instância única saturava
+// até estourar timeout. Resposta vencida é servida na hora enquanto uma
+// única atualização roda em segundo plano. Vazio/erro nunca é cacheado.
+const responseCache = new Map();
+const responseInFlight = new Map();
+const RESPONSE_CACHE_MAX = 400;
+const CATALOG_CACHE_TTL = 60 * 60 * 1000;
+const SEARCH_CACHE_TTL = 10 * 60 * 1000;
+const META_CACHE_TTL = 6 * 60 * 60 * 1000;
+
+async function cachedResponse(key, ttl, builder, shouldCache = value => Boolean(value)) {
+  const cached = responseCache.get(key);
+  const fresh = cached && Date.now() - cached.at < ttl;
+  if (fresh) return cached.value;
+  let pending = responseInFlight.get(key);
+  if (!pending) {
+    pending = (async () => {
+      const value = await builder();
+      if (shouldCache(value)) {
+        if (responseCache.size >= RESPONSE_CACHE_MAX) responseCache.delete(responseCache.keys().next().value);
+        responseCache.set(key, { at: Date.now(), value });
+      }
+      return value;
+    })().finally(() => responseInFlight.delete(key));
+    responseInFlight.set(key, pending);
+  }
+  if (cached) { pending.catch(() => {}); return cached.value; }
+  return pending;
+}
+
+// Cache de pôster/thumbnail gerados + dedupe + limite de sharp simultâneo:
+// a home pede centenas de pôsteres de uma vez e cada um era buscado e
+// composto do zero, disputando a única CPU com os catálogos.
+const imageCache = new Map();
+const imageInFlight = new Map();
+const IMAGE_CACHE_MAX = 500;
+const SHARP_MAX_CONCURRENT = 4;
+let sharpActive = 0;
+const sharpWaiters = [];
+function acquireSharpSlot() {
+  if (sharpActive < SHARP_MAX_CONCURRENT) { sharpActive++; return Promise.resolve(); }
+  return new Promise(resolve => sharpWaiters.push(resolve));
+}
+function releaseSharpSlot() {
+  const next = sharpWaiters.shift();
+  if (next) next(); else sharpActive--;
+}
+async function cachedImage(key, builder) {
+  const cached = imageCache.get(key);
+  if (cached) return cached;
+  let pending = imageInFlight.get(key);
+  if (!pending) {
+    pending = (async () => {
+      await acquireSharpSlot();
+      try {
+        const buffer = await builder();
+        if (buffer) {
+          if (imageCache.size >= IMAGE_CACHE_MAX) imageCache.delete(imageCache.keys().next().value);
+          imageCache.set(key, buffer);
+        }
+        return buffer;
+      } finally { releaseSharpSlot(); }
+    })().finally(() => imageInFlight.delete(key));
+    imageInFlight.set(key, pending);
+  }
+  return pending;
+}
+
 async function handler(req, res) {
   if (req.method === 'OPTIONS') return send(res, 204, null);
   if (req.method !== 'GET') return send(res, 405, { error: 'Método não permitido' });
@@ -3389,15 +3478,18 @@ async function handler(req, res) {
   const thumbMatch = path.match(/^\/thumb2?\/(L|6|10|12|14|16|18|dub|none)(?:-(dub))?(\/[\w.-]+\.jpg)(\/[\w.-]+\.jpg)$/);
   if (thumbMatch) {
     try {
-      const [posterRes, backdropRes] = await Promise.all([
-        fetch(`https://image.tmdb.org/t/p/w185${thumbMatch[3]}`, { signal: AbortSignal.timeout(10000) }),
-        fetch(`https://image.tmdb.org/t/p/w780${thumbMatch[4]}`, { signal: AbortSignal.timeout(10000) }).catch(() => null)
-      ]);
-      if (!posterRes.ok) return send(res, 502, { error: 'Pôster indisponível' });
-      const posterBuffer = Buffer.from(await posterRes.arrayBuffer());
-      const backdropBuffer = backdropRes?.ok ? Buffer.from(await backdropRes.arrayBuffer()) : null;
-      const cert = ['dub', 'none'].includes(thumbMatch[1]) ? '' : thumbMatch[1];
-      const output = await compositeThumbnail(posterBuffer, backdropBuffer, cert, thumbMatch[1] === 'dub' || thumbMatch[2] === 'dub');
+      const output = await cachedImage(path, async () => {
+        const [posterRes, backdropRes] = await Promise.all([
+          fetch(`https://image.tmdb.org/t/p/w185${thumbMatch[3]}`, { signal: AbortSignal.timeout(10000) }),
+          fetch(`https://image.tmdb.org/t/p/w780${thumbMatch[4]}`, { signal: AbortSignal.timeout(10000) }).catch(() => null)
+        ]);
+        if (!posterRes.ok) return null;
+        const posterBuffer = Buffer.from(await posterRes.arrayBuffer());
+        const backdropBuffer = backdropRes?.ok ? Buffer.from(await backdropRes.arrayBuffer()) : null;
+        const cert = ['dub', 'none'].includes(thumbMatch[1]) ? '' : thumbMatch[1];
+        return compositeThumbnail(posterBuffer, backdropBuffer, cert, thumbMatch[1] === 'dub' || thumbMatch[2] === 'dub');
+      });
+      if (!output) return send(res, 502, { error: 'Pôster indisponível' });
       res.statusCode = 200;
       res.setHeader('Access-Control-Allow-Origin', '*');
       res.setHeader('Content-Type', 'image/jpeg');
@@ -3411,10 +3503,13 @@ async function handler(req, res) {
   const posterMatch = path.match(/^\/poster\/(L|6|10|12|14|16|18|dub)(?:-(dub))?\/(w185|w342|w500)(\/[\w.-]+\.jpg)$/);
   if (posterMatch) {
     try {
-      const response = await fetch(`https://image.tmdb.org/t/p/${posterMatch[3]}${posterMatch[4]}`, { signal: AbortSignal.timeout(10000) });
-      if (!response.ok) return send(res, 502, { error: 'Pôster indisponível' });
-      const buffer = Buffer.from(await response.arrayBuffer());
-      const output = await compositePoster(buffer, posterMatch[1] === 'dub' ? '' : posterMatch[1], posterMatch[1] === 'dub' || posterMatch[2] === 'dub');
+      const output = await cachedImage(path, async () => {
+        const response = await fetch(`https://image.tmdb.org/t/p/${posterMatch[3]}${posterMatch[4]}`, { signal: AbortSignal.timeout(10000) });
+        if (!response.ok) return null;
+        const buffer = Buffer.from(await response.arrayBuffer());
+        return compositePoster(buffer, posterMatch[1] === 'dub' ? '' : posterMatch[1], posterMatch[1] === 'dub' || posterMatch[2] === 'dub');
+      });
+      if (!output) return send(res, 502, { error: 'Pôster indisponível' });
       res.statusCode = 200;
       res.setHeader('Access-Control-Allow-Origin', '*');
       res.setHeader('Content-Type', 'image/jpeg');
@@ -3435,12 +3530,17 @@ async function handler(req, res) {
     try {
       const proto = req.headers['x-forwarded-proto'] || 'https';
       const origin = `${proto}://${req.headers.host || 'localhost'}`;
-      const metas = catalogMatch[3] === 'search'
-        ? await getSearch(catalogMatch[1], decodeURIComponent(catalogMatch[4]), process.env.TMDB_API_KEY, origin)
-        : await getCatalog(catalogMatch[1], catalogMatch[2], catalogMatch[4], process.env.TMDB_API_KEY, origin);
-      if (!metas) return send(res, 404, { error: 'Catálogo não encontrado' });
+      const isSearch = catalogMatch[3] === 'search';
+      const body = await cachedResponse(`${origin}${path}`, isSearch ? SEARCH_CACHE_TTL : CATALOG_CACHE_TTL, async () => {
+        const metas = isSearch
+          ? await getSearch(catalogMatch[1], decodeURIComponent(catalogMatch[4]), process.env.TMDB_API_KEY, origin)
+          : await getCatalog(catalogMatch[1], catalogMatch[2], catalogMatch[4], process.env.TMDB_API_KEY, origin);
+        if (!metas) return null;
+        return { metas: metas.map(({ thumbLandscape, ...meta }) => meta) };
+      }, body => Boolean(body && body.metas.length));
+      if (!body) return send(res, 404, { error: 'Catálogo não encontrado' });
       res.setHeader('Cache-Control', CACHE_CATALOG);
-      return send(res, 200, { metas: metas.map(({ thumbLandscape, ...meta }) => meta) });
+      return send(res, 200, body);
     } catch (error) {
       console.error('Falha ao consultar catálogo:', error instanceof UpstreamError ? error.message : error.name);
       return send(res, 502, { error: 'Não foi possível consultar o catálogo. Tente novamente.' });
@@ -3449,14 +3549,17 @@ async function handler(req, res) {
   try {
     const proto = req.headers['x-forwarded-proto'] || 'https';
     const origin = `${proto}://${req.headers.host || 'localhost'}`;
-    const meta = collectionMatch
-      ? await getCollectionMeta(collectionMatch[1], process.env.TMDB_API_KEY, origin)
-      : genreMatch
-        ? await getGenreMeta(genreMatch[1], process.env.TMDB_API_KEY, origin)
-        : await getMeta(match[1], match[2], process.env.TMDB_API_KEY);
-    if (!meta) return send(res, 404, { error: 'Título não encontrado no TMDB' });
+    const body = await cachedResponse(`${origin}${path}`, META_CACHE_TTL, async () => {
+      const meta = collectionMatch
+        ? await getCollectionMeta(collectionMatch[1], process.env.TMDB_API_KEY, origin)
+        : genreMatch
+          ? await getGenreMeta(genreMatch[1], process.env.TMDB_API_KEY, origin)
+          : await getMeta(match[1], match[2], process.env.TMDB_API_KEY);
+      return meta ? { meta } : null;
+    });
+    if (!body) return send(res, 404, { error: 'Título não encontrado no TMDB' });
     res.setHeader('Cache-Control', CACHE_META);
-    return send(res, 200, { meta });
+    return send(res, 200, body);
   } catch (error) {
     // Never log request URLs: TMDB credentials are in the query string.
     console.error('Falha ao consultar metadados:', error instanceof UpstreamError ? error.message : error.name);
