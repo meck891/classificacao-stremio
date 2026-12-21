@@ -104,7 +104,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.42.5',
+  version: '4.42.6',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -312,7 +312,7 @@ async function jsonFetch(url, fetchImpl = fetch) {
     await acquireUpstreamSlot();
     try {
       for (let attempt = 0; ; attempt++) {
-        const response = await fetchImpl(url, { signal: AbortSignal.timeout(6000) });
+        const response = await fetchImpl(url, { signal: AbortSignal.timeout(4500) });
         if (response.ok) return await response.json();
         // TMDB limita rajadas (429): espera curta e tenta de novo uma vez,
         // em vez de derrubar a fileira inteira com 502.
@@ -760,7 +760,7 @@ async function fetchDetail(kind, id, append, key, fetchImpl) {
   if (cached && Date.now() - cached.at < DETAIL_CACHE_TTL) return cached.value;
   const value = await jsonFetch(tmdbUrl(`/${kind}/${id}`, key, { append_to_response: append }), fetchImpl).catch(() => null);
   if (value) {
-    if (detailCache.size >= DETAIL_CACHE_MAX) detailCache.clear();
+    if (detailCache.size >= DETAIL_CACHE_MAX) { let n=500; for (const k of detailCache.keys()) { detailCache.delete(k); if (--n<=0) break; } }
     detailCache.set(cacheKey, { at: Date.now(), value });
   }
   return value;
@@ -768,7 +768,8 @@ async function fetchDetail(kind, id, append, key, fetchImpl) {
 
 async function buildMetas(type, results, key, origin, fetchImpl, fallbackCert = '', dubbedOverride, detailFilter) {
   const kind = type === 'movie' ? 'movie' : 'tv';
-  const append = type === 'movie' ? 'external_ids,release_dates,translations,watch/providers,keywords' : 'external_ids,content_ratings,translations,watch/providers,keywords';
+  const kw = detailFilter ? ',keywords' : '';
+  const append = (type === 'movie' ? 'external_ids,release_dates,translations,watch/providers' : 'external_ids,content_ratings,translations,watch/providers') + kw;
   // Em lotes: coletâneas têm até 100 títulos e disparar todos de uma vez
   // fazia o TMDB derrubar parte das respostas (fileira vinha truncada).
   const details = await Promise.all(results.map(item => fetchDetail(kind, item.id, append, key, fetchImpl)));
@@ -3289,12 +3290,12 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
         results.push(item);
       }
     }
-    // Só busca detalhe até encher os 20 da página: antes eram os 60
-    // candidatos sempre, o triplo de chamadas ao TMDB por fileira de idade.
+    // Detalhes em lotes paralelos de 40: lotes de 20 sequenciais somavam
+    // a latência de cada lote (fileira fria de 29s no Render free).
     const seenIds = new Set();
     const metas = [];
-    for (let i = 0; i < results.length && metas.length < 20; i += 20) {
-      const chunk = await buildMetas(type, results.slice(i, i + 20), key, origin, fetchImpl, '',
+    for (let i = 0; i < results.length && metas.length < 20; i += 40) {
+      const chunk = await buildMetas(type, results.slice(i, i + 40), key, origin, fetchImpl, '',
         isDubbedFamily ? true : undefined,
         detail => allowed.has(certificate(detail, type)));
       for (const meta of chunk) {
@@ -3410,7 +3411,7 @@ const CACHE_IMAGE = 'public, max-age=2592000, s-maxage=2592000, immutable';
 const responseCache = new Map();
 const responseInFlight = new Map();
 const RESPONSE_CACHE_MAX = 400;
-const CATALOG_CACHE_TTL = 60 * 60 * 1000;
+const CATALOG_CACHE_TTL = 3 * 60 * 60 * 1000;
 const SEARCH_CACHE_TTL = 10 * 60 * 1000;
 const META_CACHE_TTL = 6 * 60 * 60 * 1000;
 
@@ -3616,4 +3617,35 @@ module.exports.statsDay = statsDay;
 if (require.main === module) {
   const port = Number(process.env.PORT) || 3000;
   http.createServer(handler).listen(port, () => console.log(`Addon disponível em http://localhost:${port}/manifest.json`));
+
+  // Espelho Render free: sem CDN, fileira fria demora e a instância dorme
+  // após 15 min sem tráfego. Aquecimento GENTIL após a subida: uma fileira
+  // principal por vez, com pausa longa entre elas, abortando se a memória
+  // subir (pré-aquecimento agressivo já derrubou a instância com 503).
+  // Keep-alive só no horário de uso (06h-23h America/Boa_Vista): ~17h/dia
+  // fica bem abaixo das 750h/mês do free; de madrugada dorme de propósito.
+  const selfUrl = process.env.RENDER_EXTERNAL_URL;
+  if (selfUrl) {
+    const warmRows = [
+      'series/classificacao-generos-v4', 'movie/classificacao-livre-v2',
+      'movie/classificacao-10-v2', 'movie/classificacao-12-v2',
+      'movie/classificacao-14-v2', 'movie/classificacao-16-v2',
+      'movie/classificacao-18-v2', 'movie/classificacao-dublado-ptbr',
+      'movie/classificacao-dublado-familia-12-v3',
+      'movie/classificacao-sessao-da-tarde', 'movie/classificacao-cinema-em-casa-v3',
+      'series/classificacao-colecoes-v3'
+    ];
+    (async () => {
+      await new Promise(r => setTimeout(r, 25000));
+      for (const row of warmRows) {
+        if (process.memoryUsage().rss > 380 * 1024 * 1024) break;
+        try { await fetch(`${selfUrl}/catalog/${row}.json`, { signal: AbortSignal.timeout(60000) }); } catch {}
+        await new Promise(r => setTimeout(r, 8000));
+      }
+    })();
+    setInterval(() => {
+      const hour = Number(new Intl.DateTimeFormat('en-US', { hour: 'numeric', hour12: false, timeZone: 'America/Boa_Vista' }).format(new Date()));
+      if (hour >= 6 && hour < 23) fetch(`${selfUrl}/manifest.json`, { signal: AbortSignal.timeout(30000) }).catch(() => {});
+    }, 10 * 60 * 1000).unref?.();
+  }
 }
