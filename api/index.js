@@ -104,7 +104,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.42.9',
+  version: '4.42.10',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -284,7 +284,7 @@ function jsonCacheTtl(url) {
   return 0;
 }
 
-const UPSTREAM_MAX_CONCURRENT = 16;
+const UPSTREAM_MAX_CONCURRENT = 24;
 let upstreamActive = 0;
 const upstreamWaiters = [];
 function acquireUpstreamSlot() {
@@ -3446,28 +3446,36 @@ const META_CACHE_TTL = 6 * 60 * 60 * 1000;
 // estourava timeout). Com 3 builds por vez, as primeiras fileiras
 // terminam rápido e as demais entram em seguida, sem derrubar o processo.
 // Quem já tem resposta em cache (mesmo vencida) nunca espera na fila.
-const BUILD_MAX_CONCURRENT = 3;
+// Duas pistas: builds pesados (acervos eróticos/pinned/novelas/gêneros,
+// centenas de chamadas) rodam 1 por vez e nunca travam as fileiras leves
+// da home, que têm pista própria com 4 vagas.
+const buildLanes = {
+  light: { max: 4, active: 0, waiters: [] },
+  heavy: { max: 1, active: 0, waiters: [] }
+};
 let buildsActive = 0;
-const buildWaiters = [];
-function acquireBuildSlot() {
-  if (buildsActive < BUILD_MAX_CONCURRENT) { buildsActive++; return Promise.resolve(); }
-  return new Promise(resolve => buildWaiters.push(resolve));
+function acquireBuildSlot(heavy) {
+  const lane = heavy ? buildLanes.heavy : buildLanes.light;
+  if (lane.active < lane.max) { lane.active++; buildsActive++; return Promise.resolve(); }
+  return new Promise(resolve => lane.waiters.push(resolve));
 }
-function releaseBuildSlot() {
-  const next = buildWaiters.shift();
-  if (next) next(); else buildsActive--;
+function releaseBuildSlot(heavy) {
+  const lane = heavy ? buildLanes.heavy : buildLanes.light;
+  const next = lane.waiters.shift();
+  if (next) next(); else { lane.active--; buildsActive--; }
 }
+const HEAVY_CATALOG = /erotic|novelas|colecoes|generos|sessao-da-tarde|cinema-em-casa/;
 
-async function cachedResponse(key, ttl, builder, shouldCache = value => Boolean(value)) {
+async function cachedResponse(key, ttl, builder, shouldCache = value => Boolean(value), heavy = false) {
   const cached = responseCache.get(key);
   const fresh = cached && Date.now() - cached.at < ttl;
   if (fresh) return cached.value;
   let pending = responseInFlight.get(key);
   if (!pending) {
     pending = (async () => {
-      await acquireBuildSlot();
+      await acquireBuildSlot(heavy);
       let value;
-      try { value = await builder(); } finally { releaseBuildSlot(); }
+      try { value = await builder(); } finally { releaseBuildSlot(heavy); }
       if (shouldCache(value)) {
         if (responseCache.size >= RESPONSE_CACHE_MAX) responseCache.delete(responseCache.keys().next().value);
         responseCache.set(key, { at: Date.now(), value });
@@ -3528,7 +3536,7 @@ async function catalogBody(type, catalogId, skip, origin) {
     const metas = await getCatalog(type, catalogId, skip, process.env.TMDB_API_KEY, origin);
     if (!metas) return null;
     return { metas: metas.map(({ thumbLandscape, ...meta }) => meta) };
-  }, body => Boolean(body && body.metas.length));
+  }, body => Boolean(body && body.metas.length), HEAVY_CATALOG.test(catalogId));
 }
 
 async function handler(req, res) {
@@ -3629,7 +3637,7 @@ async function handler(req, res) {
           ? await getGenreMeta(genreMatch[1], process.env.TMDB_API_KEY, origin)
           : await getMeta(match[1], match[2], process.env.TMDB_API_KEY);
       return meta ? { meta } : null;
-    });
+    }, undefined, Boolean(collectionMatch || genreMatch));
     if (!body) return send(res, 404, { error: 'Título não encontrado no TMDB' });
     res.setHeader('Cache-Control', CACHE_META);
     return send(res, 200, body);
