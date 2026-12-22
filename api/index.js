@@ -104,7 +104,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.43.2',
+  version: '4.43.3',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -3751,6 +3751,14 @@ function statsDay(now = new Date()) {
 }
 
 function clientIp(req) {
+  // Atrás do cache da Cloudflare Pages, quem chama a origem é a própria
+  // Cloudflare: sem o X-Client-IP que a Function repassa (CF-Connecting-IP
+  // de quem acessou), o x-forwarded-for traz só IPs de saída da Cloudflare
+  // e a contagem de únicos vira "quantos nós da Cloudflare apareceram"
+  // (foi o que aconteceu em 2026-12-22: 7 "usuários" com 6,6 mil leituras
+  // de manifest). O IP continua nunca guardado: só o hash do dia.
+  const real = String(req.headers['x-client-ip'] || '').trim();
+  if (real) return real.replace(/^::ffff:/, '').slice(0, 64);
   const forwarded = req.headers['x-forwarded-for'];
   const first = Array.isArray(forwarded) ? forwarded[0] : String(forwarded || '').split(',')[0];
   const ip = (first || req.headers['x-real-ip'] || req.socket?.remoteAddress || '').trim();

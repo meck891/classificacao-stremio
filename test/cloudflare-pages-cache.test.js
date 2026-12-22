@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { handle } from '../cloudflare-pages/functions/_lib/cache.js';
 
 const BASE = 'https://classificacao-indicativa.pages.dev';
-let store, originCalls, originResponder, pending;
+let store, originCalls, originHeadersSeen, originResponder, pending;
 
 function ctx() {
   return { waitUntil(p) { pending.push(Promise.resolve(p)); } };
@@ -14,7 +14,7 @@ async function settle() { await Promise.all(pending.splice(0)); }
 function req(path) { return new Request(BASE + path); }
 
 beforeEach(() => {
-  store = new Map(); originCalls = []; pending = [];
+  store = new Map(); originCalls = []; originHeadersSeen = []; pending = [];
   globalThis.caches = {
     default: {
       async match(key) {
@@ -27,7 +27,7 @@ beforeEach(() => {
   originResponder = () => new Response(
     JSON.stringify({ metas: [{ id: 'tt1', poster: 'https://classificacao-stremio.onrender.com/poster/12/x.jpg' }] }),
     { status: 200, headers: { 'Content-Type': 'application/json' } });
-  globalThis.fetch = async (url) => { originCalls.push(String(url)); return originResponder(String(url)); };
+  globalThis.fetch = async (url, init) => { originCalls.push(String(url)); originHeadersSeen.push(init?.headers || {}); return originResponder(String(url)); };
 });
 
 test('MISS na primeira, HIT na segunda, pôster reescrito pro pages.dev', async () => {
@@ -98,4 +98,15 @@ test('OPTIONS responde CORS sem ir à origem', async () => {
   assert.equal(r.status, 204);
   assert.equal(r.headers.get('Access-Control-Allow-Origin'), '*');
   assert.equal(originCalls.length, 0);
+});
+
+test('repassa o IP de quem acessou pra origem (X-Client-IP), sem ele a contagem de únicos erra', async () => {
+  originResponder = () => new Response(JSON.stringify({ ok: true }),
+    { status: 200, headers: { 'Content-Type': 'application/json' } });
+  const r = new Request(BASE + '/manifest.json', { headers: { 'CF-Connecting-IP': '203.0.113.99' } });
+  await handle(r, ctx()); await settle();
+  assert.equal(originHeadersSeen.at(-1)['X-Client-IP'], '203.0.113.99');
+  // Sem CF-Connecting-IP (ex.: teste local), não inventa header.
+  await handle(req('/manifest.json'), ctx()); await settle();
+  assert.equal(originHeadersSeen.at(-1)['X-Client-IP'], undefined);
 });

@@ -119,7 +119,7 @@ test('manifesto, rotas e erro de configuração via HTTP', async () => {
   try {
     const man = await (await fetch(`${base}/manifest.json`)).json();
     assert.equal(man.id, manifest.id);
-    assert.equal(man.version, '4.43.2');
+    assert.equal(man.version, '4.43.3');
     assert.equal(man.catalogs.length, 48);
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-cabe-no-tempo'));
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-dublado-familia-12-v3'));
@@ -461,12 +461,15 @@ test('stats conta usuários únicos por dia sem guardar IP nem user-agent', asyn
     await fetch(`${base}/manifest.json`, { headers: { ...ua, 'x-forwarded-for': '203.0.113.10' } });
     await fetch(`${base}/publico/manifest.json`, { headers: { ...ua, 'x-forwarded-for': '203.0.113.11, 10.0.0.1' } });
     await fetch(`${base}/manifest.json`, { headers: { 'user-agent': 'Googlebot/2.1', 'x-forwarded-for': '203.0.113.12' } });
+    // Atrás da Cloudflare: mesmo x-forwarded-for (nó da Cloudflare), mas
+    // X-Client-IP diferente = pessoa diferente, conta separado.
+    await fetch(`${base}/manifest.json`, { headers: { ...ua, 'x-forwarded-for': '203.0.113.10', 'x-client-ip': '198.51.100.7' } });
     const stats = await (await fetch(`${base}/stats.json`)).json();
     assert.equal(stats.timezone, 'America/Boa_Vista');
-    assert.equal(stats.uniqueUsers[today], beforeUnique + 2);
+    assert.equal(stats.uniqueUsers[today], beforeUnique + 3);
     assert.ok(stats.days[today]['/manifest.json'] >= 3);
     const raw = JSON.stringify(stats);
-    assert.doesNotMatch(raw, /203\.0\.113|Googlebot|Stremio\/4\.4/);
+    assert.doesNotMatch(raw, /203\.0\.113|198\.51\.100|Googlebot|Stremio\/4\.4/);
   } finally {
     server.close();
   }

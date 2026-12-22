@@ -44,16 +44,27 @@ function corsHeaders(headers) {
   return headers;
 }
 
+// Headers pra origem. O X-Client-IP leva o IP de quem acessou
+// (CF-Connecting-IP): sem ele a origem só enxerga IPs da Cloudflare e a
+// contagem anônima de usuários únicos do /stats.json fica errada. A origem
+// usa o IP só pra gerar o hash do dia; nada é guardado.
+function originHeaders(request) {
+  const headers = {
+    'Accept': request.headers.get('Accept') || '*/*',
+    'User-Agent': request.headers.get('User-Agent') || 'cloudflare-worker-cache',
+  };
+  const clientIp = request.headers.get('CF-Connecting-IP');
+  if (clientIp) headers['X-Client-IP'] = clientIp;
+  return headers;
+}
+
 // Busca no Render e prepara a resposta para guardar/servir.
 // Retorna null quando não deve cachear (erro ou catálogo vazio).
 async function fetchFromOrigin(request, url, rule) {
   const originUrl = ORIGIN + url.pathname + url.search;
   const res = await fetch(originUrl, {
     method: 'GET',
-    headers: {
-      'Accept': request.headers.get('Accept') || '*/*',
-      'User-Agent': request.headers.get('User-Agent') || 'cloudflare-worker-cache',
-    },
+    headers: originHeaders(request),
   });
   if (res.status !== 200) return { response: res, cacheable: false };
 
@@ -108,7 +119,7 @@ async function handle(request, ctx) {
   if (!rule || url.pathname === '/stats.json') {
     // Sem regra de cache: passa direto, só garantindo CORS.
     const res = await fetch(ORIGIN + url.pathname + url.search, {
-      headers: { 'Accept': request.headers.get('Accept') || '*/*' },
+      headers: originHeaders(request),
     });
     const headers = corsHeaders(new Headers(res.headers));
     if (url.pathname === '/stats.json') headers.set('Cache-Control', 'no-store');
