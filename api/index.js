@@ -104,7 +104,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.43.1',
+  version: '4.43.2',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -749,7 +749,9 @@ async function getEroticClassics(key, origin, fetchImpl) {
       poster: `${origin}/poster/18/w185${item.poster_path}`,
       posterShape: 'poster',
       releaseInfo: date ? date.slice(0, 4) : undefined,
-      description: item.overview || undefined
+      description: item.overview || undefined,
+      _popularity: Number(item.popularity) || 0,
+      _voteCount: Number(item.vote_count) || 0
     };
   }));
   eroticClassicsCache = found.filter(Boolean);
@@ -800,7 +802,9 @@ async function buildMetas(type, results, key, origin, fetchImpl, fallbackCert = 
       background: item.backdrop_path ? `https://image.tmdb.org/t/p/w780${item.backdrop_path}` : undefined,
       thumbLandscape: item.backdrop_path ? `${origin}/thumb2/${badge}${item.poster_path}${item.backdrop_path}` : undefined,
       releaseInfo: date ? date.slice(0, 4) : undefined,
-      description: item.overview || undefined
+      description: item.overview || undefined,
+      _popularity: Number(item.popularity) || 0,
+      _voteCount: Number(item.vote_count) || 0
     });
   });
   return metas;
@@ -854,6 +858,7 @@ function makeProgressiveState(extra = {}) {
     collectedIds: new Set(),
     scanOffset: 0,
     pendingInitialMetas: null,
+    servedEnd: 0,
     lock: Promise.resolve()
   };
 }
@@ -863,11 +868,34 @@ function progressiveDone(state) {
     && state.classicsOffset >= state.classicsChunks.length;
 }
 
+// Ordenação interna das fileiras eróticas: popularidade TMDB primeiro
+// (desempate por votos). Clássicos curados entram na mesma fila e são
+// intercalados pela popularidade deles, sem furar a fila.
+function byPopularity(a, b) {
+  return (Number(b.popularity ?? b._popularity) || 0) - (Number(a.popularity ?? a._popularity) || 0)
+    || (Number(b.vote_count ?? b._voteCount) || 0) - (Number(a.vote_count ?? a._voteCount) || 0)
+    || (a.id > b.id ? 1 : -1);
+}
+
 function appendCandidates(state, items) {
   const fresh = (items || []).filter(item => item && item.poster_path && !state.seen.has(item.id));
   for (const item of fresh) state.seen.add(item.id);
-  state.queue.push(...prioritizeItems(fresh, state.isPriority, state.priorityRatio || 2));
+  state.queue.push(...fresh.sort(byPopularity));
   return fresh.length;
+}
+
+// Fecha a página: ordena só o trecho ainda não servido por popularidade
+// (o já servido fica congelado, rolagem não duplica nem pula título) e
+// tira os campos internos de ordenação antes de entregar.
+function finalizeProgressivePage(state, page, end) {
+  const from = Math.min(state.servedEnd, state.collected.length);
+  const tail = state.collected.splice(from).sort(byPopularity);
+  state.collected.push(...tail);
+  state.servedEnd = Math.max(state.servedEnd, Math.min(end, state.collected.length));
+  return state.collected.slice(page * 20, end).map(meta => {
+    const { _popularity, _voteCount, ...clean } = meta;
+    return clean;
+  });
 }
 
 // Busca o próximo segmento: um bloco de clássicos curados (quando a fila
@@ -926,6 +954,10 @@ function progressivePage(state, skip, buildChunk, key, fetchImpl) {
         // coletadas pra página seguinte, nada se perde.
         const factor = end - state.collected.length > 40 ? 4
           : (lastYield !== null && lastYield < 6 ? 3 : 1);
+        // Segmentos novos podem trazer título mais popular que o resto
+        // da fila: reordena o trecho não varrido antes de cortar blocos.
+        const rest = state.queue.splice(state.scanOffset).sort(byPopularity);
+        state.queue.push(...rest);
         const chunks = [];
         while (chunks.length < factor) {
           if (state.scanOffset < state.queue.length) {
@@ -953,7 +985,7 @@ function progressivePage(state, skip, buildChunk, key, fetchImpl) {
         await fetchProgressiveSegment(state, key, fetchImpl);
       } else break;
     }
-    return state.collected.slice(page * 20, end);
+    return finalizeProgressivePage(state, page, end);
   };
   const result = state.lock.then(run, run);
   state.lock = result.catch(() => {});
@@ -1076,7 +1108,7 @@ async function getEroticCatalog(type, skip, key, origin, fetchImpl) {
         state.collected.push(meta);
       }
     }
-    return state.collected.slice(page * 20, end);
+    return finalizeProgressivePage(state, page, end);
   };
   const result = state.lock.then(run, run);
   state.lock = result.catch(() => {});
@@ -2298,7 +2330,9 @@ async function collectExplicitScenesPool(key, origin, fetchImpl) {
         id: item._imdbId, type: 'movie', name: item.title || item._imdbId,
         poster: `${origin}/poster/18/w185${item.poster_path}`, posterShape: 'poster',
         releaseInfo: item.release_date ? item.release_date.slice(0, 4) : undefined,
-        description: item.overview || undefined
+        description: item.overview || undefined,
+        _popularity: Number(item.popularity) || 0,
+        _voteCount: Number(item.vote_count) || 0
       });
     }
     return imdbMetas;
@@ -3876,7 +3910,7 @@ async function catalogBody(type, catalogId, skip, origin) {
   return cachedResponse(`${origin}${path}`, CATALOG_CACHE_TTL, async () => {
     const metas = await getCatalog(type, catalogId, skip, process.env.TMDB_API_KEY, origin);
     if (!metas) return null;
-    return { metas: metas.map(({ thumbLandscape, ...meta }) => meta) };
+    return { metas: metas.map(({ thumbLandscape, _popularity, _voteCount, ...meta }) => meta) };
   }, body => Boolean(body && body.metas.length), HEAVY_CATALOG.test(catalogId));
 }
 
@@ -3957,7 +3991,7 @@ async function handler(req, res) {
         ? await cachedResponse(`${origin}${path}`, SEARCH_CACHE_TTL, async () => {
             const metas = await getSearch(catalogMatch[1], decodeURIComponent(catalogMatch[4]), process.env.TMDB_API_KEY, origin);
             if (!metas) return null;
-            return { metas: metas.map(({ thumbLandscape, ...meta }) => meta) };
+            return { metas: metas.map(({ thumbLandscape, _popularity, _voteCount, ...meta }) => meta) };
           }, b => Boolean(b && b.metas.length))
         : await catalogBody(catalogMatch[1], catalogMatch[2], catalogMatch[3] === 'skip' ? catalogMatch[4] : undefined, origin);
       if (!body) return send(res, 404, { error: 'Catálogo não encontrado' });
