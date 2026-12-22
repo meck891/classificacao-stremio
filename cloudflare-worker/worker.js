@@ -6,7 +6,7 @@
 // ele; o Render só é acionado quando o cache vence.
 //
 // Regras:
-// - manifest: fresco por 1h, servido velho (revalidando em segundo plano) por até 1 dia
+// - manifest: fresco por 5min (fileiras novas aparecem rápido), velho por até 1 dia
 // - catálogo: fresco por 12h, velho por até 7 dias
 // - busca: fresco por 1h, velho por até 1 dia
 // - meta: fresco por 3 dias, velho por até 7 dias
@@ -22,7 +22,7 @@ const REWRITE_FROM = [ORIGIN, 'https://classificacao-stremio.vercel.app'];
 
 const RULES = [
   { test: p => p === '/manifest.json' || p === '/publico/manifest.json' || p === '/' || p === '/publico' || p === '/publico/',
-    fresh: 3600, stale: 86400, client: 'public, max-age=3600, stale-while-revalidate=86400' },
+    fresh: 300, stale: 86400, client: 'public, max-age=300, stale-while-revalidate=86400' },
   { test: p => p.includes('/search='),
     fresh: 3600, stale: 86400, client: 'public, max-age=3600, stale-while-revalidate=86400' },
   { test: p => p.includes('/catalog/'),
