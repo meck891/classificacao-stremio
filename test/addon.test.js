@@ -119,8 +119,8 @@ test('manifesto, rotas e erro de configuração via HTTP', async () => {
   try {
     const man = await (await fetch(`${base}/manifest.json`)).json();
     assert.equal(man.id, manifest.id);
-    assert.equal(man.version, '4.42.13');
-    assert.equal(man.catalogs.length, 45);
+    assert.equal(man.version, '4.43.0');
+    assert.equal(man.catalogs.length, 48);
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-cabe-no-tempo'));
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-dublado-familia-12-v3'));
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-estreias-brasil'));
@@ -241,6 +241,10 @@ test('versão pública não lista fileiras eróticas', () => {
   assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-vampiros-eroticos-erotic-18-v1'));
   assert.ok(pub.catalogs.every(c => c.id !== 'classificacao-cenas-explicitas-erotic-18-v8'));
   assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-cenas-explicitas-erotic-18-v8'));
+  for (const id of ['classificacao-europeu-erotic-18-v1', 'classificacao-amantes-erotic-18-v1', 'classificacao-polemicos-erotic-18-v1']) {
+    assert.ok(pub.catalogs.every(c => c.id !== id));
+    assert.ok(manifest.catalogs.some(c => c.id === id));
+  }
 });
 
 test('pornochanchadas: clássico curado e discover brasileiro com selo 18, sem duplicar', async () => {

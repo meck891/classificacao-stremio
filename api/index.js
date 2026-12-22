@@ -104,7 +104,7 @@ const SAGAS = {
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.42.13',
+  version: '4.43.0',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -127,6 +127,9 @@ const manifest = {
     { type: 'movie', id: 'classificacao-thriller-erotico-erotic-18-v1', name: 'Filmes · Thriller Erótico 18+', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-vampiros-eroticos-erotic-18-v1', name: 'Filmes · Vampiros Eróticos 18+', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-cenas-explicitas-erotic-18-v8', name: 'Filmes · Cenas Explícitas 18+', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-europeu-erotic-18-v1', name: 'Filmes · Cinema Erótico Europeu 18+', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-amantes-erotic-18-v1', name: 'Filmes · Amantes e Infidelidade 18+', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-polemicos-erotic-18-v1', name: 'Filmes · Polêmicos de Sexo 18+', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-ptbr', name: 'Filmes · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-dublado-ptbr', name: 'Séries · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-familia-12-v3', name: 'Filmes · Dublado para Família (até 12 anos)', extra: [{ name: 'skip' }] },
@@ -2307,6 +2310,311 @@ async function getExplicitScenesCatalog(skip, key, origin, fetchImpl) {
     key, fetchImpl);
 }
 
+// Nichos eróticos privados novos (só versão completa): Cinema Erótico
+// Europeu, Amantes e Infidelidade e Polêmicos de Sexo. Mesmo motor
+// progressivo dos outros pools: clássicos curados em blocos + fontes
+// discover em segmentos, gate por detalhe, página servida sem montar o
+// acervo inteiro. Teto TMDB: erótico forte/softcore, não pornografia
+// explícita. IDs contêm "erotic" para o público excluir e dar 404.
+const NICHE_STRONG_KW = ['sexploitation', 'sexploitation film', 'softcore', 'softcore pornography',
+  'hardcore', 'hardcore pornography', 'pornographic film', 'adult film', 'sex film',
+  'erotic thriller', 'erotic horror', 'pink film', 'pinku eiga', 'roman porno'];
+const NICHE_VISUAL_KW = ['female nudity', 'male nudity', 'sex scene', 'simulated sex',
+  'striptease', 'lap dance', 'erotic dance', 'topless', 'bdsm', 'dominatrix',
+  'nymphomaniac', 'nymphomania', 'stripper', 'voyeurism', 'fetish'];
+const NICHE_MEDIUM_KW = ['erotic', 'erotica', 'erotic film', 'erotic drama', 'erotic romance',
+  'seduction', 'sexual desire', 'sexuality', 'nudity'];
+
+async function resolveNicheClassics(key, fetchImpl, list) {
+  const found = await Promise.all(list.map(async ([title, year, lang]) => {
+    const data = await jsonFetch(tmdbUrl('/search/movie', key, {
+      query: title, language: 'pt-BR', region: 'BR', include_adult: 'true',
+      year: String(year), page: '1'
+    }), fetchImpl).catch(() => null);
+    const results = (data?.results || []).filter(item => item.poster_path);
+    const nearYear = item => Math.abs(Number((item.release_date || '0').slice(0, 4)) - year) <= 1;
+    const match = results.find(item => item.original_language === lang && nearYear(item))
+      || results.find(item => nearYear(item)
+        && (item.original_title || '').toLowerCase() === title.toLowerCase()) || null;
+    if (match) match._nicheCurated = true;
+    return match;
+  }));
+  return found.filter(Boolean);
+}
+
+function nicheKeywordIds(detail) {
+  return (detail?.keywords?.keywords || detail?.keywords?.results || []).map(k => k.id);
+}
+
+function hasAdultCert(detail) {
+  const adultCerts = { US: ['NC-17', 'X'], GB: ['R18'], IT: ['VM18'], ES: ['X'], FR: ['18'] };
+  return (detail?.release_dates?.results || []).some(entry =>
+    (adultCerts[entry.iso_3166_1] || []).some(cert =>
+      (entry.release_dates || []).some(release => release.certification === cert)));
+}
+
+function nicheEroticSignal(detail, item, state, allowMedium = true) {
+  if (item?._nicheCurated || item?.adult === true || detail?.adult === true) return true;
+  const ids = nicheKeywordIds(detail);
+  if (ids.some(id => state.strongIds.has(id) || state.visualIds.has(id))) return true;
+  if (allowMedium && ids.some(id => state.mediumIds.has(id))) return true;
+  return hasAdultCert(detail);
+}
+
+const nichePoolCaches = new Map();
+
+async function collectNichePool(config, key, fetchImpl) {
+  const cached = nichePoolCaches.get(config.id);
+  if (cached && Date.now() - cached.at < 6 * 60 * 60 * 1000) return cached;
+  const firstClassics = resolveNicheClassics(key, fetchImpl, config.classics.slice(0, 24));
+  const [strong, visual, medium, theme] = await Promise.all([
+    resolveKeywords('niche-strong', NICHE_STRONG_KW, key, fetchImpl),
+    resolveKeywords('niche-visual', NICHE_VISUAL_KW, key, fetchImpl),
+    resolveKeywords('niche-medium', NICHE_MEDIUM_KW, key, fetchImpl),
+    config.themeKeywords
+      ? resolveKeywords(config.id + '-theme', config.themeKeywords, key, fetchImpl)
+      : Promise.resolve([])
+  ]);
+  const base = {
+    language: 'pt-BR', region: 'BR', include_adult: 'true', 'vote_count.gte': '0',
+    'primary_release_date.gte': '1950-01-01'
+  };
+  const sources = [];
+  const add = (params, pages) => { if (pages > 0) sources.push({ ...params, pages }); };
+  config.buildSources({ add, base, strong, visual, medium, theme });
+  const requests = [];
+  sources.forEach((source, sourceIndex) => {
+    const { pages, ...params } = source;
+    for (let page = 1; page <= pages; page++) requests.push({ params, sourceIndex, page });
+  });
+  const state = makeProgressiveState({
+    strongIds: new Set(strong), visualIds: new Set(visual),
+    mediumIds: new Set(medium), themeIds: new Set(theme),
+    isPriority: item => item.adult === true || Boolean(item._nicheCurated),
+    itemFilter: item => {
+      if (!item.poster_path) return false;
+      const genres = Array.isArray(item.genre_ids) ? item.genre_ids : [];
+      if (genres.includes(10751) || genres.includes(99) || genres.includes(16)) return false;
+      return config.itemFilter ? config.itemFilter(item) : true;
+    }
+  });
+  state.requests = sortProgressiveRequests(requests);
+  state.classicsChunks = classicsChunkFns(config.classics, 24,
+    slice => resolveNicheClassics(key, fetchImpl, slice), firstClassics);
+  nichePoolCaches.set(config.id, state);
+  return state;
+}
+
+async function getNicheCatalog(config, skip, key, origin, fetchImpl) {
+  const state = await collectNichePool(config, key, fetchImpl);
+  return progressivePage(state, skip,
+    chunk => buildMetas('movie', chunk, key, origin, fetchImpl, '18', undefined,
+      (detail, item) => config.gate(detail, item, state)).then(forceAdultBadge),
+    key, fetchImpl);
+}
+
+function nicheGroupSources(add, base, ids, variants) {
+  if (!ids.length) return;
+  const kw = ids.join('|');
+  for (const [extra, popPages, ascPages, votePages] of variants) {
+    add({ ...base, ...extra, with_keywords: kw, sort_by: 'popularity.desc' }, popPages);
+    if (ascPages) add({ ...base, ...extra, with_keywords: kw, sort_by: 'primary_release_date.asc' }, ascPages);
+    if (votePages) add({ ...base, ...extra, with_keywords: kw, sort_by: 'vote_average.desc', 'vote_count.gte': '3' }, votePages);
+  }
+}
+
+// 2) Cinema Erótico Europeu: Itália, França e Espanha — giallo, comédia
+// erótica italiana, cinema de arte francês e o destape espanhol.
+const EUROPEAN_EROTIC_CLASSICS = [
+  ['Malizia', 1973, 'it'], ['La chiave', 1983, 'it'], ['Così fan tutte', 1992, 'it'],
+  ['Grazie zia', 1968, 'it'], ['La cugina', 1974, 'it'], ['Peccati in famiglia', 1975, 'it'],
+  ['L\'insegnante', 1975, 'it'], ['La liceale', 1975, 'it'], ['Giovannona Coscialunga disonorata con onore', 1973, 'it'],
+  ['Quel gran pezzo della Ubalda tutta nuda e tutta calda', 1972, 'it'],
+  ['Decameron proibitissimo', 1972, 'it'], ['I racconti di Canterbury', 1972, 'it'],
+  ['Il fiore delle Mille e una notte', 1974, 'it'], ['Salò o le 120 giornate di Sodoma', 1975, 'it'],
+  ['Ultimo tango a Parigi', 1972, 'it'], ['Novecento', 1976, 'it'],
+  ['La luna', 1979, 'it'], ['La tragedia di un uomo ridicolo', 1981, 'it'],
+  ['Identificazione di una donna', 1982, 'it'], ['L\'ultimo imperatore', 1987, 'en'],
+  ['Histoire d\'O', 1975, 'fr'], ['Emmanuelle', 1974, 'fr'], ['Emmanuelle 2', 1975, 'fr'],
+  ['Goodbye Emmanuelle', 1977, 'fr'], ['Bilitis', 1977, 'fr'], ['Madame Claude', 1977, 'fr'],
+  ['La femme publique', 1984, 'fr'], ['Tenue de soirée', 1986, 'fr'],
+  ['La belle noiseuse', 1991, 'fr'], ['L\'amant', 1992, 'fr'], ['Romance', 1999, 'fr'],
+  ['Baise-moi', 2000, 'fr'], ['Intimité', 2001, 'fr'], ['Choses secrètes', 2002, 'fr'],
+  ['Anatomie de l\'enfer', 2004, 'fr'], ['La vie d\'Adèle', 2013, 'fr'], ['Love', 2015, 'fr'],
+  ['El último tango en Madrid', 1975, 'es'], ['La trastienda', 1975, 'es'],
+  ['Las delicias de los verdes años', 1976, 'es'], ['El erótico enmascarado', 1980, 'es'],
+  ['Pepi, Luci, Bom y otras chicas del montón', 1980, 'es'], ['Laberinto de pasiones', 1982, 'es'],
+  ['Entre tinieblas', 1983, 'es'], ['¿Qué he hecho yo para merecer esto?', 1984, 'es'],
+  ['Matador', 1986, 'es'], ['La ley del deseo', 1987, 'es'], ['Mujeres al borde de un ataque de nervios', 1988, 'es'],
+  ['¡Átame!', 1989, 'es'], ['Amantes', 1991, 'es'], ['Jamón jamón', 1992, 'es'],
+  ['Huevos de oro', 1993, 'es'], ['La teta y la luna', 1994, 'es'], ['Boca a boca', 1995, 'es'],
+  ['Carne trémula', 1997, 'es'], ['Lucía y el sexo', 2001, 'es'], ['Hable con ella', 2002, 'es'],
+  ['La mala educación', 2004, 'es'], ['Diario de una ninfómana', 2008, 'es']
+];
+
+const EUROPEAN_EROTIC_CONFIG = {
+  id: 'european-erotic',
+  classics: EUROPEAN_EROTIC_CLASSICS,
+  itemFilter: item => ['it', 'fr', 'es'].includes(item.original_language),
+  gate(detail, item, state) {
+    if (item?._nicheCurated) return true;
+    const origins = detail?.origin_country || [];
+    const european = origins.some(c => ['IT', 'FR', 'ES'].includes(c))
+      || ['it', 'fr', 'es'].includes(item?.original_language || detail?.original_language);
+    return european && nicheEroticSignal(detail, item, state);
+  },
+  buildSources({ add, base, strong, visual, medium }) {
+    const countries = ['IT', 'FR', 'ES'].map(c => [{ with_origin_country: c }, 12, 8, 5]);
+    const languages = ['it', 'fr', 'es'].map(l => [{ with_original_language: l }, 6, 4, 0]);
+    nicheGroupSources(add, base, strong, [...countries, ...languages]);
+    nicheGroupSources(add, base, visual, countries);
+    nicheGroupSources(add, base, medium, countries.map(([e]) => [e, 10, 6, 5]));
+    for (const [from, to] of [[1960, 1979], [1980, 1999], [2000, 2026]]) {
+      nicheGroupSources(add, base, [...strong, ...visual], [[{
+        with_origin_country: 'IT|FR|ES',
+        'primary_release_date.gte': `${from}-01-01`, 'primary_release_date.lte': `${to}-12-31`
+      }, 10, 6, 0]]);
+    }
+  }
+};
+
+// 4) Amantes e Infidelidade: traição, desejo proibido e triângulo
+// amoroso com sinal erótico — drama de adultério sem sexo fica fora.
+const AFFAIR_CLASSICS = [
+  ['Unfaithful', 2002, 'en'], ['Fatal Attraction', 1987, 'en'], ['Eyes Wide Shut', 1999, 'en'],
+  ['Indecent Proposal', 1993, 'en'], ['Damage', 1992, 'en'], ['The English Patient', 1996, 'en'],
+  ['Closer', 2004, 'en'], ['Little Children', 2006, 'en'], ['Match Point', 2005, 'en'],
+  ['Anna Karenina', 2012, 'en'], ['Madame Bovary', 2014, 'en'], ['The Painted Veil', 2006, 'en'],
+  ['Atonement', 2007, 'en'], ['The Reader', 2008, 'en'], ['Chocolat', 2000, 'en'],
+  ['Body Heat', 1981, 'en'], ['The Postman Always Rings Twice', 1981, 'en'],
+  ['Double Indemnity', 1944, 'en'], ['The Last Seduction', 1994, 'en'],
+  ['Wild Things', 1998, 'en'], ['Original Sin', 2001, 'en'], ['In the Cut', 2003, 'en'],
+  ['We Don\'t Live Here Anymore', 2004, 'en'], ['The Door in the Floor', 2004, 'en'],
+  ['Notes on a Scandal', 2006, 'en'], ['Chloe', 2009, 'en'], ['The Kids Are All Right', 2010, 'en'],
+  ['Take This Waltz', 2011, 'en'], ['Passion', 2012, 'en'], ['Adore', 2013, 'en'],
+  ['The Affair', 2014, 'en'], ['Fifty Shades of Grey', 2015, 'en'],
+  ['Jules et Jim', 1962, 'fr'], ['La peau douce', 1964, 'fr'], ['Belle de jour', 1967, 'fr'],
+  ['Les choses de la vie', 1970, 'fr'], ['La femme infidèle', 1969, 'fr'],
+  ['Une histoire simple', 1978, 'fr'], ['La femme d\'à côté', 1981, 'fr'],
+  ['Vivement dimanche!', 1983, 'fr'], ['Merci pour le chocolat', 2000, 'fr'],
+  ['Swimming Pool', 2003, 'fr'], ['Partir', 2009, 'fr'], ['Une liaison pornographique', 1999, 'fr'],
+  ['In the Mood for Love', 2000, 'cn'], ['2046', 2004, 'cn'], ['Lust, Caution', 2007, 'cn'],
+  ['Ai no korīda', 1976, 'ja'], ['Haru', 1996, 'ja'], ['Shall We Dance?', 1996, 'ja'],
+  ['Amantes', 1991, 'es'], ['Carne trémula', 1997, 'es'], ['Lucía y el sexo', 2001, 'es'],
+  ['Malizia', 1973, 'it'], ['La chiave', 1983, 'it'], ['Io ballo da sola', 1996, 'it'],
+  ['Dona Flor e Seus Dois Maridos', 1976, 'pt'], ['Eu Sei que Vou Te Amar', 1986, 'pt'],
+  ['A Dama do Lotação', 1978, 'pt'], ['Romance', 2008, 'pt']
+];
+
+const AFFAIR_CONFIG = {
+  id: 'affair-erotic',
+  classics: AFFAIR_CLASSICS,
+  themeKeywords: ['adultery', 'infidelity', 'extramarital affair', 'love triangle',
+    'affair', 'cheating', 'mistress', 'forbidden love', 'marital infidelity',
+    'unfaithful wife', 'unfaithful husband', 'love affair', 'secret affair',
+    'adulterous', 'cuckold', 'ménage à trois', 'threesome'],
+  gate(detail, item, state) {
+    if (item?._nicheCurated) return true;
+    const ids = nicheKeywordIds(detail);
+    const themed = ids.some(id => state.themeIds.has(id));
+    return themed && nicheEroticSignal(detail, item, state);
+  },
+  buildSources({ add, base, strong, visual, medium, theme }) {
+    nicheGroupSources(add, base, theme, [[{}, 20, 10, 8]]);
+    for (const genre of [18, 10749, 53]) {
+      nicheGroupSources(add, base, theme, [[{ with_genres: String(genre) }, 12, 6, 5]]);
+    }
+    for (const [from, to] of [[1950, 1979], [1980, 1999], [2000, 2026]]) {
+      nicheGroupSources(add, base, theme, [[{
+        'primary_release_date.gte': `${from}-01-01`, 'primary_release_date.lte': `${to}-12-31`
+      }, 10, 6, 0]]);
+    }
+    // Fontes eróticas amplas: o gate exige a palavra-chave do tema.
+    nicheGroupSources(add, base, [...strong, ...visual], [[{}, 10, 5, 0]]);
+    nicheGroupSources(add, base, medium, [[{}, 10, 5, 5]]);
+  }
+};
+
+// Polêmicos de Sexo: filmes famosos por escândalo sexual, banimento,
+// censura ou processo na época. Curadoria ampla de clássicos da polêmica
+// + fontes de controvérsia/certificação adulta com sinal erótico forte.
+const CONTROVERSIAL_SEX_CLASSICS = [
+  ['Deep Throat', 1972, 'en'], ['Behind the Green Door', 1972, 'en'],
+  ['The Devil in Miss Jones', 1973, 'en'], ['Ultimo tango a Parigi', 1972, 'it'],
+  ['Salò o le 120 giornate di Sodoma', 1975, 'it'], ['Ai no korīda', 1976, 'ja'],
+  ['Caligula', 1979, 'en'], ['Emmanuelle', 1974, 'fr'], ['Histoire d\'O', 1975, 'fr'],
+  ['I Am Curious (Yellow)', 1967, 'sv'], ['Blow-Up', 1966, 'en'], ['Midnight Cowboy', 1969, 'en'],
+  ['A Clockwork Orange', 1971, 'en'], ['Straw Dogs', 1971, 'en'], ['Deliverance', 1972, 'en'],
+  ['The Exorcist', 1973, 'en'], ['Pink Flamingos', 1972, 'en'], ['Female Trouble', 1974, 'en'],
+  ['Desperate Living', 1977, 'en'], ['Polyester', 1981, 'en'], ['Hairspray', 1988, 'en'],
+  ['La grande bouffe', 1973, 'fr'], ['Les valseuses', 1974, 'fr'], ['Préparez vos mouchoirs', 1978, 'fr'],
+  ['Bilitis', 1977, 'fr'], ['Madame Claude', 1977, 'fr'], ['La luna', 1979, 'it'],
+  ['Cruising', 1980, 'en'], ['Dressed to Kill', 1980, 'en'], ['Body Double', 1984, 'en'],
+  ['Crimes of Passion', 1984, 'en'], ['Angel Heart', 1987, 'en'], ['Henry: Portrait of a Serial Killer', 1986, 'en'],
+  ['The Cook, the Thief, His Wife & Her Lover', 1989, 'en'], ['Wild at Heart', 1990, 'en'],
+  ['Basic Instinct', 1992, 'en'], ['Boxing Helena', 1993, 'en'], ['Bad Lieutenant', 1992, 'en'],
+  ['Man Bites Dog', 1992, 'fr'], ['Romance', 1999, 'fr'], ['Baise-moi', 2000, 'fr'],
+  ['Intimité', 2001, 'fr'], ['Irréversible', 2002, 'fr'], ['Anatomie de l\'enfer', 2004, 'fr'],
+  ['Crash', 1996, 'en'], ['Kids', 1995, 'en'], ['Showgirls', 1995, 'en'],
+  ['Striptease', 1996, 'en'], ['Lolita', 1997, 'en'], ['Lolita', 1962, 'en'],
+  ['Eyes Wide Shut', 1999, 'en'], ['Fight Club', 1999, 'en'], ['American Beauty', 1999, 'en'],
+  ['Ken Park', 2002, 'en'], ['9 Songs', 2004, 'en'], ['Shortbus', 2006, 'en'],
+  ['Destricted', 2006, 'en'], ['Antichrist', 2009, 'en'], ['Nymphomaniac: Vol. I', 2013, 'en'],
+  ['Nymphomaniac: Vol. II', 2013, 'en'], ['La vie d\'Adèle', 2013, 'fr'], ['Love', 2015, 'fr'],
+  ['Fifty Shades of Grey', 2015, 'en'], ['The Neon Demon', 2016, 'en'],
+  ['Mektoub, My Love: Intermezzo', 2019, 'fr'], ['Blonde', 2022, 'en'],
+  ['Poor Things', 2023, 'en'], ['Saltburn', 2023, 'en'], ['Babygirl', 2024, 'en'],
+  ['Anora', 2024, 'en'], ['The Substance', 2024, 'en'],
+  ['A Serbian Film', 2010, 'sr'], ['Martyrs', 2008, 'fr'], ['À l\'intérieur', 2007, 'fr'],
+  ['Frontière(s)', 2007, 'fr'], ['Haute Tension', 2003, 'fr'], ['Sheitan', 2006, 'fr'],
+  ['Trouble Every Day', 2001, 'fr'], ['Dans ma peau', 2002, 'fr'],
+  ['Tetsuo: The Iron Man', 1989, 'ja'], ['Audition', 1999, 'ja'], ['Visitor Q', 2001, 'ja'],
+  ['Ichi the Killer', 2001, 'ja'], ['Oldboy', 2003, 'ko'], ['The Handmaiden', 2016, 'ko'],
+  ['Moebius', 2013, 'ko'], ['Pieta', 2012, 'ko'], ['Mother!', 2017, 'en'],
+  ['The Last Temptation of Christ', 1988, 'en'], ['Je vous salue, Marie', 1985, 'fr'],
+  ['Viridiana', 1961, 'es'], ['Belle de jour', 1967, 'fr'], ['Teorema', 1968, 'it'],
+  ['Porcile', 1969, 'it'], ['Medea', 1969, 'it'], ['Il Decameron', 1971, 'it'],
+  ['I racconti di Canterbury', 1972, 'it'], ['Il fiore delle Mille e una notte', 1974, 'it'],
+  ['Todo modo', 1976, 'it'], ['La chiave', 1983, 'it'], ['Così fan tutte', 1992, 'it'],
+  ['Pepi, Luci, Bom y otras chicas del montón', 1980, 'es'], ['Laberinto de pasiones', 1982, 'es'],
+  ['Entre tinieblas', 1983, 'es'], ['Matador', 1986, 'es'], ['La ley del deseo', 1987, 'es'],
+  ['¡Átame!', 1989, 'es'], ['Jamón jamón', 1992, 'es'], ['Huevos de oro', 1993, 'es'],
+  ['Carne trémula', 1997, 'es'], ['Lucía y el sexo', 2001, 'es'], ['Hable con ella', 2002, 'es'],
+  ['Diario de una ninfómana', 2008, 'es'], ['La piel que habito', 2011, 'es'],
+  ['Dona Flor e Seus Dois Maridos', 1976, 'pt'], ['A Dama do Lotação', 1978, 'pt'],
+  ['Pixote, a Lei do Mais Fraco', 1980, 'pt'], ['Eu Sei que Vou Te Amar', 1986, 'pt'],
+  ['Amarelo Manga', 2002, 'pt'], ['Baixio das Bestas', 2006, 'pt'],
+  ['O Cheiro do Ralo', 2006, 'pt'], ['Falsa Loura', 2007, 'pt']
+];
+
+const CONTROVERSIAL_SEX_CONFIG = {
+  id: 'controversial-sex',
+  classics: CONTROVERSIAL_SEX_CLASSICS,
+  themeKeywords: ['banned film', 'censorship', 'controversial', 'scandal',
+    'obscenity', 'video nasty', 'cult film', 'transgressive', 'provocative'],
+  gate(detail, item, state) {
+    if (item?._nicheCurated) return true;
+    const ids = nicheKeywordIds(detail);
+    const themed = ids.some(id => state.themeIds.has(id));
+    if (themed && nicheEroticSignal(detail, item, state, false)) return true;
+    // Certificação adulta máxima + sinal forte também é polêmica de sexo.
+    return hasAdultCert(detail) && nicheEroticSignal(detail, item, state, false);
+  },
+  buildSources({ add, base, strong, visual, theme }) {
+    nicheGroupSources(add, base, theme, [[{}, 15, 8, 5]]);
+    nicheGroupSources(add, base, [...strong, ...visual], [[{}, 15, 8, 5]]);
+    for (const [country, cert] of [['US', 'NC-17'], ['US', 'X'], ['GB', 'R18'], ['IT', 'VM18'], ['ES', 'X']]) {
+      nicheGroupSources(add, base, [...strong, ...visual],
+        [[{ certification_country: country, certification: cert }, 5, 3, 0]]);
+    }
+    for (const [from, to] of [[1960, 1979], [1980, 1999], [2000, 2026]]) {
+      nicheGroupSources(add, base, [...strong, ...visual], [[{
+        'primary_release_date.gte': `${from}-01-01`, 'primary_release_date.lte': `${to}-12-31`
+      }, 10, 6, 0]]);
+    }
+  }
+};
+
 async function getSearch(type, query, key, origin, fetchImpl = fetch) {
   if (!key) throw new Error('TMDB_API_KEY não configurada');
   const kind = type === 'movie' ? 'movie' : 'tv';
@@ -3176,6 +3484,9 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   if (catalogId === 'classificacao-thriller-erotico-erotic-18-v1') return getEroticThrillerCatalog(skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-vampiros-eroticos-erotic-18-v1') return getEroticVampireCatalog(skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-cenas-explicitas-erotic-18-v8') return getExplicitScenesCatalog(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-europeu-erotic-18-v1') return getNicheCatalog(EUROPEAN_EROTIC_CONFIG, skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-amantes-erotic-18-v1') return getNicheCatalog(AFFAIR_CONFIG, skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-polemicos-erotic-18-v1') return getNicheCatalog(CONTROVERSIAL_SEX_CONFIG, skip, key, origin, fetchImpl);
   const isDubbed = catalogId === 'classificacao-dublado-ptbr';
   const isBrazilian = catalogId === 'classificacao-cinema-brasileiro';
   const isNostalgia = catalogId === 'classificacao-nostalgia-80-90';
