@@ -6,7 +6,7 @@
 // ele; o Render só é acionado quando o cache vence.
 //
 // Regras:
-// - manifest: fresco por 5min (fileiras novas aparecem rápido), velho por até 1 dia
+// - manifest: SEM cache (sempre origem; cópia guardada só como fallback se a origem cair)
 // - catálogo: fresco por 12h, velho por até 7 dias
 // - busca: fresco por 1h, velho por até 1 dia
 // - meta: fresco por 3 dias, velho por até 7 dias
@@ -22,7 +22,7 @@ const REWRITE_FROM = [ORIGIN, 'https://classificacao-stremio.vercel.app'];
 
 const RULES = [
   { test: p => p === '/manifest.json' || p === '/publico/manifest.json' || p === '/' || p === '/publico' || p === '/publico/',
-    fresh: 300, stale: 86400, client: 'public, max-age=300, stale-while-revalidate=86400' },
+    fresh: 0, stale: 86400, bypass: true, client: 'public, max-age=0, must-revalidate' },
   { test: p => p.includes('/search='),
     fresh: 3600, stale: 86400, client: 'public, max-age=3600, stale-while-revalidate=86400' },
   { test: p => p.includes('/catalog/'),
@@ -119,11 +119,12 @@ async function handle(request, ctx) {
   const cacheKey = new Request(url.origin + url.pathname + url.search, { method: 'GET' });
   const cached = await cache.match(cacheKey);
 
-  if (cached) {
+  if (cached && !rule.bypass) {
     const cachedAt = Number(cached.headers.get('X-Worker-Cached-At') || 0);
     const ageSeconds = (Date.now() - cachedAt) / 1000;
     if (ageSeconds < rule.fresh) {
       const hit = new Response(cached.body, cached);
+      hit.headers.set('Cache-Control', rule.client);
       hit.headers.set('X-Cache', 'HIT');
       return hit;
     }
@@ -136,6 +137,7 @@ async function handle(request, ctx) {
         } catch { /* mantém o velho */ }
       })());
       const stale = new Response(cached.body, cached);
+      stale.headers.set('Cache-Control', rule.client);
       stale.headers.set('X-Cache', 'STALE');
       return stale;
     }
@@ -151,6 +153,7 @@ async function handle(request, ctx) {
     // Render fora do ar: se tiver qualquer cópia guardada, serve ela.
     if (cached) {
       const stale = new Response(cached.body, cached);
+      stale.headers.set('Cache-Control', rule.client);
       stale.headers.set('X-Cache', 'STALE-ERROR');
       return stale;
     }

@@ -41,11 +41,13 @@ test('MISS na primeira, HIT na segunda, pôster reescrito pro pages.dev', async 
   assert.equal(originCalls.length, 1);
 });
 
-test('manifest cacheia; stats passa direto sem cache', async () => {
+test('manifest nunca serve cache (sempre origem); stats passa direto sem cache', async () => {
   originResponder = (url) => new Response(JSON.stringify({ ok: url }), { status: 200, headers: { 'Content-Type': 'application/json' } });
   await handle(req('/manifest.json'), ctx()); await settle();
   const r = await handle(req('/manifest.json'), ctx()); await settle();
-  assert.equal(r.headers.get('X-Cache'), 'HIT');
+  assert.equal(r.headers.get('X-Cache'), 'MISS');
+  assert.equal(r.headers.get('Cache-Control'), 'public, max-age=0, must-revalidate');
+  assert.equal(originCalls.filter(u => u.includes('manifest')).length, 2);
   const s1 = await handle(req('/stats.json'), ctx()); await settle();
   const s2 = await handle(req('/stats.json'), ctx()); await settle();
   assert.equal(s1.headers.get('Cache-Control'), 'no-store');
