@@ -119,7 +119,7 @@ test('manifesto, rotas e erro de configuração via HTTP', async () => {
   try {
     const man = await (await fetch(`${base}/manifest.json`)).json();
     assert.equal(man.id, manifest.id);
-    assert.equal(man.version, '4.44.1');
+    assert.equal(man.version, '4.45.0');
     assert.equal(man.catalogs.length, 48);
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-cabe-no-tempo'));
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-dublado-familia-12-v3'));
@@ -547,4 +547,47 @@ test('novelas por emissora: mais populares primeiro, sem duplicar entre páginas
   assert.equal(page1.length, 20);
   const ids = [...page1, ...page2].map(m => m.id);
   assert.equal(new Set(ids).size, ids.length);
+});
+
+test('configuração sem cadastro: parse, manifesto filtrado/reordenado e pública sem erótica', () => {
+  const { parseConfig, configuredManifest, manifestPublic } = handler;
+  const cfg = parseConfig('max12.dub.min70.nohorror.sort-rating.hide-0.ord-2_1.lixo');
+  assert.equal(cfg.maxAge, 12); assert.equal(cfg.dub, true);
+  assert.equal(cfg.minRating, 7); assert.equal(cfg.noHorror, true);
+  assert.equal(cfg.sort, 'rating'); assert.ok(cfg.hide.has(0));
+  assert.equal(cfg.raw, 'max12.dub.min70.nohorror.sort-rating.hide-0.ord-2_1');
+  const full = configuredManifest(manifest, cfg);
+  assert.ok(!full.catalogs.some(c => c.id.includes('erotic')), 'max12 esconde eróticas');
+  assert.ok(!full.catalogs.some(c => /classificacao-(filmes|series)-(14|16|18)/.test(c.id) || c.id.endsWith('-14') || c.id.endsWith('-16') || c.id.endsWith('-18')));
+  assert.equal(full.catalogs[0], manifest.catalogs[2]);
+  const pub = configuredManifest(manifestPublic, parseConfig('ord-10_11_12'));
+  assert.ok(!pub.catalogs.some(c => c.id.includes('erotic')), 'config não vaza erótica no público');
+  assert.equal(configuredManifest(manifest, parseConfig('')), manifest);
+});
+
+test('busca inteligente: pessoa, coleção e ID IMDb', async () => {
+  const detail = { external_ids: { imdb_id: 'tt0000010' }, original_language: 'en',
+    release_dates: { results: [{ iso_3166_1: 'BR', release_dates: [{ certification: '12' }] }] },
+    translations: { translations: [] }, 'watch/providers': { results: {} } };
+  const routes = {
+    '/search/movie': { results: [] },
+    '/search/person': { results: [{ id: 7, name: 'Ator Teste', popularity: 50 }] },
+    '/person/7/combined_credits': { cast: [{ id: 10, media_type: 'movie', title: 'Filme do Ator', poster_path: '/a.jpg', popularity: 9, vote_average: 8, release_date: '2020-01-01' }], crew: [] },
+    '/search/collection': { results: [] },
+    '/movie/10': detail
+  };
+  const byPerson = await getSearch('movie', 'Ator Teste', 'chave', 'https://x.test', fakeFetch(routes));
+  assert.equal(byPerson[0].name, 'Filme do Ator');
+  const byId = await getSearch('movie', 'tt0000010', 'chave', 'https://x.test', fakeFetch({
+    '/find/tt0000010': { movie_results: [{ id: 10, title: 'Filme do Ator', poster_path: '/a.jpg' }] },
+    '/movie/10': detail
+  }));
+  assert.equal(byId[0].id, 'tt0000010');
+  const byCollection = await getSearch('movie', 'Saga Teste', 'chave', 'https://x.test', fakeFetch({
+    '/search/movie': { results: [] }, '/search/person': { results: [] },
+    '/search/collection': { results: [{ id: 3, name: 'Saga Teste Coleção' }] },
+    '/collection/3': { parts: [{ id: 10, title: 'Saga Teste 1', poster_path: '/a.jpg', release_date: '2001-01-01' }] },
+    '/movie/10': detail
+  }));
+  assert.equal(byCollection[0].name, 'Saga Teste 1');
 });

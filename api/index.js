@@ -115,7 +115,7 @@ const SAGAS = {
 // 12h; os ids antigos seguem respondendo como alias.
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.44.1',
+  version: '4.45.0',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -174,7 +174,7 @@ const manifest = {
   ],
   logo: 'https://classificacao-stremio.vercel.app/logo.svg',
   background: 'https://classificacao-stremio.vercel.app/logo.svg',
-  behaviorHints: { configurable: false }
+  behaviorHints: { configurable: true, configurationRequired: false }
 };
 
 const LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
@@ -292,6 +292,7 @@ const CONTENT_KEYWORDS = {
 // a mesma página do TMDB. Só vale para a rede real — fetch injetado (testes)
 // nunca é cacheado. A chave nunca guarda a api_key.
 const jsonCache = new Map();
+function cacheTouch(map, key) { const v = map.get(key); if (v !== undefined) { map.delete(key); map.set(key, v); } return v; }
 const jsonInFlight = new Map();
 const JSON_CACHE_MAX = 400;
 
@@ -319,7 +320,7 @@ async function jsonFetch(url, fetchImpl = fetch) {
   const ttl = fetchImpl === fetch ? jsonCacheTtl(String(url)) : 0;
   const cacheKey = ttl ? String(url).replace(/([?&])api_key=[^&]+/, '$1') : '';
   if (ttl) {
-    const cached = jsonCache.get(cacheKey);
+    const cached = cacheTouch(jsonCache, cacheKey);
     if (cached && Date.now() - cached.at < ttl) return cached.value;
     const pending = jsonInFlight.get(cacheKey);
     if (pending) return pending;
@@ -563,8 +564,8 @@ async function getMeta(type, id, key, fetchImpl = fetch) {
     description,
     genres: data.genres?.map(g => g.name).filter(Boolean) || base.genres || []
   };
-  if (data.poster_path) meta.poster = `https://image.tmdb.org/t/p/w500${data.poster_path}`;
-  if (data.backdrop_path) meta.background = `https://image.tmdb.org/t/p/original${data.backdrop_path}`;
+  if (data.poster_path) meta.poster = `https://image.tmdb.org/t/p/w342${data.poster_path}`;
+  if (data.backdrop_path) meta.background = `https://image.tmdb.org/t/p/w1280${data.backdrop_path}`;
   const date = data.release_date || data.first_air_date;
   if (date) meta.releaseInfo = date.slice(0, 4);
   if (type === 'movie' && data.runtime) meta.runtime = `${data.runtime} min`;
@@ -762,7 +763,13 @@ async function getEroticClassics(key, origin, fetchImpl) {
       releaseInfo: date ? date.slice(0, 4) : undefined,
       description: item.overview || undefined,
       _popularity: Number(item.popularity) || 0,
-      _voteCount: Number(item.vote_count) || 0
+      _voteCount: Number(item.vote_count) || 0,
+      _rating: Number(item.vote_average ?? detail?.vote_average) || 0,
+      _date: date,
+      _cert: cert,
+      _dubbed: dubbed,
+      _ptAudio: dubbed || detail?.original_language === 'pt',
+      _genreIds: item.genre_ids || (detail?.genres || []).map(g => g.id)
     };
   }));
   eroticClassicsCache = found.filter(Boolean);
@@ -810,12 +817,18 @@ async function buildMetas(type, results, key, origin, fetchImpl, fallbackCert = 
       name: item.title || item.name || imdbId,
       poster: posterUrl(origin, cert, dubbed, item.poster_path),
       posterShape: 'poster',
-      background: item.backdrop_path ? `https://image.tmdb.org/t/p/w780${item.backdrop_path}` : undefined,
+      background: item.backdrop_path ? `https://image.tmdb.org/t/p/w500${item.backdrop_path}` : undefined,
       thumbLandscape: item.backdrop_path ? `${origin}/thumb2/${badge}${item.poster_path}${item.backdrop_path}` : undefined,
       releaseInfo: date ? date.slice(0, 4) : undefined,
       description: item.overview || undefined,
       _popularity: Number(item.popularity) || 0,
-      _voteCount: Number(item.vote_count) || 0
+      _voteCount: Number(item.vote_count) || 0,
+      _rating: Number(item.vote_average ?? detail?.vote_average) || 0,
+      _date: date,
+      _cert: cert,
+      _dubbed: dubbed,
+      _ptAudio: dubbed || detail?.original_language === 'pt',
+      _genreIds: item.genre_ids || (detail?.genres || []).map(g => g.id)
     });
   });
   return metas;
@@ -903,10 +916,7 @@ function finalizeProgressivePage(state, page, end) {
   const tail = state.collected.splice(from).sort(byPopularity);
   state.collected.push(...tail);
   state.servedEnd = Math.max(state.servedEnd, Math.min(end, state.collected.length));
-  return state.collected.slice(page * 20, end).map(meta => {
-    const { _popularity, _voteCount, ...clean } = meta;
-    return clean;
-  });
+  return state.collected.slice(page * 20, end);
 }
 
 // Busca o próximo segmento: um bloco de clássicos curados (quando a fila
@@ -2665,14 +2675,245 @@ const CONTROVERSIAL_SEX_CONFIG = {
   }
 };
 
-async function getSearch(type, query, key, origin, fetchImpl = fetch) {
+// ---------- Configuração sem cadastro (v4.45.0) ----------
+// A configuração vive na própria URL, num segmento compacto e legível:
+//   /c/max12.dub.min70.nohorror.sort-rating.hide-3_5.ord-2_0_1/manifest.json
+//   /publico/c/.../manifest.json   (pública: nunca inclui eróticas)
+// Sem conta, sem banco, sem guardar nada no servidor: quem tem o link tem
+// a configuração. Índices de hide/ord são posições em manifest.catalogs
+// (v1 do formato). Tokens desconhecidos são ignorados.
+const CONFIG_SORTS = ['pop', 'rating', 'date', 'title'];
+const CERT_ORDER = { L: 0, 6: 6, 10: 10, 12: 12, 14: 14, 16: 16, 18: 18 };
+
+function parseConfig(token) {
+  const cfg = { maxAge: null, dub: false, minRating: 0, noHorror: false, sort: null, hide: new Set(), order: null, raw: '' };
+  if (!token) return cfg;
+  const parts = [];
+  for (const part of String(token).split('.').slice(0, 12)) {
+    let m;
+    if ((m = part.match(/^max(L|6|10|12|14|16)$/))) { cfg.maxAge = m[1] === 'L' ? 0 : Number(m[1]); parts.push(part); }
+    else if (part === 'dub') { cfg.dub = true; parts.push(part); }
+    else if ((m = part.match(/^min([0-9])([05])$/)) && Number(m[1]) <= 9) { cfg.minRating = Number(m[1]) + Number(m[2]) / 10; if (cfg.minRating > 0) parts.push(part); }
+    else if (part === 'nohorror') { cfg.noHorror = true; parts.push(part); }
+    else if ((m = part.match(/^sort-(pop|rating|date|title)$/))) { cfg.sort = m[1]; parts.push(part); }
+    else if ((m = part.match(/^hide-([0-9_]{1,300})$/))) {
+      for (const n of m[1].split('_')) { const i = Number(n); if (i >= 0 && i < manifest.catalogs.length) cfg.hide.add(i); }
+      if (cfg.hide.size) parts.push(`hide-${[...cfg.hide].sort((a, b) => a - b).join('_')}`);
+    } else if ((m = part.match(/^ord-([0-9_]{1,300})$/))) {
+      const seen = new Set(); const order = [];
+      for (const n of m[1].split('_')) { const i = Number(n); if (i >= 0 && i < manifest.catalogs.length && !seen.has(i)) { seen.add(i); order.push(i); } }
+      if (order.length) { cfg.order = order; parts.push(`ord-${order.join('_')}`); }
+    }
+  }
+  cfg.raw = parts.join('.');
+  cfg.active = Boolean(cfg.raw);
+  return cfg;
+}
+
+function configuredManifest(base, cfg) {
+  if (!cfg.active) return base;
+  let catalogs = base.catalogs.map((catalog, index) => ({ catalog, fullIndex: manifest.catalogs.indexOf(catalog) }));
+  // Na pública, catalogs é subconjunto: indexOf acha a posição na completa.
+  catalogs = catalogs.filter(({ catalog, fullIndex }) => {
+    if (cfg.hide.has(fullIndex)) return false;
+    if (cfg.maxAge !== null) {
+      if (catalog.id.includes('erotic')) return false;
+      const band = CATALOG_BANDS.find(b => `classificacao-${b.id}` === catalog.id);
+      if (band && CERT_ORDER[band.cert] > cfg.maxAge) return false;
+      if (catalog.id.includes('dublado-familia') && cfg.maxAge < 12) return false;
+    }
+    return true;
+  });
+  if (cfg.order) {
+    const rank = new Map(cfg.order.map((fullIndex, i) => [fullIndex, i]));
+    catalogs.sort((a, b) => (rank.get(a.fullIndex) ?? 1000 + a.fullIndex) - (rank.get(b.fullIndex) ?? 1000 + b.fullIndex));
+  }
+  return { ...base, catalogs: catalogs.map(({ catalog }) => catalog) };
+}
+
+function metaPassesConfig(meta, cfg) {
+  if (!cfg.active) return true;
+  if (cfg.maxAge !== null) {
+    const cert = meta._cert;
+    if (!cert || CERT_ORDER[cert] === undefined || CERT_ORDER[cert] > cfg.maxAge) return false;
+  }
+  if (cfg.dub && !meta._ptAudio) return false;
+  if (cfg.minRating && (Number(meta._rating) || 0) < cfg.minRating) return false;
+  if (cfg.noHorror && (meta._genreIds || []).includes(27)) return false;
+  return true;
+}
+
+function sortMetas(metas, sort) {
+  if (!sort) return metas;
+  const by = {
+    pop: (a, b) => (b._popularity || 0) - (a._popularity || 0) || (b._voteCount || 0) - (a._voteCount || 0),
+    rating: (a, b) => (b._rating || 0) - (a._rating || 0) || (b._voteCount || 0) - (a._voteCount || 0),
+    date: (a, b) => String(b._date || '').localeCompare(String(a._date || '')),
+    title: (a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR')
+  }[sort];
+  return by ? [...metas].sort(by) : metas;
+}
+
+function cleanMeta(meta) {
+  const clean = {};
+  for (const [k, v] of Object.entries(meta)) if (!k.startsWith('_') && k !== 'thumbLandscape') clean[k] = v;
+  return clean;
+}
+
+function configurePage(isPublic) {
+  const rows = manifest.catalogs
+    .map((c, i) => ({ i, type: c.type, id: c.id, name: c.name, search: (c.extra || []).some(e => e.name === 'search') }))
+    .filter(r => !isPublic || !r.id.includes('erotic'));
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Configurar — Classificação Indicativa Brasil</title>
+<style>body{font-family:system-ui,sans-serif;background:#14101f;color:#f2eefc;margin:0;padding:16px;max-width:640px;margin:auto}
+h1{font-size:20px}label{display:block;margin:12px 0 4px;font-weight:600}select,input{font-size:16px;padding:8px;border-radius:8px;width:100%}
+.row{display:flex;align-items:center;gap:8px;background:#221a38;border-radius:10px;padding:8px;margin:6px 0}
+.row span{flex:1}.row button{font-size:16px;padding:4px 10px;border-radius:8px;border:0;background:#3a2c5f;color:#fff}
+#link{word-break:break-all;background:#0d0a18;padding:10px;border-radius:10px;font-size:13px}
+a.btn{display:block;text-align:center;background:#6c3df4;color:#fff;padding:14px;border-radius:12px;text-decoration:none;font-weight:700;margin:12px 0}
+button.copy{width:100%;padding:12px;border-radius:12px;border:0;background:#3a2c5f;color:#fff;font-size:16px}
+small{color:#b9aede}</style></head><body>
+<h1>Classificação Indicativa Brasil${isPublic ? ' (público)' : ''}</h1>
+<p><small>Sem cadastro: suas escolhas vão no próprio link. Nada fica guardado no servidor.</small></p>
+<label>Idade máxima</label><select id="max"><option value="">Sem limite</option><option value="maxL">Livre</option>
+<option value="max10">Até 10 anos</option><option value="max12">Até 12 anos</option><option value="max14">Até 14 anos</option>
+<option value="max16">Até 16 anos</option></select>
+<label>Nota mínima (TMDB)</label><select id="min"><option value="">Qualquer</option><option value="min60">6,0</option>
+<option value="min65">6,5</option><option value="min70">7,0</option><option value="min75">7,5</option><option value="min80">8,0</option></select>
+<label>Ordenar títulos dentro das fileiras</label><select id="sort"><option value="">Padrão de cada fileira</option>
+<option value="sort-pop">Mais populares</option><option value="sort-rating">Melhor nota</option>
+<option value="sort-date">Mais recentes</option><option value="sort-title">Título (A–Z)</option></select>
+<label><input type="checkbox" id="dub" style="width:auto"> Só dublado / áudio em português*</label>
+<label><input type="checkbox" id="nohorror" style="width:auto"> Ocultar terror</label>
+<p><small>*Sinal de dublagem do TMDB (streaming no Brasil + versão PT-BR), não é garantia de áudio.</small></p>
+<label>Fileiras (desmarque para esconder, ↑↓ para reordenar)</label><div id="rows"></div>
+<a class="btn" id="install" href="#">Instalar no Stremio/Nuvio</a>
+<button class="copy" id="copy">Copiar link do manifest</button>
+<p id="link"></p>
+<script>
+const ROWS=${JSON.stringify(rows)};const PUB=${isPublic ? 'true' : 'false'};
+let order=ROWS.map(r=>r.i);const hidden=new Set();
+const rowsEl=document.getElementById('rows');
+function render(){rowsEl.innerHTML='';order.forEach((idx,pos)=>{const r=ROWS.find(x=>x.i===idx);
+const d=document.createElement('div');d.className='row';
+d.innerHTML='<input type="checkbox" '+(hidden.has(idx)?'':'checked')+' style="width:auto"><span></span><button>↑</button><button>↓</button>';
+d.querySelector('span').textContent=r.name;
+d.querySelector('input').onchange=e=>{e.target.checked?hidden.delete(idx):hidden.add(idx);update();};
+const[up,down]=d.querySelectorAll('button');
+up.onclick=()=>{if(pos>0){[order[pos-1],order[pos]]=[order[pos],order[pos-1]];render();update();}};
+down.onclick=()=>{if(pos<order.length-1){[order[pos+1],order[pos]]=[order[pos],order[pos+1]];render();update();}};
+rowsEl.appendChild(d);});}
+function update(){const parts=[];
+const max=document.getElementById('max').value;if(max)parts.push(max);
+if(document.getElementById('dub').checked)parts.push('dub');
+const min=document.getElementById('min').value;if(min)parts.push(min);
+if(document.getElementById('nohorror').checked)parts.push('nohorror');
+const sort=document.getElementById('sort').value;if(sort)parts.push(sort);
+if(hidden.size)parts.push('hide-'+[...hidden].sort((a,b)=>a-b).join('_'));
+if(order.join()!==ROWS.map(r=>r.i).join())parts.push('ord-'+order.join('_'));
+const base=location.origin+(PUB?'/publico':'');
+const url=base+(parts.length?'/c/'+parts.join('.'):'')+'/manifest.json';
+document.getElementById('link').textContent=url;
+document.getElementById('install').href='stremio://'+url.replace(/^https?:\\/\\//,'');}
+document.querySelectorAll('select,input').forEach(el=>el.onchange=update);
+document.getElementById('copy').onclick=()=>navigator.clipboard&&navigator.clipboard.writeText(document.getElementById('link').textContent);
+render();update();
+</script></body></html>`;
+}
+
+
+function normalizeText(value) {
+  return String(value || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+// Busca inteligente (v4.45.0): além do título em PT-BR (o TMDB também casa
+// título original/alternativo), entende título em inglês, ator/diretor
+// (filmografia), saga/coleção (filmes da saga) e ID colado (tt1234567,
+// tmdb:123 ou link do themoviedb.org). Acerto exato de pessoa/saga vem
+// primeiro; senão título primeiro e filmografia completa o restante.
+async function getSearch(type, query, key, origin, fetchImpl = fetch, cfg = parseConfig('')) {
   if (!key) throw new Error('TMDB_API_KEY não configurada');
   const kind = type === 'movie' ? 'movie' : 'tv';
-  const found = await jsonFetch(tmdbUrl(`/search/${kind}`, key, {
-    query, language: 'pt-BR', region: 'BR', include_adult: 'false', page: '1'
-  }), fetchImpl);
-  const results = (found.results || []).filter(item => item.poster_path).slice(0, 20);
-  return buildMetas(type, results, key, origin, fetchImpl);
+  const q = String(query || '').trim();
+  if (!q) return [];
+  const finish = metas => sortMetas(metas.filter(meta => metaPassesConfig(meta, cfg)), cfg.sort).slice(0, 20);
+
+  const imdbId = q.match(/tt\d{6,}/)?.[0];
+  const tmdbId = q.match(/tmdb[:\s]*(\d+)/i)?.[1]
+    || q.match(/themoviedb\.org\/(movie|tv)\/(\d+)/)?.[2];
+  if (imdbId || tmdbId) {
+    let item = null;
+    if (imdbId) {
+      const find = await jsonFetch(tmdbUrl(`/find/${imdbId}`, key, { external_source: 'imdb_id', language: 'pt-BR' }), fetchImpl).catch(() => null);
+      item = (type === 'movie' ? find?.movie_results : find?.tv_results)?.[0]
+        || find?.movie_results?.[0] || find?.tv_results?.[0] || null;
+      if (item) item = { ...item, _kind: find?.movie_results?.[0] === item || (type === 'movie' && find?.movie_results?.length) ? 'movie' : 'tv' };
+    } else {
+      const detail = await jsonFetch(tmdbUrl(`/${kind}/${tmdbId}`, key, { language: 'pt-BR' }), fetchImpl).catch(() => null)
+        || await jsonFetch(tmdbUrl(`/${kind === 'movie' ? 'tv' : 'movie'}/${tmdbId}`, key, { language: 'pt-BR' }), fetchImpl).catch(() => null);
+      if (detail) item = { ...detail, _kind: detail.title ? 'movie' : 'tv' };
+    }
+    if (!item?.poster_path) return [];
+    return finish(await buildMetas(item._kind === 'movie' ? 'movie' : 'series', [item], key, origin, fetchImpl));
+  }
+
+  const [titlePt, titleEn, people, collections] = await Promise.all([
+    jsonFetch(tmdbUrl(`/search/${kind}`, key, { query: q, language: 'pt-BR', region: 'BR', include_adult: 'false', page: '1' }), fetchImpl).catch(() => null),
+    jsonFetch(tmdbUrl(`/search/${kind}`, key, { query: q, language: 'en-US', include_adult: 'false', page: '1' }), fetchImpl).catch(() => null),
+    jsonFetch(tmdbUrl('/search/person', key, { query: q, language: 'pt-BR', page: '1' }), fetchImpl).catch(() => null),
+    type === 'movie'
+      ? jsonFetch(tmdbUrl('/search/collection', key, { query: q, language: 'pt-BR', page: '1' }), fetchImpl).catch(() => null)
+      : Promise.resolve(null)
+  ]);
+  const nq = normalizeText(q);
+  const titleItems = [];
+  const seenTitle = new Set();
+  for (const item of [...(titlePt?.results || []), ...(titleEn?.results || [])]) {
+    if (!item.poster_path || seenTitle.has(item.id)) continue;
+    seenTitle.add(item.id); titleItems.push(item);
+  }
+  const exactTitle = titleItems.some(item =>
+    [item.title, item.name, item.original_title, item.original_name].some(t => normalizeText(t) === nq));
+  const person = (people?.results || []).filter(p => p.popularity > 1)
+    .sort((a, b) => (normalizeText(b.name) === nq) - (normalizeText(a.name) === nq) || b.popularity - a.popularity)[0];
+  const exactPerson = person && normalizeText(person.name) === nq;
+  const collection = (collections?.results || [])
+    .sort((a, b) => (normalizeText(b.name) === nq) - (normalizeText(a.name) === nq))[0];
+  const exactCollection = collection && (normalizeText(collection.name) === nq
+    || normalizeText(collection.name).startsWith(`${nq} `));
+
+  const groups = [];
+  if (exactCollection && !exactTitle) groups.push('collection');
+  if (exactPerson && !exactTitle) groups.push('person');
+  groups.push('title');
+  if (!groups.includes('person') && person) groups.push('person');
+  if (!groups.includes('collection') && collection && exactCollection) groups.push('collection');
+
+  const metas = [];
+  const seenMeta = new Set();
+  for (const group of groups) {
+    if (metas.length >= 20) break;
+    let items = [];
+    if (group === 'title') items = titleItems.slice(0, 20);
+    else if (group === 'person') {
+      const credits = await jsonFetch(tmdbUrl(`/person/${person.id}/combined_credits`, key, { language: 'pt-BR' }), fetchImpl).catch(() => null);
+      const all = [...(credits?.cast || []), ...(credits?.crew || []).filter(c => c.job === 'Director')];
+      const seen = new Set();
+      items = all.filter(item => item.media_type === kind && item.poster_path && !seen.has(item.id) && seen.add(item.id))
+        .sort((a, b) => (b.popularity || 0) - (a.popularity || 0)).slice(0, 20);
+    } else if (group === 'collection') {
+      const detail = await jsonFetch(tmdbUrl(`/collection/${collection.id}`, key, { language: 'pt-BR' }), fetchImpl).catch(() => null);
+      items = (detail?.parts || []).filter(item => item.poster_path)
+        .sort((a, b) => String(a.release_date || '').localeCompare(String(b.release_date || '')));
+    }
+    if (!items.length) continue;
+    for (const meta of await buildMetas(type, items, key, origin, fetchImpl)) {
+      if (!seenMeta.has(meta.id)) { seenMeta.add(meta.id); metas.push(meta); }
+    }
+  }
+  return finish(metas);
 }
 
 const SOAP_NETWORKS = {
@@ -2785,7 +3026,11 @@ async function getSoapByNetwork(networkKeys, skip, key, origin, fetchImpl) {
         poster: `${origin}/poster/${cert}/w185${item.poster_path}`,
         posterShape: 'poster',
         releaseInfo: date ? date.slice(0, 4) : undefined,
-        description: item.overview || undefined
+        description: item.overview || undefined,
+        _popularity: Number(item.popularity) || 0, _voteCount: Number(item.vote_count) || 0,
+        _rating: Number(item.vote_average) || 0, _date: date || '', _cert: cert,
+        _dubbed: false, _ptAudio: detail.original_language === 'pt',
+        _genreIds: item.genre_ids || (detail.genres || []).map(g => g.id)
       });
     });
   }
@@ -3517,7 +3762,7 @@ async function getGenreMeta(slug, key, origin, fetchImpl = fetch) {
   };
 }
 
-async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch) {
+async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch, cfg = parseConfig('')) {
   if (!key) throw new Error('TMDB_API_KEY não configurada');
   const GROUPED = {
     'classificacao-filmes-idade': Object.fromEntries(CATALOG_BANDS.map(b => [b.name, `classificacao-${b.id}`])),
@@ -3528,7 +3773,7 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   };
   if (GROUPED[catalogId]) {
     const target = GROUPED[catalogId][skip] || Object.values(GROUPED[catalogId])[0];
-    return getCatalog(type, target, '0', key, origin, fetchImpl);
+    return getCatalog(type, target, '0', key, origin, fetchImpl, cfg);
   }
   if (SOAP_NETWORKS[catalogId]) return getSoapByNetwork(SOAP_NETWORKS[catalogId], skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-colecoes-v3' || catalogId === 'classificacao-colecoes-v2' || catalogId === 'classificacao-colecoes') return getCollections(skip, key, origin, fetchImpl);
@@ -3689,6 +3934,29 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
       params['vote_count.gte'] = '20';
     }
   }
+  // Configuração do usuário (v4.45.0) nas fileiras discover: ordenação,
+  // nota mínima, idade máxima, só dublado e sem terror viram parâmetros
+  // do TMDB (ordem global, página cheia). O pós-filtro no catalogBody
+  // confere título a título com os campos internos do meta.
+  if (cfg.active) {
+    if (cfg.sort === 'pop') params.sort_by = 'popularity.desc';
+    else if (cfg.sort === 'rating') { params.sort_by = 'vote_average.desc'; params['vote_count.gte'] = String(Math.max(Number(params['vote_count.gte']) || 0, 200)); }
+    else if (cfg.sort === 'date') params.sort_by = kind === 'movie' ? 'primary_release_date.desc' : 'first_air_date.desc';
+    else if (cfg.sort === 'title') params.sort_by = kind === 'movie' ? 'title.asc' : 'name.asc';
+    if (cfg.minRating) params['vote_average.gte'] = String(Math.max(Number(params['vote_average.gte']) || 0, cfg.minRating));
+    if (cfg.maxAge !== null && band.mode !== 'exact') {
+      params.certification_country = 'BR';
+      params['certification.lte'] = cfg.maxAge === 0 ? 'L' : String(cfg.maxAge);
+    }
+    if (cfg.dub && !isDubbed && !isAnimeDubbed) {
+      params.with_translations = 'pt-BR';
+      params.watch_region = 'BR';
+      params.with_watch_monetization_types = 'flatrate';
+    }
+    if (cfg.noHorror && kind === 'movie') {
+      params.without_genres = [params.without_genres, '27'].filter(Boolean).join(',');
+    }
+  }
   // Fileiras com promessa de idade: faixa exata (Livre/10/12/14/16/18) ou
   // teto de verdade (Dublado para Família até 12 = L/6/10/12, nunca 14+;
   // especial infantil até 10 = L/6/10). O filtro de certificação do TMDB
@@ -3699,11 +3967,13 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   // presumido). Cada página da fileira consome 3 páginas da fonte, em
   // bloco fixo, para encher os 20 sem repetir entre páginas.
   const exactBand = (ageBand || topRatedBand) ? band : null;
+  if (cfg.maxAge !== null && exactBand && CERT_ORDER[exactBand.cert] > cfg.maxAge) return [];
   const maxAge = isDubbedFamily ? 12 : (isSpecial && currentSpecial().kids ? 10 : null);
   if (exactBand || maxAge) {
+    const cap = cfg.maxAge !== null ? Math.min(maxAge ?? 18, cfg.maxAge) : maxAge;
     const allowed = exactBand
       ? new Set([exactBand.cert])
-      : new Set(['L', '6', '10', '12'].filter(c => c === 'L' || Number(c) <= maxAge));
+      : new Set(['L', '6', '10', '12', '14', '16'].filter(c => CERT_ORDER[c] <= cap));
     const catalogPage = Math.floor((Number(skip) || 0) / 20);
     const sourcePages = [1, 2, 3].map(offset => catalogPage * 3 + offset);
     const pagesData = await Promise.all(sourcePages.map(p =>
@@ -3821,6 +4091,7 @@ function countAccess(path, req) {
   const bucket = accessStats.days[day] || (accessStats.days[day] = {});
   const key = path
     .replace(/^\/publico(?=\/)/, '')
+    .replace(/^\/c\/[^/]+(?=\/)/, '/c')
     .replace(/\/(skip|search)=[^/]+/, '/$1')
     .replace(/^\/meta\/(movie|series)\/tt\d+\.json$/, '/meta/$1')
     .replace(/^\/poster\/.*$/, '/poster');
@@ -3879,7 +4150,7 @@ function releaseBuildSlot(heavy) {
 const HEAVY_CATALOG = /erotic|novelas|colecoes|generos|sessao-da-tarde|cinema-em-casa/;
 
 async function cachedResponse(key, ttl, builder, shouldCache = value => Boolean(value), heavy = false) {
-  const cached = responseCache.get(key);
+  const cached = cacheTouch(responseCache, key);
   const fresh = cached && Date.now() - cached.at < ttl;
   if (fresh) return cached.value;
   let pending = responseInFlight.get(key);
@@ -3922,7 +4193,7 @@ async function withSharpSlot(fn) {
   try { return await fn(); } finally { releaseSharpSlot(); }
 }
 async function cachedImage(key, builder) {
-  const cached = imageCache.get(key);
+  const cached = cacheTouch(imageCache, key);
   if (cached) return cached;
   let pending = imageInFlight.get(key);
   if (!pending) {
@@ -3942,12 +4213,39 @@ async function cachedImage(key, builder) {
   return pending;
 }
 
-async function catalogBody(type, catalogId, skip, origin) {
-  const path = `/catalog/${type}/${catalogId}${Number(skip) > 0 ? `/skip=${skip}` : ''}.json`;
-  return cachedResponse(`${origin}${path}`, CATALOG_CACHE_TTL, async () => {
-    const metas = await getCatalog(type, catalogId, skip, process.env.TMDB_API_KEY, origin);
-    if (!metas) return null;
-    return { metas: metas.map(({ thumbLandscape, _popularity, _voteCount, ...meta }) => meta) };
+async function catalogBody(type, catalogId, skip, origin, cfg = parseConfig('')) {
+  const skipNum = Number(skip) || 0;
+  const path = `/catalog/${type}/${catalogId}${skipNum > 0 ? `/skip=${skipNum}` : ''}.json`;
+  const cacheKey = `${origin}${cfg.raw ? `/c/${cfg.raw}` : ''}${path}`;
+  return cachedResponse(cacheKey, CATALOG_CACHE_TTL, async () => {
+    if (cfg.maxAge !== null && cfg.maxAge < 18 && catalogId.includes('erotic')) return { metas: [] };
+    if (!cfg.active) {
+      const metas = await getCatalog(type, catalogId, skip, process.env.TMDB_API_KEY, origin);
+      if (!metas) return null;
+      const seen = new Set();
+      return { metas: metas.filter(m => !seen.has(m.id) && seen.add(m.id)).map(cleanMeta) };
+    }
+    // Com configuração: coleta páginas da fonte até encher a página
+    // pedida depois do pós-filtro (idade/nota/dublado/terror conferidos
+    // título a título), sem duplicar. Começa do zero em rolagem rasa
+    // para a paginação não repetir nem pular; em rolagem profunda parte
+    // da página pedida e preenche para frente (teto de 8 páginas).
+    const need = skipNum + 20;
+    const startSkip = skipNum <= 100 ? 0 : skipNum;
+    const collected = [];
+    const seen = new Set();
+    for (let page = 0; page < 8 && collected.length < need - startSkip; page++) {
+      const metas = await getCatalog(type, catalogId, String(startSkip + page * 20), process.env.TMDB_API_KEY, origin, fetch, cfg);
+      if (!metas) return page === 0 ? null : { metas: [] };
+      if (!metas.length) break;
+      for (const meta of metas) {
+        if (seen.has(meta.id) || !metaPassesConfig(meta, cfg)) continue;
+        seen.add(meta.id); collected.push(meta);
+      }
+      if (metas.length < 20) break;
+    }
+    const sorted = sortMetas(collected, cfg.sort);
+    return { metas: sorted.slice(skipNum - startSkip, skipNum - startSkip + 20).map(cleanMeta) };
   }, body => Boolean(body && body.metas.length), HEAVY_CATALOG.test(catalogId));
 }
 
@@ -3957,10 +4255,28 @@ async function handler(req, res) {
   const rawPath = new URL(req.url, 'http://localhost').pathname;
   if (rawPath === '/stats.json') { res.setHeader('Cache-Control', 'no-store'); return send(res, 200, accessStats); }
   countAccess(rawPath, req);
-  if (rawPath === '/publico' || rawPath === '/publico/' || rawPath === '/publico/manifest.json') { res.setHeader('Cache-Control', CACHE_MANIFEST); return send(res, 200, manifestPublic); }
-  const path = decodeURIComponent(rawPath.replace(/^\/publico(?=\/)/, ''));
-  if (rawPath.startsWith('/publico/') && path.includes('erotic')) return send(res, 404, { error: 'Rota não encontrada' });
-  if (path === '/' || path === '/manifest.json') { res.setHeader('Cache-Control', CACHE_MANIFEST); return send(res, 200, manifest); }
+  // Prefixos: /publico (sem eróticas) e /c/<config> (configuração sem
+  // cadastro, pode vir depois de /publico). A configuração nunca libera
+  // erótica na pública: a base pública já nasce sem essas fileiras e a
+  // rota erótica pública segue 404 com ou sem configuração.
+  const isPublic = rawPath === '/publico' || rawPath.startsWith('/publico/');
+  let rest = isPublic ? rawPath.replace(/^\/publico/, '') || '/' : rawPath;
+  let cfg = parseConfig('');
+  const cfgMatch = rest.match(/^\/c\/([a-z0-9._-]{1,400})(?=\/)/i);
+  if (cfgMatch) { cfg = parseConfig(cfgMatch[1]); rest = rest.slice(cfgMatch[0].length) || '/'; }
+  const path = decodeURIComponent(rest);
+  if (path === '/configure') {
+    res.statusCode = 200;
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    return res.end(configurePage(isPublic));
+  }
+  if (isPublic && path.includes('erotic')) return send(res, 404, { error: 'Rota não encontrada' });
+  if (path === '/' || path === '/manifest.json') {
+    res.setHeader('Cache-Control', CACHE_MANIFEST);
+    return send(res, 200, configuredManifest(isPublic ? manifestPublic : manifest, cfg));
+  }
   if (path === '/logo.svg') {
     res.statusCode = 200;
     res.setHeader('Access-Control-Allow-Origin', '*');
@@ -4025,12 +4341,12 @@ async function handler(req, res) {
       const origin = `${proto}://${req.headers.host || 'localhost'}`;
       const isSearch = catalogMatch[3] === 'search';
       const body = isSearch
-        ? await cachedResponse(`${origin}${path}`, SEARCH_CACHE_TTL, async () => {
-            const metas = await getSearch(catalogMatch[1], decodeURIComponent(catalogMatch[4]), process.env.TMDB_API_KEY, origin);
+        ? await cachedResponse(`${origin}${cfg.raw ? `/c/${cfg.raw}` : ''}${path.toLowerCase()}`, SEARCH_CACHE_TTL, async () => {
+            const metas = await getSearch(catalogMatch[1], decodeURIComponent(catalogMatch[4]), process.env.TMDB_API_KEY, origin, fetch, cfg);
             if (!metas) return null;
-            return { metas: metas.map(({ thumbLandscape, _popularity, _voteCount, ...meta }) => meta) };
+            return { metas: metas.map(cleanMeta) };
           }, b => Boolean(b && b.metas.length))
-        : await catalogBody(catalogMatch[1], catalogMatch[2], catalogMatch[3] === 'skip' ? catalogMatch[4] : undefined, origin);
+        : await catalogBody(catalogMatch[1], catalogMatch[2], catalogMatch[3] === 'skip' ? catalogMatch[4] : undefined, origin, cfg);
       if (!body) return send(res, 404, { error: 'Catálogo não encontrado' });
       res.setHeader('Cache-Control', CACHE_CATALOG);
       return send(res, 200, body);
@@ -4082,6 +4398,10 @@ module.exports.manifest = manifest;
 module.exports.manifestPublic = manifestPublic;
 module.exports.accessStats = accessStats;
 module.exports.statsDay = statsDay;
+module.exports.parseConfig = parseConfig;
+module.exports.configuredManifest = configuredManifest;
+module.exports.configurePage = configurePage;
+module.exports.metaPassesConfig = metaPassesConfig;
 
 if (require.main === module) {
   const port = Number(process.env.PORT) || 3000;

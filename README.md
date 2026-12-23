@@ -70,6 +70,15 @@ pôster.
   reinício/deploy e subconta, porque respostas do cache não chegam ao
   servidor.
 
+## Configuração sem cadastro
+
+Monte seu link em https://classificacao-stremio.pages.dev/publico/configure
+(versão completa: https://classificacao-stremio.pages.dev/configure):
+esconder/reordenar fileiras, idade máxima, só dublado, nota mínima, ocultar
+terror e ordenação dos títulos. Sem conta — as escolhas vão no próprio link
+do manifest e nada fica guardado no servidor. A busca também entende ator,
+diretor, saga e ID IMDb/TMDB colado.
+
 ## Como instalar
 
 1. Copie o link do addon (endereço principal, com cache na Cloudflare):

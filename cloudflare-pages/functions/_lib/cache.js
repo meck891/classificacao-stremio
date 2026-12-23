@@ -30,7 +30,7 @@ const ORIGIN = 'https://classificacao-stremio.onrender.com';
 const REWRITE_FROM = [ORIGIN, 'https://classificacao-stremio.vercel.app'];
 
 const RULES = [
-  { test: p => p === '/manifest.json' || p === '/publico/manifest.json' || p === '/' || p === '/publico' || p === '/publico/',
+  { test: p => p.endsWith('/manifest.json') || p === '/' || p === '/publico' || p === '/publico/' || p.endsWith('/configure'),
     fresh: 0, stale: 86400, bypass: true, client: 'public, max-age=0, must-revalidate' },
   { test: p => p.includes('/search='),
     fresh: 3600, stale: 86400, client: 'public, max-age=3600, stale-while-revalidate=86400' },
