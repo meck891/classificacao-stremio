@@ -2902,7 +2902,7 @@ async function getSearch(type, query, key, origin, fetchImpl = fetch, cfg = pars
       const all = [...(credits?.cast || []), ...(credits?.crew || []).filter(c => c.job === 'Director')];
       const seen = new Set();
       items = all.filter(item => item.media_type === kind && item.poster_path && !seen.has(item.id) && seen.add(item.id))
-        .sort((a, b) => (b.popularity || 0) - (a.popularity || 0)).slice(0, 20);
+        .sort((a, b) => (b.vote_count || 0) - (a.vote_count || 0)).slice(0, 20);
     } else if (group === 'collection') {
       const detail = await jsonFetch(tmdbUrl(`/collection/${collection.id}`, key, { language: 'pt-BR' }), fetchImpl).catch(() => null);
       items = (detail?.parts || []).filter(item => item.poster_path)
