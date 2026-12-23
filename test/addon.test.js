@@ -119,11 +119,11 @@ test('manifesto, rotas e erro de configuração via HTTP', async () => {
   try {
     const man = await (await fetch(`${base}/manifest.json`)).json();
     assert.equal(man.id, manifest.id);
-    assert.equal(man.version, '4.44.0');
+    assert.equal(man.version, '4.44.1');
     assert.equal(man.catalogs.length, 48);
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-cabe-no-tempo'));
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-dublado-familia-12-v3'));
-    assert.ok(man.catalogs.some(c => c.id === 'classificacao-estreias-brasil-v2'));
+    assert.ok(man.catalogs.some(c => c.id === 'classificacao-estreias-brasil-v3'));
     assert.ok(man.catalogs.some(c => c.type === 'movie' && c.id === 'classificacao-12-v2'));
     assert.ok(man.catalogs.every(c => !c.id.includes('ate-')));
     const missing = await fetch(`${base}/meta/movie/tt0000001.json`);
@@ -274,7 +274,7 @@ test('fileiras novas respondem com selo: cabe no tempo, dublado família e estre
     ] },
     '/movie/90': { external_ids: { imdb_id: 'tt0000090' }, release_dates: { results: [{ iso_3166_1: 'BR', release_dates: [{ certification: '10' }] }] } }
   };
-  for (const id of ['classificacao-cabe-no-tempo', 'classificacao-dublado-familia-12-v3', 'classificacao-estreias-brasil-v2']) {
+  for (const id of ['classificacao-cabe-no-tempo', 'classificacao-dublado-familia-12-v3', 'classificacao-estreias-brasil-v3']) {
     const metas = await getCatalog('movie', id, 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
     assert.equal(metas.length, 1, id);
     const expected = id === 'classificacao-dublado-familia-12-v3' ? '10-dub' : '10';
@@ -522,7 +522,7 @@ test('ordenação por tipo de fileira: estreias por data, clássicos por fama, g
     const discover = seen.find(u => u.includes('/discover/movie'));
     return new URL(discover).searchParams.get('sort_by');
   };
-  assert.equal(await sortOf('classificacao-estreias-brasil-v2'), 'primary_release_date.desc');
+  assert.equal(await sortOf('classificacao-estreias-brasil-v3'), 'primary_release_date.desc');
   assert.equal(await sortOf('classificacao-estreias-brasil'), 'primary_release_date.desc'); // alias antigo
   assert.equal(await sortOf('classificacao-classicos-90-v2'), 'vote_count.desc');
   assert.equal(await sortOf('classificacao-classicos-80'), 'vote_count.desc'); // alias antigo

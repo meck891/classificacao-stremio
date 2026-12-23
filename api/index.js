@@ -115,7 +115,7 @@ const SAGAS = {
 // 12h; os ids antigos seguem respondendo como alias.
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.44.0',
+  version: '4.44.1',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -150,7 +150,7 @@ const manifest = {
     { type: 'series', id: 'classificacao-dublado-ptbr', name: 'Séries · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-familia-12-v3', name: 'Filmes · Dublado para Família (até 12 anos)', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-cabe-no-tempo', name: 'Filmes · Cabe no Meu Tempo (até 90 min)', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-estreias-brasil-v2', name: 'Filmes · Estreias no Brasil', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-estreias-brasil-v3', name: 'Filmes · Estreias no Brasil', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-busca', name: 'Busca com classificação (BR)', extra: [{ name: 'search', isRequired: true }] },
     { type: 'series', id: 'classificacao-busca', name: 'Busca com classificação (BR)', extra: [{ name: 'search', isRequired: true }] },
     { type: 'movie', id: 'classificacao-cinema-brasileiro', name: 'Filmes · Cinema Brasileiro', extra: [{ name: 'skip' }] },
@@ -160,7 +160,7 @@ const manifest = {
     { type: 'movie', id: 'classificacao-cinema-em-casa-v3', name: 'Filmes · Cinema em Casa', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-colecoes-v3', name: 'Coleções de Filmes (sagas completas)', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-novelas-estrangeiras-dubladas', name: 'Séries · Novelas Estrangeiras Dubladas', extra: [{ name: 'skip' }] },
-    { type: 'series', id: 'classificacao-novelas-globo-v2', name: 'Séries · Novelas da Globo', extra: [{ name: 'skip' }] },
+    { type: 'series', id: 'classificacao-novelas-globo-v3', name: 'Séries · Novelas da Globo', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-novelas-sbt-v2', name: 'Séries · Novelas do SBT', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-novelas-record-v2', name: 'Séries · Novelas da Record', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-anime-dublado', name: 'Filmes · Anime Dublado PT-BR', extra: [{ name: 'skip' }] },
@@ -2676,6 +2676,7 @@ async function getSearch(type, query, key, origin, fetchImpl = fetch) {
 }
 
 const SOAP_NETWORKS = {
+  'classificacao-novelas-globo-v3': ['globo'],
   'classificacao-novelas-globo-v2': ['globo'],
   'classificacao-novelas-globo': ['globo'],
   'classificacao-novelas-sbt-v2': ['sbt', 'sistema brasileiro'],
@@ -2794,7 +2795,9 @@ async function getSoapByNetwork(networkKeys, skip, key, origin, fetchImpl) {
     const index = collected.findIndex(meta => meta.name.toLowerCase() === 'malhação');
     if (index >= 0 && index < 20) {
       const years = await getMalhacao(0, key, origin, fetchImpl);
-      collected = [...collected.slice(0, index), ...years, ...collected.slice(index + 1)];
+      // Cap de 5 anos: com novelas por popularidade a Malhação subiu pro
+      // topo e os ~30 anos dela tomariam a primeira página inteira.
+      collected = [...collected.slice(0, index), ...years.slice(0, 5), ...collected.slice(index + 1)];
     }
   }
   return collected.slice((page - 1) * 20, page * 20);
@@ -3519,7 +3522,7 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   const GROUPED = {
     'classificacao-filmes-idade': Object.fromEntries(CATALOG_BANDS.map(b => [b.name, `classificacao-${b.id}`])),
     'classificacao-series-idade': Object.fromEntries(CATALOG_BANDS.map(b => [b.name, `classificacao-${b.id}`])),
-    'classificacao-novelas': { Globo: 'classificacao-novelas-globo-v2', SBT: 'classificacao-novelas-sbt-v2', Record: 'classificacao-novelas-record-v2', 'Estrangeiras Dubladas': 'classificacao-novelas-estrangeiras-dubladas' },
+    'classificacao-novelas': { Globo: 'classificacao-novelas-globo-v3', SBT: 'classificacao-novelas-sbt-v2', Record: 'classificacao-novelas-record-v2', 'Estrangeiras Dubladas': 'classificacao-novelas-estrangeiras-dubladas' },
     'classificacao-classicos': { 'Anos 70': 'classificacao-classicos-70-v2', 'Anos 80': 'classificacao-classicos-80-v2', 'Anos 90': 'classificacao-classicos-90-v2', 'Anos 2000': 'classificacao-classicos-2000-v2' },
     'classificacao-nostalgia-tv': { 'Sessão da Tarde': 'classificacao-sessao-da-tarde', 'Cinema em Casa': 'classificacao-cinema-em-casa-v3' }
   };
@@ -3553,7 +3556,7 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   const isTrueStory = catalogId === 'classificacao-fatos-reais';
   const isDubbedFamily = catalogId === 'classificacao-dublado-familia-12-v3' || catalogId === 'classificacao-dublado-familia-12-v2';
   const isShortFilm = catalogId === 'classificacao-cabe-no-tempo';
-  const isNewInBrazil = catalogId === 'classificacao-estreias-brasil-v2' || catalogId === 'classificacao-estreias-brasil';
+  const isNewInBrazil = catalogId === 'classificacao-estreias-brasil-v3' || catalogId === 'classificacao-estreias-brasil-v2' || catalogId === 'classificacao-estreias-brasil';
   const decadeMatch = catalogId.match(/^classificacao-classicos-(70|80|90|2000)(?:-v2)?$/);
   const decadeStart = decadeMatch ? (decadeMatch[1] === '2000' ? 2000 : 1900 + Number(decadeMatch[1])) : null;
   const isSpecial = catalogId === 'classificacao-especial';
@@ -3615,7 +3618,7 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
     params['primary_release_date.gte'] = from.toISOString().slice(0, 10);
     params['primary_release_date.lte'] = today.toISOString().slice(0, 10);
     params.with_release_type = '2|3|4';
-    params['vote_count.gte'] = '5';
+    params['vote_count.gte'] = '20';
     // Estreia é recência: lançamento mais novo primeiro (popularidade
     // misturava estreia de 60 dias atrás na frente da de ontem).
     params.sort_by = 'primary_release_date.desc';
@@ -3729,7 +3732,9 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
     return metas.slice(0, 20);
   }
   const discover = await jsonFetch(tmdbUrl(`/discover/${kind}`, key, params), fetchImpl);
-  const results = (discover.results || []).filter(item => item.poster_path);
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const results = (discover.results || []).filter(item => item.poster_path
+    && (!isNewInBrazil || (item.release_date || '') <= todayIso));
   const metas = await buildMetas(type, results, key, origin, fetchImpl, band.cert, (isDubbed || isAnimeDubbed) ? true : undefined);
   return metas;
 }
