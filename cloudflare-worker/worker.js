@@ -155,7 +155,13 @@ async function handle(request, ctx) {
   }
 
   try {
-    const { response, cacheable } = await fetchFromOrigin(request, url, rule);
+    let { response, cacheable } = await fetchFromOrigin(request, url, rule);
+    // Sem cópia guardada e origem reiniciando (503): uma nova tentativa
+    // curta salva a primeira abertura na região do usuário (TV 2026-12-23).
+    if (response.status >= 500 && !cached) {
+      await new Promise(r => setTimeout(r, 2500));
+      ({ response, cacheable } = await fetchFromOrigin(request, url, rule));
+    }
     // Origem reiniciando/dormindo responde 503 (não lança exceção): sem
     // isto o 503 vazava pro app mesmo com cópia guardada do manifest.
     if (response.status >= 500 && cached) {

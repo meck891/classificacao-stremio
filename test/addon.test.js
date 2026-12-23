@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const handler = require('../api/index.js');
-const { getMeta, classificationBlock, contentThemes, manifest, getCatalog, getSearch, badgeSvg, compositePoster, compositeThumbnail, collectionThumbnail, collectionVideos } = handler;
+const { getMeta, classificationBlock, contentThemes, manifest, getCatalog, getSearch, badgeSvg, compositePoster, compositeThumbnail, collectionThumbnail, collectionVideos, pickCollection } = handler;
 
 function fakeFetch(routes) {
   return async (url) => {
@@ -119,7 +119,7 @@ test('manifesto, rotas e erro de configuração via HTTP', async () => {
   try {
     const man = await (await fetch(`${base}/manifest.json`)).json();
     assert.equal(man.id, manifest.id);
-    assert.equal(man.version, '4.45.3');
+    assert.equal(man.version, '4.45.4');
     assert.equal(man.catalogs.length, 48);
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-cabe-no-tempo'));
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-dublado-familia-12-v3'));
@@ -654,4 +654,13 @@ test('configuração na instalação: behaviorHints, página pré-preenchida e r
   } finally {
     await new Promise(r => server.close(r));
   }
+});
+
+test('pickCollection ignora bastidores e escolhe a saga de verdade', () => {
+  const saga = { name: 'O Senhor dos Anéis', query: 'The Lord of the Rings' };
+  const picked = pickCollection([
+    { id: 1, name: 'The Making of The Lord of the Rings' },
+    { id: 2, name: 'O Senhor dos Anéis: Coleção' },
+  ], saga);
+  assert.equal(picked.id, 2);
 });

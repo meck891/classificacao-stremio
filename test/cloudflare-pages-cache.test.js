@@ -121,3 +121,14 @@ test('origem 503 (reiniciando) com cópia do manifest serve STALE-ERROR, não va
   assert.equal(r.headers.get('X-Cache'), 'STALE-ERROR');
   assert.equal((await r.json()).version, 'x');
 });
+
+test('origem 503 sem cópia: tenta de novo e serve quando ela volta', async () => {
+  let calls = 0;
+  originResponder = () => (++calls === 1
+    ? new Response('Service Unavailable', { status: 503 })
+    : new Response(JSON.stringify({ meta: { id: 'colecao3:x', videos: [1] } }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }));
+  const r = await handle(req('/meta/series/colecao3%3Ax.json'), ctx()); await settle();
+  assert.equal(r.status, 200);
+  assert.equal(calls, 2);
+});

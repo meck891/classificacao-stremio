@@ -115,7 +115,7 @@ const SAGAS = {
 // 12h; os ids antigos seguem respondendo como alias.
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.45.3',
+  version: '4.45.4',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -3117,18 +3117,45 @@ async function getMalhacao(skip, key, origin, fetchImpl) {
   return malhacaoCache.slice((page - 1) * 20, page * 20);
 }
 
+
+// Escolha da coleção TMDB de uma saga: a busca em pt-BR devolve também
+// coleções de bastidores ("The Making of The Lord of the Rings" contém a
+// query em inglês e era escolhida no lugar da trilogia — 2026-12-23).
+// Bastidores/documentário/extras ficam fora; entre as demais, vence quem
+// casa com a query ou com o nome PT da saga, nome mais curto primeiro.
+function pickCollection(results, saga) {
+  const all = results || [];
+  const clean = all.filter(item => !/making of|behind the|documentary|documentário|special features|extras/i.test(item.name || ''));
+  const pool = clean.length ? clean : all;
+  const q = saga.query.toLowerCase();
+  const n = saga.name.toLowerCase();
+  return pool
+    .map((item, index) => {
+      const name = (item.name || '').toLowerCase();
+      let score = -index;
+      if (name === q || name === n) score += 100;
+      else if (name.startsWith(q) || name.startsWith(n)) score += 50;
+      else if (name.includes(q) || name.includes(n)) score += 25;
+      score -= Math.min(name.length, 60) / 10;
+      return { item, score };
+    })
+    .sort((a, b) => b.score - a.score)[0]?.item;
+}
+
 const sagaCache = new Map();
 
 async function getSaga(saga, key, origin, fetchImpl = fetch) {
   if (!sagaCache.has(saga.query)) {
     const found = await jsonFetch(tmdbUrl('/search/collection', key, { query: saga.query, language: 'pt-BR' }), fetchImpl).catch(() => null);
-    const collection = (found?.results || []).find(item => item.name?.toLowerCase().includes(saga.query.toLowerCase())) || (found?.results || [])[0];
+    const collection = pickCollection(found?.results, saga);
     if (!collection) return [];
     const detail = await jsonFetch(tmdbUrl(`/collection/${collection.id}`, key, { language: 'pt-BR' }), fetchImpl).catch(() => null);
     const parts = (detail?.parts || [])
       .filter(part => part.poster_path && part.release_date)
       .sort((a, b) => a.release_date.localeCompare(b.release_date));
-    sagaCache.set(saga.query, await buildMetas('movie', parts, key, origin, fetchImpl));
+    const films = await buildMetas('movie', parts, key, origin, fetchImpl);
+    if (films.length) sagaCache.set(saga.query, films);
+    return films;
   }
   return sagaCache.get(saga.query);
 }
@@ -3139,7 +3166,7 @@ async function getCollections(skip, key, origin, fetchImpl = fetch) {
   const slice = entries.slice(page * 20, page * 20 + 20);
   const metas = await Promise.all(slice.map(async ([id, saga]) => {
     const found = await jsonFetch(tmdbUrl('/search/collection', key, { query: saga.query, language: 'pt-BR' }), fetchImpl).catch(() => null);
-    const collection = (found?.results || []).find(item => item.name?.toLowerCase().includes(saga.query.toLowerCase())) || (found?.results || [])[0];
+    const collection = pickCollection(found?.results, saga);
     return {
       id: `colecao3:${id.replace('classificacao-saga-', '')}`,
       type: 'series',
@@ -4431,6 +4458,7 @@ module.exports.compositePoster = compositePoster;
 module.exports.compositeThumbnail = compositeThumbnail;
 module.exports.collectionThumbnail = collectionThumbnail;
 module.exports.collectionVideos = collectionVideos;
+module.exports.pickCollection = pickCollection;
 module.exports.manifest = manifest;
 module.exports.manifestPublic = manifestPublic;
 module.exports.accessStats = accessStats;
