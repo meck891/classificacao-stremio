@@ -102,9 +102,20 @@ const SAGAS = {
   'classificacao-saga-tropa-de-elite': { name: 'Tropa de Elite', query: 'Tropa de Elite' }
 };
 
+// Política de ordenação dentro das fileiras (v4.44.0, sem fileiras novas):
+// descoberta geral (idade exata, dublado, família, anime, fatos reais,
+// cinema brasileiro, finalizadas, especial, cabe no tempo) = popularidade
+// TMDB; eróticas = popularidade (v4.43.2); clássicos por década e
+// coletâneas de gênero = fama (vote_count, estável); estreias = data de
+// lançamento mais nova primeiro; novelas por emissora = popularidade sobre
+// o mesmo acervo coletado; listas curadas (Sessão da Tarde, Cinema em Casa,
+// novelas estrangeiras, sagas e gêneros na fileira) = ordem de curadoria,
+// filmes de saga = cronológica; busca = relevância do TMDB. Ids das
+// fileiras cuja ordem mudou foram versionados (-v2) para furar o cache de
+// 12h; os ids antigos seguem respondendo como alias.
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.43.3',
+  version: '4.44.0',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -139,7 +150,7 @@ const manifest = {
     { type: 'series', id: 'classificacao-dublado-ptbr', name: 'Séries · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-familia-12-v3', name: 'Filmes · Dublado para Família (até 12 anos)', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-cabe-no-tempo', name: 'Filmes · Cabe no Meu Tempo (até 90 min)', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-estreias-brasil', name: 'Filmes · Estreias no Brasil', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-estreias-brasil-v2', name: 'Filmes · Estreias no Brasil', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-busca', name: 'Busca com classificação (BR)', extra: [{ name: 'search', isRequired: true }] },
     { type: 'series', id: 'classificacao-busca', name: 'Busca com classificação (BR)', extra: [{ name: 'search', isRequired: true }] },
     { type: 'movie', id: 'classificacao-cinema-brasileiro', name: 'Filmes · Cinema Brasileiro', extra: [{ name: 'skip' }] },
@@ -149,17 +160,17 @@ const manifest = {
     { type: 'movie', id: 'classificacao-cinema-em-casa-v3', name: 'Filmes · Cinema em Casa', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-colecoes-v3', name: 'Coleções de Filmes (sagas completas)', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-novelas-estrangeiras-dubladas', name: 'Séries · Novelas Estrangeiras Dubladas', extra: [{ name: 'skip' }] },
-    { type: 'series', id: 'classificacao-novelas-globo', name: 'Séries · Novelas da Globo', extra: [{ name: 'skip' }] },
-    { type: 'series', id: 'classificacao-novelas-sbt', name: 'Séries · Novelas do SBT', extra: [{ name: 'skip' }] },
-    { type: 'series', id: 'classificacao-novelas-record', name: 'Séries · Novelas da Record', extra: [{ name: 'skip' }] },
+    { type: 'series', id: 'classificacao-novelas-globo-v2', name: 'Séries · Novelas da Globo', extra: [{ name: 'skip' }] },
+    { type: 'series', id: 'classificacao-novelas-sbt-v2', name: 'Séries · Novelas do SBT', extra: [{ name: 'skip' }] },
+    { type: 'series', id: 'classificacao-novelas-record-v2', name: 'Séries · Novelas da Record', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-anime-dublado', name: 'Filmes · Anime Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-anime-dublado', name: 'Séries · Anime Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-fatos-reais', name: 'Filmes · Baseado em Fatos Reais', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-fatos-reais', name: 'Séries · Baseado em Fatos Reais', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-classicos-70', name: 'Filmes · Clássicos Anos 70', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-classicos-80', name: 'Filmes · Clássicos Anos 80', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-classicos-90', name: 'Filmes · Clássicos Anos 90', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-classicos-2000', name: 'Filmes · Clássicos Anos 2000', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-classicos-70-v2', name: 'Filmes · Clássicos Anos 70', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-classicos-80-v2', name: 'Filmes · Clássicos Anos 80', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-classicos-90-v2', name: 'Filmes · Clássicos Anos 90', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-classicos-2000-v2', name: 'Filmes · Clássicos Anos 2000', extra: [{ name: 'skip' }] },
   ],
   logo: 'https://classificacao-stremio.vercel.app/logo.svg',
   background: 'https://classificacao-stremio.vercel.app/logo.svg',
@@ -2665,8 +2676,11 @@ async function getSearch(type, query, key, origin, fetchImpl = fetch) {
 }
 
 const SOAP_NETWORKS = {
+  'classificacao-novelas-globo-v2': ['globo'],
   'classificacao-novelas-globo': ['globo'],
+  'classificacao-novelas-sbt-v2': ['sbt', 'sistema brasileiro'],
   'classificacao-novelas-sbt': ['sbt', 'sistema brasileiro'],
+  'classificacao-novelas-record-v2': ['record'],
   'classificacao-novelas-record': ['record']
 };
 
@@ -2727,8 +2741,12 @@ async function collectSoapCandidates(networkKeys, key, fetchImpl) {
       }
     }
   }));
-  candidates.sort((a, b) => (a.first_air_date || '9999').localeCompare(b.first_air_date || '9999')
-    || (a.name || '').localeCompare(b.name || '', 'pt-BR'));
+  // Mesmo acervo coletado (varredura cronológica completa), servido por
+  // popularidade: as novelas mais procuradas primeiro, sem perder as
+  // antigas da rolagem. Desempate por votos e depois estreia mais nova.
+  candidates.sort((a, b) => (Number(b.popularity) || 0) - (Number(a.popularity) || 0)
+    || (Number(b.vote_count) || 0) - (Number(a.vote_count) || 0)
+    || (b.first_air_date || '').localeCompare(a.first_air_date || ''));
   const state = { candidates, metas: [], ids: new Set(), offset: 0, networkId };
   soapNetworkCache[cacheKey] = state;
   return state;
@@ -3425,7 +3443,7 @@ async function getGenres(skip, key, origin, fetchImpl = fetch) {
       poster: films[0]?.poster?.replace(/\/w(?:185|342)\//, '/w500/'),
       posterShape: 'poster',
       background: films[0]?.background?.replace('/w780/', '/w1280/'),
-      description: `Os filmes mais famosos de ${genre.name.toLowerCase()}, em ordem de popularidade. Abra para ver a coletânea.`
+      description: `Os filmes mais famosos de ${genre.name.toLowerCase()}, dos mais famosos para os menos conhecidos. Abra para ver a coletânea.`
     };
   }));
   return metas;
@@ -3501,8 +3519,8 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   const GROUPED = {
     'classificacao-filmes-idade': Object.fromEntries(CATALOG_BANDS.map(b => [b.name, `classificacao-${b.id}`])),
     'classificacao-series-idade': Object.fromEntries(CATALOG_BANDS.map(b => [b.name, `classificacao-${b.id}`])),
-    'classificacao-novelas': { Globo: 'classificacao-novelas-globo', SBT: 'classificacao-novelas-sbt', Record: 'classificacao-novelas-record', 'Estrangeiras Dubladas': 'classificacao-novelas-estrangeiras-dubladas' },
-    'classificacao-classicos': { 'Anos 70': 'classificacao-classicos-70', 'Anos 80': 'classificacao-classicos-80', 'Anos 90': 'classificacao-classicos-90', 'Anos 2000': 'classificacao-classicos-2000' },
+    'classificacao-novelas': { Globo: 'classificacao-novelas-globo-v2', SBT: 'classificacao-novelas-sbt-v2', Record: 'classificacao-novelas-record-v2', 'Estrangeiras Dubladas': 'classificacao-novelas-estrangeiras-dubladas' },
+    'classificacao-classicos': { 'Anos 70': 'classificacao-classicos-70-v2', 'Anos 80': 'classificacao-classicos-80-v2', 'Anos 90': 'classificacao-classicos-90-v2', 'Anos 2000': 'classificacao-classicos-2000-v2' },
     'classificacao-nostalgia-tv': { 'Sessão da Tarde': 'classificacao-sessao-da-tarde', 'Cinema em Casa': 'classificacao-cinema-em-casa-v3' }
   };
   if (GROUPED[catalogId]) {
@@ -3535,8 +3553,8 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
   const isTrueStory = catalogId === 'classificacao-fatos-reais';
   const isDubbedFamily = catalogId === 'classificacao-dublado-familia-12-v3' || catalogId === 'classificacao-dublado-familia-12-v2';
   const isShortFilm = catalogId === 'classificacao-cabe-no-tempo';
-  const isNewInBrazil = catalogId === 'classificacao-estreias-brasil';
-  const decadeMatch = catalogId.match(/^classificacao-classicos-(70|80|90|2000)$/);
+  const isNewInBrazil = catalogId === 'classificacao-estreias-brasil-v2' || catalogId === 'classificacao-estreias-brasil';
+  const decadeMatch = catalogId.match(/^classificacao-classicos-(70|80|90|2000)(?:-v2)?$/);
   const decadeStart = decadeMatch ? (decadeMatch[1] === '2000' ? 2000 : 1900 + Number(decadeMatch[1])) : null;
   const isSpecial = catalogId === 'classificacao-especial';
   const topRatedBand = catalogId.startsWith('classificacao-bem-avaliados-')
@@ -3598,6 +3616,9 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
     params['primary_release_date.lte'] = today.toISOString().slice(0, 10);
     params.with_release_type = '2|3|4';
     params['vote_count.gte'] = '5';
+    // Estreia é recência: lançamento mais novo primeiro (popularidade
+    // misturava estreia de 60 dias atrás na frente da de ontem).
+    params.sort_by = 'primary_release_date.desc';
   }
   if (isBrazilian) {
     delete params.certification_country;
@@ -3649,6 +3670,9 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch)
     params['primary_release_date.lte'] = `${decadeStart + 9}-12-31`;
     params['vote_count.gte'] = '200';
     params['vote_average.gte'] = '7';
+    // Clássico é fama, não tendência do momento: mais votados (mais
+    // conhecidos) primeiro, mesma régua das coletâneas de gênero.
+    params.sort_by = 'vote_count.desc';
   }
   if (isSpecial) {
     const special = currentSpecial();

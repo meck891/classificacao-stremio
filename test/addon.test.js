@@ -119,11 +119,11 @@ test('manifesto, rotas e erro de configuração via HTTP', async () => {
   try {
     const man = await (await fetch(`${base}/manifest.json`)).json();
     assert.equal(man.id, manifest.id);
-    assert.equal(man.version, '4.43.3');
+    assert.equal(man.version, '4.44.0');
     assert.equal(man.catalogs.length, 48);
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-cabe-no-tempo'));
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-dublado-familia-12-v3'));
-    assert.ok(man.catalogs.some(c => c.id === 'classificacao-estreias-brasil'));
+    assert.ok(man.catalogs.some(c => c.id === 'classificacao-estreias-brasil-v2'));
     assert.ok(man.catalogs.some(c => c.type === 'movie' && c.id === 'classificacao-12-v2'));
     assert.ok(man.catalogs.every(c => !c.id.includes('ate-')));
     const missing = await fetch(`${base}/meta/movie/tt0000001.json`);
@@ -274,7 +274,7 @@ test('fileiras novas respondem com selo: cabe no tempo, dublado família e estre
     ] },
     '/movie/90': { external_ids: { imdb_id: 'tt0000090' }, release_dates: { results: [{ iso_3166_1: 'BR', release_dates: [{ certification: '10' }] }] } }
   };
-  for (const id of ['classificacao-cabe-no-tempo', 'classificacao-dublado-familia-12-v3', 'classificacao-estreias-brasil']) {
+  for (const id of ['classificacao-cabe-no-tempo', 'classificacao-dublado-familia-12-v3', 'classificacao-estreias-brasil-v2']) {
     const metas = await getCatalog('movie', id, 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
     assert.equal(metas.length, 1, id);
     const expected = id === 'classificacao-dublado-familia-12-v3' ? '10-dub' : '10';
@@ -505,4 +505,46 @@ test('coletânea: thumbnail horizontal limpa (backdrop nítido) e vídeos sem si
   assert.equal(videos[0].overview, undefined);
   assert.equal(videos[0].released, undefined);
   assert.equal(videos[0].thumbnail, 'https://exemplo.app/thumb2/16/p.jpg/b.jpg');
+});
+
+test('ordenação por tipo de fileira: estreias por data, clássicos por fama, geral por popularidade', async () => {
+  const seen = [];
+  const routes = {
+    '/discover/movie': { results: [
+      { id: 90, title: 'Filme', poster_path: '/c.jpg', release_date: '2024-01-01' }
+    ] },
+    '/movie/90': { external_ids: { imdb_id: 'tt0000090' }, release_dates: { results: [{ iso_3166_1: 'BR', release_dates: [{ certification: '10' }] }] } }
+  };
+  const capture = async (url) => { seen.push(String(url)); return fakeFetch(routes)(url); };
+  const sortOf = async (id) => {
+    seen.length = 0;
+    await getCatalog('movie', id, 0, 'chave', 'https://exemplo.app', capture);
+    const discover = seen.find(u => u.includes('/discover/movie'));
+    return new URL(discover).searchParams.get('sort_by');
+  };
+  assert.equal(await sortOf('classificacao-estreias-brasil-v2'), 'primary_release_date.desc');
+  assert.equal(await sortOf('classificacao-estreias-brasil'), 'primary_release_date.desc'); // alias antigo
+  assert.equal(await sortOf('classificacao-classicos-90-v2'), 'vote_count.desc');
+  assert.equal(await sortOf('classificacao-classicos-80'), 'vote_count.desc'); // alias antigo
+  assert.equal(await sortOf('classificacao-cinema-brasileiro'), 'popularity.desc');
+  assert.equal(await sortOf('classificacao-cabe-no-tempo'), 'popularity.desc');
+});
+
+test('novelas por emissora: mais populares primeiro, sem duplicar entre páginas', async () => {
+  const novelas = Array.from({ length: 25 }, (_, i) => ({
+    id: 1000 + i, name: `Novela ${i}`, poster_path: `/n${i}.jpg`,
+    first_air_date: `${1990 + i}-01-01`, genre_ids: [10766],
+    popularity: i, vote_count: i * 10, overview: ''
+  }));
+  const routes = { '/discover/tv': { results: novelas, total_pages: 1 } };
+  for (const n of novelas) {
+    routes[`/tv/${n.id}`] = { external_ids: { imdb_id: `tt${String(n.id).padStart(7, '0')}` }, content_ratings: { results: [{ iso_3166_1: 'BR', rating: '12' }] }, number_of_episodes: 100, networks: [{ name: 'Record' }] };
+  }
+  routes['/search/tv'] = { results: [{ id: 1024, name: 'Os Dez Mandamentos' }] };
+  const page1 = await getCatalog('series', 'classificacao-novelas-record-v2', 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
+  const page2 = await getCatalog('series', 'classificacao-novelas-record-v2', 20, 'chave', 'https://exemplo.app', fakeFetch(routes));
+  assert.equal(page1[0].name, 'Novela 24'); // maior popularidade primeiro
+  assert.equal(page1.length, 20);
+  const ids = [...page1, ...page2].map(m => m.id);
+  assert.equal(new Set(ids).size, ids.length);
 });
