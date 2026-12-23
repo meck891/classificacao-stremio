@@ -72,7 +72,9 @@ pôster.
 
 ## Configuração sem cadastro
 
-Monte seu link em https://classificacao-stremio.pages.dev/publico/configure
+Na instalação, o Stremio e o Nuvio mostram o botão **Configurar** ao lado
+de Instalar (a instalação direta continua liberada). Ele abre
+https://classificacao-stremio.pages.dev/publico/configure
 (versão completa: https://classificacao-stremio.pages.dev/configure):
 esconder/reordenar fileiras, idade máxima, só dublado, nota mínima, ocultar
 terror e ordenação dos títulos. Sem conta — as escolhas vão no próprio link

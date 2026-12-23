@@ -119,7 +119,7 @@ test('manifesto, rotas e erro de configuração via HTTP', async () => {
   try {
     const man = await (await fetch(`${base}/manifest.json`)).json();
     assert.equal(man.id, manifest.id);
-    assert.equal(man.version, '4.45.0');
+    assert.equal(man.version, '4.45.1');
     assert.equal(man.catalogs.length, 48);
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-cabe-no-tempo'));
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-dublado-familia-12-v3'));
@@ -590,4 +590,55 @@ test('busca inteligente: pessoa, coleção e ID IMDb', async () => {
     '/movie/10': detail
   }));
   assert.equal(byCollection[0].name, 'Saga Teste 1');
+});
+
+test('configuração na instalação: behaviorHints, página pré-preenchida e rotas do cliente', async () => {
+  const { parseConfig, configuredManifest, configurePage, manifestPublic } = handler;
+  // Stremio/Nuvio só mostram o botão Configurar com configurable=true;
+  // configurationRequired=false mantém a instalação direta liberada.
+  for (const m of [manifest, manifestPublic, configuredManifest(manifest, parseConfig('max12')),
+    configuredManifest(manifestPublic, parseConfig('max12.dub'))]) {
+    assert.deepEqual(m.behaviorHints, { configurable: true, configurationRequired: false });
+  }
+  assert.ok(!manifestPublic.catalogs.some(c => c.id.includes('erotic')));
+
+  // Reconfigurar (botão abre /c/<config>/configure) abre já preenchido.
+  const page = configurePage(true, parseConfig('max12.dub.min70.nohorror.sort-rating.hide-0.ord-2_1'));
+  assert.match(page, /"max":"max12"/);
+  assert.match(page, /"min":"min70"/);
+  assert.match(page, /"sort":"sort-rating"/);
+  assert.match(page, /"dub":true/);
+  assert.match(page, /"nohorror":true/);
+  assert.match(page, /"hidden":\[0\]/);
+  assert.match(page, /"order":\[2,1,/);
+  assert.match(page, /id="install-stremio"/);
+  assert.match(page, /id="install-nuvio"/);
+  assert.match(page, /'nuvio:\/\/'/);
+  // Página pública não lista fileiras eróticas.
+  assert.doesNotMatch(page, /Eróticos 18\+|erotic/);
+
+  // Rotas como o cliente monta: {base}/configure e o /configure/manifest.json
+  // que o Nuvio gera ao colar a URL de configuração.
+  const server = http.createServer(handler);
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    for (const path of ['/configure', '/publico/configure', '/c/max12.dub/configure',
+      '/publico/c/max12.dub/configure', '/configure/']) {
+      const res = await fetch(base + path);
+      assert.equal(res.status, 200, path);
+      assert.match(res.headers.get('content-type'), /text\/html/);
+      const html = await res.text();
+      if (path.includes('/c/')) assert.match(html, /"max":"max12"/, path);
+    }
+    const viaConfigure = await (await fetch(base + '/publico/configure/manifest.json')).json();
+    assert.equal(viaConfigure.id, manifestPublic.id);
+    assert.equal(viaConfigure.behaviorHints.configurable, true);
+    assert.ok(!viaConfigure.catalogs.some(c => c.id.includes('erotic')));
+    const configured = await (await fetch(base + '/publico/c/max12/configure/manifest.json')).json();
+    assert.ok(configured.catalogs.length < manifestPublic.catalogs.length);
+    assert.ok(!configured.catalogs.some(c => c.id.includes('erotic')));
+  } finally {
+    await new Promise(r => server.close(r));
+  }
 });

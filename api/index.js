@@ -115,7 +115,7 @@ const SAGAS = {
 // 12h; os ids antigos seguem respondendo como alias.
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.45.0',
+  version: '4.45.1',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -2760,10 +2760,27 @@ function cleanMeta(meta) {
   return clean;
 }
 
-function configurePage(isPublic) {
+// Página de configuração do Stremio/Nuvio: com behaviorHints.configurable
+// no manifest, o botão Configurar abre {base}/configure (base = URL do
+// manifest sem /manifest.json, incluindo /publico e /c/<config> quando já
+// configurado). Por isso a página recebe a configuração atual e já abre
+// preenchida com ela — reconfigurar não pode apagar as escolhas.
+function configurePage(isPublic, cfg = parseConfig('')) {
   const rows = manifest.catalogs
     .map((c, i) => ({ i, type: c.type, id: c.id, name: c.name, search: (c.extra || []).some(e => e.name === 'search') }))
     .filter(r => !isPublic || !r.id.includes('erotic'));
+  const visible = new Set(rows.map(r => r.i));
+  const initial = {
+    max: cfg.maxAge === null ? '' : cfg.maxAge === 0 ? 'maxL' : `max${cfg.maxAge}`,
+    min: cfg.minRating ? `min${Math.floor(cfg.minRating)}${cfg.minRating % 1 ? '5' : '0'}` : '',
+    sort: cfg.sort ? `sort-${cfg.sort}` : '',
+    dub: Boolean(cfg.dub),
+    nohorror: Boolean(cfg.noHorror),
+    hidden: [...cfg.hide].filter(i => visible.has(i)),
+    // ord parcial: os citados primeiro, o resto na ordem padrão.
+    order: [...(cfg.order || []).filter(i => visible.has(i)),
+      ...rows.map(r => r.i).filter(i => !(cfg.order || []).includes(i))]
+  };
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Configurar — Classificação Indicativa Brasil</title>
@@ -2778,7 +2795,7 @@ small{color:#b9aede}</style></head><body>
 <h1>Classificação Indicativa Brasil${isPublic ? ' (público)' : ''}</h1>
 <p><small>Sem cadastro: suas escolhas vão no próprio link. Nada fica guardado no servidor.</small></p>
 <label>Idade máxima</label><select id="max"><option value="">Sem limite</option><option value="maxL">Livre</option>
-<option value="max10">Até 10 anos</option><option value="max12">Até 12 anos</option><option value="max14">Até 14 anos</option>
+<option value="max6">Até 6 anos</option><option value="max10">Até 10 anos</option><option value="max12">Até 12 anos</option><option value="max14">Até 14 anos</option>
 <option value="max16">Até 16 anos</option></select>
 <label>Nota mínima (TMDB)</label><select id="min"><option value="">Qualquer</option><option value="min60">6,0</option>
 <option value="min65">6,5</option><option value="min70">7,0</option><option value="min75">7,5</option><option value="min80">8,0</option></select>
@@ -2789,12 +2806,20 @@ small{color:#b9aede}</style></head><body>
 <label><input type="checkbox" id="nohorror" style="width:auto"> Ocultar terror</label>
 <p><small>*Sinal de dublagem do TMDB (streaming no Brasil + versão PT-BR), não é garantia de áudio.</small></p>
 <label>Fileiras (desmarque para esconder, ↑↓ para reordenar)</label><div id="rows"></div>
-<a class="btn" id="install" href="#">Instalar no Stremio/Nuvio</a>
+<a class="btn" id="install-stremio" href="#">Instalar no Stremio</a>
+<a class="btn" id="install-nuvio" href="#">Instalar no Nuvio</a>
 <button class="copy" id="copy">Copiar link do manifest</button>
 <p id="link"></p>
 <script>
 const ROWS=${JSON.stringify(rows)};const PUB=${isPublic ? 'true' : 'false'};
-let order=ROWS.map(r=>r.i);const hidden=new Set();
+const INITIAL=${JSON.stringify(initial)};
+let order=INITIAL.order.slice();const hidden=new Set(INITIAL.hidden);
+function setSelect(id,value){const el=document.getElementById(id);
+if(value&&![...el.options].some(o=>o.value===value)){const o=document.createElement('option');o.value=value;o.textContent=value;el.appendChild(o);}
+el.value=value;}
+setSelect('max',INITIAL.max);setSelect('min',INITIAL.min);setSelect('sort',INITIAL.sort);
+document.getElementById('dub').checked=INITIAL.dub;
+document.getElementById('nohorror').checked=INITIAL.nohorror;
 const rowsEl=document.getElementById('rows');
 function render(){rowsEl.innerHTML='';order.forEach((idx,pos)=>{const r=ROWS.find(x=>x.i===idx);
 const d=document.createElement('div');d.className='row';
@@ -2816,7 +2841,9 @@ if(order.join()!==ROWS.map(r=>r.i).join())parts.push('ord-'+order.join('_'));
 const base=location.origin+(PUB?'/publico':'');
 const url=base+(parts.length?'/c/'+parts.join('.'):'')+'/manifest.json';
 document.getElementById('link').textContent=url;
-document.getElementById('install').href='stremio://'+url.replace(/^https?:\\/\\//,'');}
+const bare=url.replace(/^https?:\/\//,'');
+document.getElementById('install-stremio').href='stremio://'+bare;
+document.getElementById('install-nuvio').href='nuvio://'+bare;}
 document.querySelectorAll('select,input').forEach(el=>el.onchange=update);
 document.getElementById('copy').onclick=()=>navigator.clipboard&&navigator.clipboard.writeText(document.getElementById('link').textContent);
 render();update();
@@ -4265,15 +4292,17 @@ async function handler(req, res) {
   const cfgMatch = rest.match(/^\/c\/([a-z0-9._-]{1,400})(?=\/)/i);
   if (cfgMatch) { cfg = parseConfig(cfgMatch[1]); rest = rest.slice(cfgMatch[0].length) || '/'; }
   const path = decodeURIComponent(rest);
-  if (path === '/configure') {
+  if (path === '/configure' || path === '/configure/') {
     res.statusCode = 200;
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=3600');
-    return res.end(configurePage(isPublic));
+    return res.end(configurePage(isPublic, cfg));
   }
   if (isPublic && path.includes('erotic')) return send(res, 404, { error: 'Rota não encontrada' });
-  if (path === '/' || path === '/manifest.json') {
+  // Quem cola a URL do /configure no Nuvio ganha /configure/manifest.json
+  // (normalização do cliente): responde o manifest em vez de 404.
+  if (path === '/' || path === '/manifest.json' || path === '/configure/manifest.json') {
     res.setHeader('Cache-Control', CACHE_MANIFEST);
     return send(res, 200, configuredManifest(isPublic ? manifestPublic : manifest, cfg));
   }
