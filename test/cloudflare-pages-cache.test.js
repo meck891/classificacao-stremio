@@ -110,3 +110,14 @@ test('repassa o IP de quem acessou pra origem (X-Client-IP), sem ele a contagem 
   await handle(req('/manifest.json'), ctx()); await settle();
   assert.equal(originHeadersSeen.at(-1)['X-Client-IP'], undefined);
 });
+
+test('origem 503 (reiniciando) com cópia do manifest serve STALE-ERROR, não vaza 503', async () => {
+  originResponder = () => new Response(JSON.stringify({ version: 'x', catalogs: [] }),
+    { status: 200, headers: { 'Content-Type': 'application/json' } });
+  await handle(req('/manifest.json'), ctx()); await settle();
+  originResponder = () => new Response('Service Unavailable', { status: 503 });
+  const r = await handle(req('/manifest.json'), ctx()); await settle();
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('X-Cache'), 'STALE-ERROR');
+  assert.equal((await r.json()).version, 'x');
+});

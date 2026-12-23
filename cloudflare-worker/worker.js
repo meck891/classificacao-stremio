@@ -156,6 +156,14 @@ async function handle(request, ctx) {
 
   try {
     const { response, cacheable } = await fetchFromOrigin(request, url, rule);
+    // Origem reiniciando/dormindo responde 503 (não lança exceção): sem
+    // isto o 503 vazava pro app mesmo com cópia guardada do manifest.
+    if (response.status >= 500 && cached) {
+      const stale = new Response(cached.body, cached);
+      stale.headers.set('Cache-Control', rule.client);
+      stale.headers.set('X-Cache', 'STALE-ERROR');
+      return stale;
+    }
     if (cacheable) ctx.waitUntil(cache.put(cacheKey, storeCopy(response, rule)));
     const out = new Response(response.body, response);
     out.headers.set('X-Cache', cacheable ? 'MISS' : 'BYPASS');
