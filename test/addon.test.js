@@ -119,7 +119,7 @@ test('manifesto, rotas e erro de configuração via HTTP', async () => {
   try {
     const man = await (await fetch(`${base}/manifest.json`)).json();
     assert.equal(man.id, manifest.id);
-    assert.equal(man.version, '4.45.1');
+    assert.equal(man.version, '4.45.2');
     assert.equal(man.catalogs.length, 48);
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-cabe-no-tempo'));
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-dublado-familia-12-v3'));
@@ -611,8 +611,21 @@ test('configuração na instalação: behaviorHints, página pré-preenchida e r
   assert.match(page, /"nohorror":true/);
   assert.match(page, /"hidden":\[0\]/);
   assert.match(page, /"order":\[2,1,/);
-  assert.match(page, /id="install-stremio"/);
-  assert.match(page, /id="install-nuvio"/);
+  // Botão é Salvar (quem já tem instalado reconfigura sem reinstalar do zero):
+  // substitui a versão atual, sem desinstalar e sem perder nada.
+  assert.match(page, /id="save-stremio"[^>]*>Salvar no Stremio</);
+  assert.match(page, /id="save-nuvio"[^>]*>Salvar no Nuvio</);
+  assert.match(page, /Salvar configuração/);
+  assert.match(page, /substitui a versão atual/);
+  assert.match(page, /sem desinstalar antes e sem perder nada/);
+  assert.match(page, /editando sua configuração atual/);
+  assert.doesNotMatch(page, /Instalar no Stremio|Instalar no Nuvio/);
+  // O script da página tem que parsear (regex com \/ dentro de template
+  // literal já quebrou a página inteira uma vez).
+  assert.doesNotThrow(() => new Function(page.match(/<script>([\s\S]*)<\/script>/)[1]));
+  const fresh = configurePage(true, parseConfig(''));
+  assert.match(fresh, /Salvar no Stremio/);
+  assert.doesNotMatch(fresh, /editando sua configuração atual/);
   assert.match(page, /'nuvio:\/\/'/);
   // Página pública não lista fileiras eróticas.
   assert.doesNotMatch(page, /Eróticos 18\+|erotic/);

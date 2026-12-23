@@ -115,7 +115,7 @@ const SAGAS = {
 // 12h; os ids antigos seguem respondendo como alias.
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.45.1',
+  version: '4.45.2',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -2791,9 +2791,10 @@ h1{font-size:20px}label{display:block;margin:12px 0 4px;font-weight:600}select,i
 #link{word-break:break-all;background:#0d0a18;padding:10px;border-radius:10px;font-size:13px}
 a.btn{display:block;text-align:center;background:#6c3df4;color:#fff;padding:14px;border-radius:12px;text-decoration:none;font-weight:700;margin:12px 0}
 button.copy{width:100%;padding:12px;border-radius:12px;border:0;background:#3a2c5f;color:#fff;font-size:16px}
-small{color:#b9aede}</style></head><body>
+small{color:#b9aede}.savebar{position:sticky;bottom:0;background:#14101f;padding:12px 0 16px;border-top:1px solid #3a2c5f;margin-top:16px}.savebar p{margin:0 0 4px}.savebar a.btn{margin:8px 0}#save-status{color:#9be7b0;font-size:14px;min-height:18px}</style></head><body>
 <h1>Classificação Indicativa Brasil${isPublic ? ' (público)' : ''}</h1>
 <p><small>Sem cadastro: suas escolhas vão no próprio link. Nada fica guardado no servidor.</small></p>
+${cfg.active ? '<p><strong>Você está editando sua configuração atual.</strong> <small>Mude o que quiser e clique em Salvar no fim da página.</small></p>' : ''}
 <label>Idade máxima</label><select id="max"><option value="">Sem limite</option><option value="maxL">Livre</option>
 <option value="max6">Até 6 anos</option><option value="max10">Até 10 anos</option><option value="max12">Até 12 anos</option><option value="max14">Até 14 anos</option>
 <option value="max16">Até 16 anos</option></select>
@@ -2806,8 +2807,13 @@ small{color:#b9aede}</style></head><body>
 <label><input type="checkbox" id="nohorror" style="width:auto"> Ocultar terror</label>
 <p><small>*Sinal de dublagem do TMDB (streaming no Brasil + versão PT-BR), não é garantia de áudio.</small></p>
 <label>Fileiras (desmarque para esconder, ↑↓ para reordenar)</label><div id="rows"></div>
-<a class="btn" id="install-stremio" href="#">Instalar no Stremio</a>
-<a class="btn" id="install-nuvio" href="#">Instalar no Nuvio</a>
+<div class="savebar">
+<p><strong>Salvar configuração</strong></p>
+<p><small>Já tem o addon instalado? Salvar substitui a versão atual pela nova configuração — é o mesmo addon, sem desinstalar antes e sem perder nada. Primeira vez aqui? Salvar também instala.</small></p>
+<a class="btn" id="save-stremio" href="#">Salvar no Stremio</a>
+<a class="btn" id="save-nuvio" href="#">Salvar no Nuvio</a>
+<p id="save-status" role="status"></p>
+</div>
 <button class="copy" id="copy">Copiar link do manifest</button>
 <p id="link"></p>
 <script>
@@ -2841,11 +2847,13 @@ if(order.join()!==ROWS.map(r=>r.i).join())parts.push('ord-'+order.join('_'));
 const base=location.origin+(PUB?'/publico':'');
 const url=base+(parts.length?'/c/'+parts.join('.'):'')+'/manifest.json';
 document.getElementById('link').textContent=url;
-const bare=url.replace(/^https?:\/\//,'');
-document.getElementById('install-stremio').href='stremio://'+bare;
-document.getElementById('install-nuvio').href='nuvio://'+bare;}
+const bare=url.split('://')[1];
+document.getElementById('save-stremio').href='stremio://'+bare;
+document.getElementById('save-nuvio').href='nuvio://'+bare;}
 document.querySelectorAll('select,input').forEach(el=>el.onchange=update);
 document.getElementById('copy').onclick=()=>navigator.clipboard&&navigator.clipboard.writeText(document.getElementById('link').textContent);
+for(const id of['save-stremio','save-nuvio'])document.getElementById(id).onclick=()=>{
+document.getElementById('save-status').textContent='Abrindo o app para salvar… confirme lá e pronto, sua configuração nova substitui a atual.';};
 render();update();
 </script></body></html>`;
 }

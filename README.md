@@ -77,7 +77,10 @@ de Instalar (a instalação direta continua liberada). Ele abre
 https://classificacao-stremio.pages.dev/publico/configure
 (versão completa: https://classificacao-stremio.pages.dev/configure):
 esconder/reordenar fileiras, idade máxima, só dublado, nota mínima, ocultar
-terror e ordenação dos títulos. Sem conta — as escolhas vão no próprio link
+terror e ordenação dos títulos. Quem já tem o addon instalado abre o
+Configurar, muda o que quiser e clica em **Salvar** — a nova configuração
+substitui a atual, sem desinstalar antes e sem perder nada (na primeira vez,
+Salvar também instala). Sem conta — as escolhas vão no próprio link
 do manifest e nada fica guardado no servidor. A busca também entende ator,
 diretor, saga e ID IMDb/TMDB colado.
 
