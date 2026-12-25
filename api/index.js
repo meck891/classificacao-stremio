@@ -115,7 +115,7 @@ const SAGAS = {
 // 12h; os ids antigos seguem respondendo como alias.
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.46.3',
+  version: '4.47.0',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -136,16 +136,16 @@ const manifest = {
     // clássicos/internacionais e o mais nichado por último.
     // Ids com "erotic" de propósito, para o filtro do manifesto
     // público e o 404 público excluírem as fileiras privadas.
-    { type: 'movie', id: 'classificacao-eroticos-18-v3', name: 'Filmes · Eróticos 18+ (BR)', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-cenas-explicitas-erotic-18-v9', name: 'Filmes · Cenas Explícitas 18+', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-thriller-erotico-erotic-18-v2', name: 'Filmes · Thriller Erótico 18+', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-polemicos-erotic-18-v2', name: 'Filmes · Polêmicos de Sexo 18+', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-amantes-erotic-18-v2', name: 'Filmes · Amantes e Infidelidade 18+', extra: [{ name: 'skip' }] },
-    { type: 'series', id: 'classificacao-eroticas-18-v3', name: 'Séries · Eróticas 18+ (BR)', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-comedia-erotica-internacional-erotic-18-v11', name: 'Filmes · Sexploitation Internacional 18+', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-europeu-erotic-18-v2', name: 'Filmes · Cinema Erótico Europeu 18+', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-pornochanchadas-erotic-18-v5', name: 'Filmes · Pornochanchadas 18+ (BR)', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-vampiros-eroticos-erotic-18-v2', name: 'Filmes · Vampiros Eróticos 18+', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-eroticos-18-v4', name: 'Filmes · Eróticos 18+ (BR)', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-cenas-explicitas-erotic-18-v10', name: 'Filmes · Cenas Explícitas 18+', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-thriller-erotico-erotic-18-v3', name: 'Filmes · Thriller Erótico 18+', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-polemicos-erotic-18-v3', name: 'Filmes · Polêmicos de Sexo 18+', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-amantes-erotic-18-v3', name: 'Filmes · Amantes e Infidelidade 18+', extra: [{ name: 'skip' }] },
+    { type: 'series', id: 'classificacao-eroticas-18-v4', name: 'Séries · Eróticas 18+ (BR)', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-comedia-erotica-internacional-erotic-18-v12', name: 'Filmes · Sexploitation Internacional 18+', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-europeu-erotic-18-v3', name: 'Filmes · Cinema Erótico Europeu 18+', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-pornochanchadas-erotic-18-v6', name: 'Filmes · Pornochanchadas 18+ (BR)', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-vampiros-eroticos-erotic-18-v3', name: 'Filmes · Vampiros Eróticos 18+', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-ptbr', name: 'Filmes · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-dublado-ptbr', name: 'Séries · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-familia-12-v3', name: 'Filmes · Dublado para Família (até 12 anos)', extra: [{ name: 'skip' }] },
@@ -730,6 +730,116 @@ function resolveEroticKeywordGroups(key, fetchImpl) {
   ]);
 }
 
+
+// Gate duro compartilhado das fileiras eróticas (v4.47.0, auditoria a
+// pedido do Gerson: muito filme não condizia com a descrição da fileira).
+// Sinal erótico de verdade é: flag adult do TMDB, palavra-chave de
+// gênero forte (sexploitation/softcore/hardcore/pink/erotic thriller/
+// erotic horror...), sexo explícito/não simulado, DOIS sinais visuais
+// (nudez feminina + cena de sexo, striptease + topless...) ou um sinal
+// visual somado a tema erótico. Nudez solta, "erotic" sozinho, sedução,
+// sexualidade ou prostituição como tema NÃO passam: era por aí que
+// mainstream leve (Psicose, O Exorcista, O Último Imperador, Twin Peaks)
+// entrava nas fileiras. Teto honesto do TMDB: erótico forte/softcore de
+// cinema, não pornografia explícita cadastrada como tal.
+const HARD_GENRE_KW = ['sexploitation', 'sexploitation film', 'softcore',
+  'softcore pornography', 'hardcore', 'hardcore pornography',
+  'pornographic film', 'adult film', 'sex film', 'pink film', 'pinku eiga',
+  'roman porno', 'nudie cutie', 'erotic thriller', 'erotic horror',
+  'italian sex comedy', 'brazilian sexploitation', 'pornochanchada',
+  'boca do lixo'];
+const HARD_VISUAL_KW = ['female nudity', 'male nudity', 'sex scene',
+  'simulated sex', 'striptease', 'stripper', 'lap dance', 'erotic dance',
+  'topless', 'bdsm', 'dominatrix', 'nymphomaniac', 'nymphomania',
+  'voyeurism', 'fetish', 'unsimulated sex', 'explicit sex', 'real sex',
+  'graphic sex', 'full frontal nudity', 'frontal nudity', 'explicit nudity'];
+const HARD_MEDIUM_KW = ['erotic', 'erotica', 'erotic film', 'erotic drama',
+  'erotic romance', 'seduction', 'sexual desire', 'sexuality', 'nudity',
+  'sexual obsession', 'obsessive love', 'femme fatale'];
+const HARD_EXPLICIT_KW = ['unsimulated sex', 'explicit sex', 'real sex',
+  'graphic sex', 'hardcore sex', 'explicit sex scene', 'unsimulated',
+  'full frontal nudity', 'frontal nudity', 'male frontal nudity',
+  'female frontal nudity', 'explicit nudity', 'explicit content'];
+
+// Mainstream famoso que vazava pelas palavras-chave fracas e não condiz
+// com nenhuma fileira erótica, mesmo com nudez pontual ou tema sexual.
+const EROTIC_MAINSTREAM_EXCLUDE = new Set([
+  'psycho', 'the exorcist', 'fight club', 'hairspray', 'the last emperor',
+  'chocolat', 'atonement', 'the english patient', 'anna karenina',
+  'in the mood for love', 'shall we dance?', 'twin peaks', 'weeds',
+  'american horror story', 'boardwalk empire', 'mushoku tensei: jobless reincarnation',
+  'macunaíma', 'gabriela, cravo e canela', 'from dusk till dawn',
+  "bram stoker's dracula", 'interview with the vampire', 'hellraiser',
+  'chinatown', 'the painted veil', 'notes on a scandal', 'the kids are all right',
+  'take this waltz', 'jules et jim', 'la peau douce', 'les choses de la vie',
+  'la femme infidèle', 'une histoire simple', 'la femme d\'à côté',
+  'vivement dimanche!', 'merci pour le chocolat', '2046', 'haru',
+  'mujeres al borde de un ataque de nervios', 'hable con ella',
+  'la belle noiseuse', 'straw dogs', 'deliverance', 'man bites dog',
+  'martyrs', 'à l\'intérieur', 'frontière(s)', 'haute tension', 'sheitan',
+  'trouble every day', 'dans ma peau', 'tetsuo: the iron man', 'audition',
+  'ichi the killer', 'oldboy', 'pieta', 'mother!', 'the last temptation of christ',
+  'viridiana', 'medea', 'todo modo', 'pixote, a lei do mais fraco',
+  'the neon demon', 'persona', 'blow-up', 'belle de jour', 'week end',
+  'teorema', 'if....', 'the killing of sister george', 'flesh',
+  'fellini satyricon', 'walkabout', 'carnal knowledge', 'american beauty',
+  'trainspotting', 'midsommar', 'bacurau', 'the substance', 'all of us strangers',
+  'love & other drugs', 'the twilight saga: breaking dawn - part 1',
+  'twilight', 'underworld', 'blade', 'van helsing', 'the lost boys',
+  'fright night', 'near dark', 'let the right one in', 'only lovers left alive',
+  'byzantium', 'a girl walks home alone at night', 'sinners', 'abigail',
+  'renfield', 'morbius', 'dracula untold', 'hotel transylvania',
+  'what we do in the shadows', 'daybreakers', 'cronos'
+]);
+
+function eroticTitleKey(detail, item) {
+  return String(detail?.original_title || item?.original_title
+    || detail?.title || item?.title || detail?.name || item?.name || '').toLowerCase();
+}
+
+async function resolveHardEroticKeywords(key, fetchImpl) {
+  const [genre, visual, medium, explicit] = await Promise.all([
+    resolveKeywords('hard-erotic-genre', HARD_GENRE_KW, key, fetchImpl),
+    resolveKeywords('hard-erotic-visual', HARD_VISUAL_KW, key, fetchImpl),
+    resolveKeywords('hard-erotic-medium', HARD_MEDIUM_KW, key, fetchImpl),
+    resolveKeywords('hard-erotic-explicit', HARD_EXPLICIT_KW, key, fetchImpl)
+  ]);
+  return {
+    genreIds: new Set(genre), visualIds: new Set(visual),
+    mediumIds: new Set(medium), explicitIds: new Set(explicit),
+    genre, visual, medium, explicit
+  };
+}
+
+function detailKeywordIds(detail) {
+  return (detail?.keywords?.keywords || detail?.keywords?.results || []).map(k => k.id);
+}
+
+function hasMaxAdultCert(detail) {
+  const adultCerts = { US: ['NC-17', 'X'], GB: ['R18'], IT: ['VM18'], ES: ['X'], FR: ['18'] };
+  return (detail?.release_dates?.results || []).some(entry =>
+    (adultCerts[entry.iso_3166_1] || []).some(cert =>
+      (entry.release_dates || []).some(release => release.certification === cert)));
+}
+
+// Conta os sinais e decide. genreIdsOverride permite a uma fileira
+// tirar do passe de gênero o que não é dela (ex.: erotic thriller não
+// faz sexploitation).
+function hardEroticSignal(detail, item, hard, genreIdsOverride) {
+  if (EROTIC_MAINSTREAM_EXCLUDE.has(eroticTitleKey(detail, item))) return false;
+  if (item?.adult === true || detail?.adult === true) return true;
+  const ids = detailKeywordIds(detail);
+  const genreIds = genreIdsOverride || hard.genreIds;
+  if (ids.some(id => genreIds.has(id))) return true;
+  if (ids.some(id => hard.explicitIds.has(id))) return true;
+  const visual = ids.filter(id => hard.visualIds.has(id)).length;
+  const medium = ids.filter(id => hard.mediumIds.has(id)).length;
+  if (visual >= 2) return true;
+  if (visual >= 1 && medium >= 1) return true;
+  if (hasMaxAdultCert(detail) && (visual >= 1 || medium >= 1)) return true;
+  return false;
+}
+
 // Clássicos do gênero que o usuário pediu para garantir na fileira,
 // resolvidos pelo ID do IMDb para não depender de popularidade.
 const EROTIC_CLASSICS = [
@@ -742,8 +852,58 @@ const EROTIC_CLASSICS = [
   'tt0091635', // Nove Semanas e Meia de Amor (1986)
   'tt0103772', // Instinto Selvagem (1992)
   'tt0114436', // Showgirls (1995)
-  'tt0120663'  // De Olhos Bem Fechados (1999)
+  'tt0120663', // De Olhos Bem Fechados (1999)
+  'tt0077132', // O Império da Paixão (1978)
+  'tt0114436', // Showgirls (1995) já acima, dedupe pelo id do meta
+  'tt0066921', // Laranja Mecânica (1971)
+  'tt0367027', // Shortbus (2006)
+  'tt0249380', // Baise-moi (2000)
+  'tt0101026', // Ata-me (1990)
+  'tt0099762'  // Henry e June (1990)
 ];
+
+// Séries eróticas de verdade (sexo recorrente/explícito como marca da
+// série), resolvidas por título+ano. Mainstream com nudez pontual
+// (Twin Peaks, Weeds, Boardwalk) fica fora pelo gate duro.
+const EROTIC_SERIES_CLASSICS = [
+  ['Spartacus', 2010, 'en'], ['Californication', 2007, 'en'],
+  ['True Blood', 2008, 'en'], ['Masters of Sex', 2013, 'en'],
+  ['The Deuce', 2017, 'en'], ['Sex/Life', 2021, 'en'],
+  ['Dark Desire', 2020, 'es'], ['Valeria', 2020, 'es'],
+  ['Toy Boy', 2019, 'es'], ['Élite', 2018, 'es'],
+  ['Euphoria', 2019, 'en'], ['Industry', 2020, 'en'],
+  ['Hung', 2009, 'en'], ['Secret Diary of a Call Girl', 2007, 'en'],
+  ['Lip Service', 2010, 'en'], ['Queer as Folk', 2000, 'en'],
+  ['The L Word', 2004, 'en'], ['Tell Me You Love Me', 2007, 'en'],
+  ['Satisfaction', 2014, 'en'], ['Verdades Secretas', 2015, 'pt'],
+  ['O Negócio', 2013, 'pt'], ['Magnífica 70', 2015, 'pt'],
+  ['A Vida Secreta dos Casais', 2017, 'pt'], ['Bruna Surfistinha', 2011, 'pt'],
+  ['The Girlfriend Experience', 2016, 'en'], ['Easy', 2016, 'en'],
+  ['Bonding', 2019, 'en'], ['Sex Education', 2019, 'en'],
+  ['Normal People', 2020, 'en'], ['I May Destroy You', 2020, 'en'],
+  ['Fleabag', 2016, 'en'], ['Harlots', 2017, 'en'],
+  ['Outlander', 2014, 'en'], ['The Tudors', 2007, 'en'],
+  ['Rome', 2005, 'en'], ['Game of Thrones', 2011, 'en']
+];
+
+let eroticSeriesClassicsCache = null;
+
+async function getEroticSeriesClassics(key, fetchImpl) {
+  if (eroticSeriesClassicsCache) return eroticSeriesClassicsCache;
+  const found = await Promise.all(EROTIC_SERIES_CLASSICS.map(async ([title, year, lang]) => {
+    const data = await jsonFetch(tmdbUrl('/search/tv', key, {
+      query: title, language: 'pt-BR', include_adult: 'true', page: '1'
+    }), fetchImpl).catch(() => null);
+    const results = (data?.results || []).filter(item => item.poster_path);
+    const match = results.find(item => item.original_language === lang
+      && Math.abs(Number((item.first_air_date || '0').slice(0, 4)) - year) <= 1)
+      || results.find(item => Math.abs(Number((item.first_air_date || '0').slice(0, 4)) - year) <= 1) || null;
+    if (match) match._seriesCurated = true;
+    return match;
+  }));
+  eroticSeriesClassicsCache = found.filter(Boolean);
+  return eroticSeriesClassicsCache;
+}
 
 let eroticClassicsCache = null;
 
@@ -764,12 +924,12 @@ async function getEroticClassics(key, origin, fetchImpl) {
       description: item.overview || undefined,
       _popularity: Number(item.popularity) || 0,
       _voteCount: Number(item.vote_count) || 0,
-      _rating: Number(item.vote_average ?? detail?.vote_average) || 0,
+      _rating: Number(item.vote_average) || 0,
       _date: date,
-      _cert: cert,
-      _dubbed: dubbed,
-      _ptAudio: dubbed || detail?.original_language === 'pt',
-      _genreIds: item.genre_ids || (detail?.genres || []).map(g => g.id)
+      _cert: '18',
+      _dubbed: false,
+      _ptAudio: item.original_language === 'pt',
+      _genreIds: item.genre_ids || []
     };
   }));
   eroticClassicsCache = found.filter(Boolean);
@@ -823,12 +983,12 @@ async function buildMetas(type, results, key, origin, fetchImpl, fallbackCert = 
       description: item.overview || undefined,
       _popularity: Number(item.popularity) || 0,
       _voteCount: Number(item.vote_count) || 0,
-      _rating: Number(item.vote_average ?? detail?.vote_average) || 0,
+      _rating: Number(item.vote_average) || 0,
       _date: date,
-      _cert: cert,
-      _dubbed: dubbed,
-      _ptAudio: dubbed || detail?.original_language === 'pt',
-      _genreIds: item.genre_ids || (detail?.genres || []).map(g => g.id)
+      _cert: '18',
+      _dubbed: false,
+      _ptAudio: item.original_language === 'pt',
+      _genreIds: item.genre_ids || []
     });
   });
   return metas;
@@ -892,12 +1052,13 @@ function progressiveDone(state) {
     && state.classicsOffset >= state.classicsChunks.length;
 }
 
-// Ordenação interna das fileiras eróticas: popularidade TMDB primeiro
-// (desempate por votos). Clássicos curados entram na mesma fila e são
-// intercalados pela popularidade deles, sem furar a fila.
+// Ordenação interna das fileiras eróticas (v4.47.0, pedido do Gerson):
+// mais vistos primeiro = vote_count do TMDB (fama acumulada, estável),
+// popularidade do momento só como desempate. Clássicos curados entram
+// na mesma fila e são intercalados pelos votos deles, sem furar a fila.
 function byPopularity(a, b) {
-  return (Number(b.popularity ?? b._popularity) || 0) - (Number(a.popularity ?? a._popularity) || 0)
-    || (Number(b.vote_count ?? b._voteCount) || 0) - (Number(a.vote_count ?? a._voteCount) || 0)
+  return (Number(b.vote_count ?? b._voteCount) || 0) - (Number(a.vote_count ?? a._voteCount) || 0)
+    || (Number(b.popularity ?? b._popularity) || 0) - (Number(a.popularity ?? a._popularity) || 0)
     || (a.id > b.id ? 1 : -1);
 }
 
@@ -1040,44 +1201,88 @@ const EROTIC_POOL_TTL = 6 * 60 * 60 * 1000;
 async function collectEroticPool(type, key, origin, fetchImpl) {
   const cached = eroticPoolCache.get(type);
   if (cached && Date.now() - cached.at < EROTIC_POOL_TTL) return cached;
-  // Clássicos garantidos resolvem em paralelo com as palavras-chave.
   const classicsPromise = type === 'movie' ? getEroticClassics(key, origin, fetchImpl) : null;
+  const seriesClassicsPromise = type === 'series' ? getEroticSeriesClassics(key, fetchImpl) : null;
+  const hard = await resolveHardEroticKeywords(key, fetchImpl);
   const kind = type === 'movie' ? 'movie' : 'tv';
   const dateField = type === 'movie' ? 'primary_release_date' : 'first_air_date';
-  const groups = (await resolveEroticKeywordGroups(key, fetchImpl)).filter(ids => ids.length);
-  const popPages = type === 'movie' ? 20 : 12;
-  const extraPages = type === 'movie' ? 15 : 8;
+  const genreKw = hard.genre.join('|');
+  const visualKw = hard.visual.join('|');
+  const mediumKw = hard.medium.join('|');
+  const base = {
+    language: 'pt-BR', region: 'BR', include_adult: 'true', 'vote_count.gte': '0'
+  };
   const sources = [];
-  for (const ids of groups) {
-    sources.push({ with_keywords: ids.join('|'), sort_by: 'popularity.desc', pages: popPages, extra: {} });
+  const add = (params, pages) => { if (params.with_keywords && pages > 0) sources.push({ ...params, pages }); };
+  // Mais vistos primeiro: as primeiras fontes são vote_count.desc com
+  // palavra-chave forte, para a primeira página já abrir pelos títulos
+  // mais conhecidos que passam no gate duro.
+  if (genreKw) {
+    add({ ...base, with_keywords: genreKw, sort_by: 'vote_count.desc' }, 30);
+    add({ ...base, with_keywords: genreKw, sort_by: 'popularity.desc' }, 25);
+    add({ ...base, with_keywords: genreKw, sort_by: 'vote_average.desc', 'vote_count.gte': '3' }, 15);
+    add({ ...base, with_keywords: genreKw, sort_by: `${dateField}.asc` }, 20);
+    add({ ...base, with_keywords: genreKw, sort_by: `${dateField}.desc` }, 15);
   }
-  if (groups.length) {
-    const core = groups[0].join('|');
-    sources.push({ with_keywords: core, sort_by: 'vote_average.desc', pages: extraPages, extra: { 'vote_count.gte': '3' } });
-    sources.push({ with_keywords: core, sort_by: `${dateField}.asc`, pages: extraPages, extra: {} });
-    sources.push({ with_keywords: core, sort_by: `${dateField}.desc`, pages: extraPages, extra: {} });
+  if (visualKw && mediumKw) {
+    // Visual + tema erótico (E no discover): o par que o gate exige.
+    const kw = `${visualKw},${mediumKw}`;
+    add({ ...base, with_keywords: kw, sort_by: 'vote_count.desc' }, 25);
+    add({ ...base, with_keywords: kw, sort_by: 'popularity.desc' }, 20);
+    add({ ...base, with_keywords: kw, sort_by: `${dateField}.asc` }, 15);
+  }
+  if (visualKw) {
+    add({ ...base, with_keywords: visualKw, sort_by: 'vote_count.desc' }, 20);
+    add({ ...base, with_keywords: visualKw, sort_by: 'popularity.desc' }, 15);
+  }
+  const strongKw = [...hard.genre, ...hard.visual].join('|');
+  if (strongKw) {
+    for (const [from, to] of [[1930, 1969], [1970, 1979], [1980, 1989], [1990, 1999], [2000, 2009], [2010, 2026]]) {
+      const decade = { ...base, with_keywords: strongKw,
+        [`${dateField}.gte`]: `${from}-01-01`, [`${dateField}.lte`]: `${to}-12-31` };
+      add({ ...decade, sort_by: 'vote_count.desc' }, 8);
+      add({ ...decade, sort_by: `${dateField}.asc` }, 6);
+    }
+    const countries = ['US', 'IT', 'FR', 'ES', 'DE', 'GB', 'JP', 'BR', 'MX', 'HK',
+      'AR', 'KR', 'DK', 'SE', 'NL', 'PH', 'TR', 'GR', 'CA', 'AU'];
+    for (const country of countries) {
+      add({ ...base, with_keywords: strongKw, with_origin_country: country, sort_by: 'vote_count.desc' }, 4);
+      add({ ...base, with_keywords: strongKw, with_origin_country: country, sort_by: `${dateField}.asc` }, 3);
+    }
+    const languages = ['en', 'it', 'fr', 'es', 'de', 'ja', 'pt', 'ko', 'da', 'sv', 'nl', 'tr', 'el', 'tl', 'zh'];
+    for (const lang of languages) {
+      add({ ...base, with_keywords: strongKw, with_original_language: lang, sort_by: 'vote_count.desc' }, 3);
+    }
   }
   const requests = [];
   sources.forEach((source, sourceIndex) => {
-    for (let page = 1; page <= source.pages; page++) {
-      requests.push({
-        path: `/discover/${kind}`, sourceIndex, page,
-        params: {
-          language: 'pt-BR', region: 'BR', include_adult: 'true', 'vote_count.gte': '0',
-          with_keywords: source.with_keywords, sort_by: source.sort_by, ...source.extra
-        }
-      });
+    const { pages, ...params } = source;
+    for (let page = 1; page <= pages; page++) {
+      requests.push({ path: `/discover/${kind}`, sourceIndex, page, params });
     }
   });
   const state = makeProgressiveState({
-    coreKw: groups.length ? groups[0].join('|') : '',
+    hard,
+    coreKw: strongKw,
     kind,
-    fallbackNextPage: popPages + 1,
+    fallbackNextPage: 31,
     fallbackDone: false,
-    fallbackNoNew: 0
+    fallbackNoNew: 0,
+    itemFilter: item => {
+      if (!item.poster_path) return false;
+      const genres = Array.isArray(item.genre_ids) ? item.genre_ids : [];
+      if (genres.includes(10751) || genres.includes(99)) return false;
+      if (type === 'movie' && genres.includes(16)) return false;
+      return true;
+    }
   });
   state.requests = sortProgressiveRequests(requests);
   if (classicsPromise) state.pendingInitialMetas = () => classicsPromise;
+  if (seriesClassicsPromise) {
+    // Curadas entram na fila como candidatas e passam pelo mesmo
+    // caminho de metas (com selo 18); o gate aceita _seriesCurated.
+    state.classicsChunks = [() => seriesClassicsPromise];
+  }
   eroticPoolCache.set(type, state);
   return state;
 }
@@ -1095,16 +1300,16 @@ function forceAdultBadge(metas) {
 
 async function getEroticCatalog(type, skip, key, origin, fetchImpl) {
   const state = await collectEroticPool(type, key, origin, fetchImpl);
+  const gate = (detail, item) => Boolean(item?._seriesCurated)
+    || hardEroticSignal(detail, item, state.hard);
   const metas = await progressivePage(state, skip,
-    chunk => buildMetas(type, chunk, key, origin, fetchImpl, '18').then(forceAdultBadge),
+    chunk => buildMetas(type, chunk, key, origin, fetchImpl, '18', undefined, gate).then(forceAdultBadge),
     key, fetchImpl);
   const page = Math.floor((Number(skip) || 0) / 20);
   const end = (page + 1) * 20;
   if (metas.length >= 20 || !progressiveDone(state) || !state.coreKw || state.fallbackDone) return metas;
-  // Depois do acervo misturado, continua pelo catálogo completo do
-  // núcleo de palavras-chave, pulando quem já apareceu: alcance total
-  // maior que o da fileira antiga, sem repetir título. Também
-  // progressivo: 3 páginas da fonte por vez até encher a página pedida.
+  // Depois do acervo misturado, continua pelo catálogo completo forte,
+  // pulando quem já apareceu, com o mesmo gate duro.
   const run = async () => {
     let batches = 0;
     while (state.collected.length < end && !state.fallbackDone && batches < 12) {
@@ -1113,16 +1318,15 @@ async function getEroticCatalog(type, skip, key, origin, fetchImpl) {
       state.fallbackNextPage += 3;
       const data = await Promise.all([1, 2, 3].map(offset => jsonFetch(tmdbUrl(`/discover/${state.kind}`, key, {
         language: 'pt-BR', region: 'BR', include_adult: 'true', 'vote_count.gte': '0',
-        with_keywords: state.coreKw, sort_by: 'popularity.desc', page: String(basePage + offset - 1)
+        with_keywords: state.coreKw, sort_by: 'vote_count.desc', page: String(basePage + offset - 1)
       }), fetchImpl).catch(() => null)));
       const results = data.flatMap(discover => discover?.results || [])
         .filter(item => item.poster_path && !state.seen.has(item.id));
       if (!data.some(discover => (discover?.results || []).length)) { state.fallbackDone = true; break; }
-      // Lotes sem título novo seguidos: fonte esgotada na prática.
       if (!results.length && ++state.fallbackNoNew >= 2) { state.fallbackDone = true; break; }
       if (results.length) state.fallbackNoNew = 0;
       for (const item of results) state.seen.add(item.id);
-      const built = forceAdultBadge(await buildMetas(type, results, key, origin, fetchImpl, '18'));
+      const built = forceAdultBadge(await buildMetas(type, results, key, origin, fetchImpl, '18', undefined, gate));
       for (const meta of built) {
         if (state.collectedIds.has(meta.id)) continue;
         state.collectedIds.add(meta.id);
@@ -1210,6 +1414,7 @@ async function collectPornochanchadaPool(key, fetchImpl) {
   const groups = await resolveEroticKeywordGroups(key, fetchImpl);
   const genreKeywords = await resolveKeywords('pornochanchada',
     ['pornochanchada', 'boca do lixo', 'sex comedy', 'erotic comedy', 'brazilian sexploitation'], key, fetchImpl);
+  const hard = await resolveHardEroticKeywords(key, fetchImpl);
   const coreSub = [...(groups[0] || []), ...(groups[1] || []), ...genreKeywords];
   const themes = groups[2] || [];
   const base = {
@@ -1219,6 +1424,7 @@ async function collectPornochanchadaPool(key, fetchImpl) {
   };
   const sources = [];
   if (coreSub.length) {
+    sources.push({ ...base, with_genres: '35', with_keywords: coreSub.join('|'), sort_by: 'vote_count.desc', pages: 25 });
     sources.push({ ...base, with_genres: '35', with_keywords: coreSub.join('|'), sort_by: 'popularity.desc', pages: 20 });
     sources.push({ ...base, with_genres: '35|10749', with_keywords: coreSub.join('|'), sort_by: 'vote_average.desc', 'vote_count.gte': '1', pages: 15 });
     sources.push({ ...base, with_genres: '35', with_keywords: coreSub.join('|'), sort_by: 'primary_release_date.asc', pages: 15 });
@@ -1230,9 +1436,14 @@ async function collectPornochanchadaPool(key, fetchImpl) {
     sources.push({ ...base, with_genres: '35', with_keywords: themes.join('|'), sort_by: 'popularity.desc', pages: 20 });
     sources.push({ ...base, with_genres: '35|10749', with_keywords: themes.join('|'), sort_by: 'primary_release_date.asc', pages: 15 });
   }
-  for (const cert of ['18', '16']) {
-    sources.push({ ...base, with_genres: '35', certification_country: 'BR', certification: cert, sort_by: 'popularity.desc', pages: 20 });
-    sources.push({ ...base, with_genres: '35|10749', certification_country: 'BR', certification: cert, sort_by: 'primary_release_date.asc', pages: 15 });
+  // Só faixa 18 brasileira como fonte (a 16 trazia comédia comum da
+  // época); o gate ainda exige sinal erótico duro.
+  sources.push({ ...base, with_genres: '35', certification_country: 'BR', certification: '18', sort_by: 'vote_count.desc', pages: 20 });
+  sources.push({ ...base, with_genres: '35|10749', certification_country: 'BR', certification: '18', sort_by: 'primary_release_date.asc', pages: 15 });
+  for (const [from, to] of [[1968, 1975], [1976, 1982], [1983, 1990]]) {
+    sources.push({ ...base, with_genres: '35', with_keywords: coreSub.join('|'),
+      'primary_release_date.gte': `${from}-01-01`, 'primary_release_date.lte': `${to}-12-31`,
+      sort_by: 'vote_count.desc', pages: 10 });
   }
   if (genreKeywords.length) {
     sources.push({ ...base, with_genres: '35|18|10749', with_keywords: genreKeywords.join('|'), sort_by: 'popularity.desc', pages: 20 });
@@ -1243,6 +1454,8 @@ async function collectPornochanchadaPool(key, fetchImpl) {
     for (let page = 1; page <= pages; page++) requests.push({ params, sourceIndex, page });
   });
   const state = makeProgressiveState({
+    hard,
+    pornoIds: new Set(genreKeywords),
     isPriority: item => Boolean(item._pornoCurated)
   });
   state.requests = sortProgressiveRequests(requests);
@@ -1252,13 +1465,35 @@ async function collectPornochanchadaPool(key, fetchImpl) {
   return state;
 }
 
+// Gate da pornochanchada: curado, ou brasileiro da época com comédia
+// (ou palavra-chave do gênero) E sinal erótico duro. Drama erótico
+// brasileiro famoso (Gabriela) e comédia comum dos anos 70 ficam fora.
+function isPornochanchada(detail, item, state) {
+  if (EROTIC_MAINSTREAM_EXCLUDE.has(eroticTitleKey(detail, item))) return false;
+  if (item?._pornoCurated) return true;
+  const year = Number((item?.release_date || detail?.release_date || '0').slice(0, 4));
+  if (year < 1968 || year > 1990) return false;
+  if ((item?.original_language || detail?.original_language) !== 'pt') return false;
+  const genres = (detail?.genres || []).map(g => g.id);
+  const genreIds = genres.length ? genres : (item?.genre_ids || []);
+  const ids = detailKeywordIds(detail);
+  const pornoKw = ids.some(id => state.pornoIds.has(id));
+  if (!genreIds.includes(35) && !pornoKw) return false;
+  if (pornoKw && hardEroticSignal(detail, item, state.hard)) return true;
+  if (hardEroticSignal(detail, item, state.hard)) return true;
+  const certBR = (detail?.release_dates?.results || []).some(entry =>
+    entry.iso_3166_1 === 'BR' && (entry.release_dates || [])
+      .some(release => String(release.certification).startsWith('18')));
+  const visual = ids.filter(id => state.hard.visualIds.has(id)).length;
+  const medium = ids.filter(id => state.hard.mediumIds.has(id)).length;
+  return certBR && (visual >= 1 || medium >= 1);
+}
+
 async function getPornochanchadaCatalog(skip, key, origin, fetchImpl) {
   const state = await collectPornochanchadaPool(key, fetchImpl);
-  // Progressivo com metas aprovadas em memória: título antigo sem ID do
-  // IMDb cai sem encurtar a página e nenhum válido é pulado entre páginas
-  // (antes o bloco de 110 descartava o excedente a cada página).
   return progressivePage(state, skip,
-    chunk => buildMetas('movie', chunk, key, origin, fetchImpl, '18').then(forceAdultBadge),
+    chunk => buildMetas('movie', chunk, key, origin, fetchImpl, '18', undefined,
+      (detail, item) => isPornochanchada(detail, item, state)).then(forceAdultBadge),
     key, fetchImpl);
 }
 
@@ -1372,7 +1607,15 @@ const INTL_LIGHT_MAINSTREAM_EXCLUDE = new Set([
   'Rambito y Rambón, primera misión', 'Los matamonstruos en la mansión del terror'
 ]);
 
-const INTL_CLASSICS_FILTERED = INTL_SEX_COMEDY_CLASSICS.filter(([title]) => !INTL_LIGHT_MAINSTREAM_EXCLUDE.has(title));
+const INTL_CLASSICS_FILTERED = INTL_SEX_COMEDY_CLASSICS.filter(([title]) => !INTL_LIGHT_MAINSTREAM_EXCLUDE.has(title)).concat([
+  // Neo-sexploitation moderno (pós-1999), mesmo nível explícito.
+  ['The Love Witch', 2016, 'en'], ['Viva', 2015, 'en'],
+  ['The Duke of Burgundy', 2014, 'en'], ['Knife + Heart', 2018, 'fr'],
+  ['After Blue', 2021, 'fr'], ['X', 2022, 'en'], ['Pearl', 2022, 'en'],
+  ['Love Lies Bleeding', 2024, 'en'], ['Challengers', 2024, 'en'],
+  ['The Handmaiden', 2016, 'ko'], ['Elle', 2016, 'fr'],
+  ['Raw', 2016, 'fr'], ['Titane', 2021, 'fr'], ['Benedetta', 2021, 'fr']
+]);
 
 async function resolveIntlSexComedyClassics(key, fetchImpl, classics = INTL_CLASSICS_FILTERED) {
   const found = await Promise.all(classics.map(async ([title, year, lang]) => {
@@ -1400,11 +1643,16 @@ async function resolveIntlSexComedyClassics(key, fetchImpl, classics = INTL_CLAS
 // comum em filme mainstream e vazava título fora da categoria (ex.:
 // Taxi Driver). Quem só tem palavra-chave genérica ("erotic", "nudity"
 // solta) e nenhum desses sinais fica fora — é onde a comédia leve caía.
-function isExplicitIntl(detail, item, strongKeywordIds) {
+function isExplicitIntl(detail, item, hard, genreIds) {
+  if (EROTIC_MAINSTREAM_EXCLUDE.has(eroticTitleKey(detail, item))) return false;
   if (item?._intlCurated) return true;
-  if (item?.adult === true || detail?.adult === true) return true;
-  const keywords = detail?.keywords?.keywords || detail?.keywords?.results || [];
-  return keywords.some(keyword => strongKeywordIds.has(keyword.id));
+  const ids = detailKeywordIds(detail);
+  const hasGenreKw = ids.some(id => genreIds.has(id));
+  // Mainstream muito votado sem palavra-chave do gênero não é
+  // sexploitation, mesmo com nudez/striptease (Um Drink no Inferno).
+  const votes = Number(detail?.vote_count ?? item?.vote_count) || 0;
+  if (votes > 2500 && item?.adult !== true && detail?.adult !== true && !hasGenreKw) return false;
+  return hardEroticSignal(detail, item, hard, genreIds);
 }
 
 async function collectIntlSexComedyPool(key, fetchImpl) {
@@ -1424,7 +1672,7 @@ async function collectIntlSexComedyPool(key, fetchImpl) {
       ['sexploitation', 'sexploitation film', 'softcore', 'softcore pornography',
        'hardcore', 'hardcore pornography', 'pornographic film',
        'adult film', 'pink film', 'pinku eiga', 'roman porno', 'nudie cutie',
-       'italian sex comedy', 'erotic thriller', 'erotic horror', 'sex film'],
+       'italian sex comedy', 'sex film'],
       key, fetchImpl),
     resolveKeywords('intl-sexploitation-visual',
       // Sem keyword temática da indústria ("porn industry", "sex
@@ -1440,18 +1688,23 @@ async function collectIntlSexComedyPool(key, fetchImpl) {
   ]);
   const strongIds = new Set([...specific, ...visual]);
   const strong = [...specific, ...visual];
+  const hard = await resolveHardEroticKeywords(key, fetchImpl);
+  // Erotic thriller/horror não fazem sexploitation (Instinto Selvagem
+  // vazava por aí): passe de gênero só sexploitation/softcore/pink etc.
+  const intlGenreIds = new Set(specific);
   const base = {
     language: 'pt-BR', region: 'BR', include_adult: 'true', 'vote_count.gte': '0',
     // Sexploitation clássico vive em comédia, drama, terror, thriller e
     // romance; ação/crime entram pela fonte específica (Category III,
     // softcore de ação). Animação/família/documentário ficam fora no filtro.
     with_genres: '35|18|27|53|10749',
-    'primary_release_date.gte': '1955-01-01', 'primary_release_date.lte': '1999-12-31'
+    'primary_release_date.gte': '1955-01-01', 'primary_release_date.lte': '2026-12-31'
   };
   const sources = [];
   const addSource = (params, pages, tier) => { if (params.with_keywords) sources.push({ ...params, pages, tier }); };
   if (specific.length) {
     const kw = specific.join('|');
+    addSource({ ...base, with_keywords: kw, sort_by: 'vote_count.desc' }, 50, 'specific');
     addSource({ ...base, with_keywords: kw, sort_by: 'popularity.desc' }, 50, 'specific');
     addSource({ ...base, with_keywords: kw, sort_by: 'vote_average.desc', 'vote_count.gte': '3' }, 25, 'specific');
     addSource({ ...base, with_keywords: kw, sort_by: 'primary_release_date.asc' }, 40, 'specific');
@@ -1463,6 +1716,7 @@ async function collectIntlSexComedyPool(key, fetchImpl) {
   }
   if (visual.length) {
     const kw = visual.join('|');
+    addSource({ ...base, with_keywords: kw, sort_by: 'vote_count.desc' }, 40, 'visual');
     addSource({ ...base, with_keywords: kw, sort_by: 'popularity.desc' }, 40, 'visual');
     addSource({ ...base, with_keywords: kw, sort_by: 'vote_average.desc', 'vote_count.gte': '3' }, 20, 'visual');
     addSource({ ...base, with_keywords: kw, sort_by: 'primary_release_date.asc' }, 30, 'visual');
@@ -1486,7 +1740,7 @@ async function collectIntlSexComedyPool(key, fetchImpl) {
       addSource({ ...base, with_keywords: kw, certification_country: country, certification: cert, sort_by: 'popularity.desc' }, 5, 'specific');
     }
     // Por década: aprofunda cada época além do que a ordenação global alcança.
-    for (const [from, to] of [[1955, 1969], [1970, 1979], [1980, 1989], [1990, 1999]]) {
+    for (const [from, to] of [[1955, 1969], [1970, 1979], [1980, 1989], [1990, 1999], [2000, 2026]]) {
       const decade = {
         ...base, with_keywords: kw,
         'primary_release_date.gte': `${from}-01-01`, 'primary_release_date.lte': `${to}-12-31`
@@ -1541,9 +1795,11 @@ async function collectIntlSexComedyPool(key, fetchImpl) {
       if (genres.includes(16) || genres.includes(10751) || genres.includes(99)) return false;
       if (genres.length && !genres.some(genre => [35, 18, 27, 53, 10749, 28, 80].includes(genre))) return false;
       const year = Number((item.release_date || '0').slice(0, 4));
-      return year >= 1955 && year <= 1999;
+      return year >= 1955 && year <= 2026;
     }
   });
+  state.hard = hard;
+  state.intlGenreIds = intlGenreIds;
   state.requests = sortProgressiveRequests(requests);
   state.classicsChunks = classicsChunkFns(INTL_CLASSICS_FILTERED, 24,
     slice => resolveIntlSexComedyClassics(key, fetchImpl, slice), firstClassics);
@@ -1555,7 +1811,7 @@ async function getIntlSexComedyCatalog(skip, key, origin, fetchImpl) {
   const state = await collectIntlSexComedyPool(key, fetchImpl);
   return progressivePage(state, skip,
     chunk => buildMetas('movie', chunk, key, origin, fetchImpl, '18', undefined,
-      (detail, item) => isExplicitIntl(detail, item, state.strongIds)).then(forceAdultBadge),
+      (detail, item) => isExplicitIntl(detail, item, state.hard, state.intlGenreIds)).then(forceAdultBadge),
     key, fetchImpl);
 }
 
@@ -1645,6 +1901,51 @@ const EROTIC_THRILLER_CLASSICS = [
   ['The Friends of Eddie Coyle', 1973, 'en'], ['Charley Varrick', 1973, 'en']
 ];
 
+// Neo-noir/crime famoso com sexo pontual que estava na curadoria e não
+// é thriller erótico: sai da lista (o gate duro também barra).
+const THRILLER_LIGHT_EXCLUDE = new Set([
+  'Klute', 'Chinatown', 'Night Moves', 'Jennifer Eight', 'Shattered',
+  'Deceived', 'Final Analysis', 'Consenting Adults', 'The Temp', 'Malice',
+  'Guilty as Sin', 'A Perfect World', 'The Friends of Eddie Coyle',
+  'Charley Varrick', 'The Long Goodbye', 'Farewell, My Lovely',
+  'The Late Show', 'Eyewitness', "Cutter's Way", 'Nikita', 'La cérémonie',
+  'Tesis', 'Abre los ojos', 'Intacto', 'Audition', 'Oldboy',
+  'True Romance', 'Natural Born Killers', 'Kalifornia', 'The Getaway',
+  'U Turn', 'Red Rock West', 'Palmetto', 'The Cooler', 'Sea of Love',
+  'The Big Easy', 'No Way Out', 'Someone to Watch Over Me',
+  'The Bedroom Window', 'Tightrope', 'Thief of Hearts', 'Le boucher',
+  'Série noire', 'Mortelle randonnée', 'Monsieur Hire', 'Nettoyage à sec',
+  'Sur mes lèvres', 'Swimming Pool', 'La ardilla roja', 'Mulholland Drive',
+  'Lost Highway', 'Wild at Heart', 'After Dark, My Sweet', 'Romeo Is Bleeding',
+  'China Moon', 'Whispers in the Dark', 'The Crush', 'Poison Ivy',
+  'Boxing Helena', 'Female Perversions', 'Black Widow', 'The Hot Spot'
+]);
+const EROTIC_THRILLER_FILTERED = EROTIC_THRILLER_CLASSICS
+  .filter(([title]) => !THRILLER_LIGHT_EXCLUDE.has(title)).concat([
+    // Thriller erótico moderno, mesmo critério.
+    ['Gone Girl', 2014, 'en'], ['The Girl on the Train', 2016, 'en'],
+    ['Deep Water', 2022, 'en'], ['Fair Play', 2023, 'en'],
+    ['Sanctuary', 2023, 'en'], ['Saltburn', 2023, 'en'],
+    ['Babygirl', 2024, 'en'], ['The Handmaiden', 2016, 'ko'],
+    ['Elle', 2016, 'fr'], ['Knife + Heart', 2018, 'fr'],
+    ['Love Lies Bleeding', 2024, 'en'], ['Challengers', 2024, 'en'],
+    ['Looking for Mr. Goodbar', 1977, 'en'], ['The Fan', 1981, 'en'],
+    ['Still of the Night', 1982, 'en'], ['The Morning After', 1986, 'en'],
+    ['Masquerade', 1988, 'en'], ['D.O.A.', 1988, 'en'],
+    ['The Presidio', 1988, 'en'], ['Physical Evidence', 1989, 'en'],
+    ['Impulse', 1990, 'en'], ['Love Crimes', 1992, 'en'],
+    ['Bitter Moon', 1992, 'fr'], ['The Advocate', 1993, 'fr'],
+    ['Dream Lover', 1993, 'en'], ['Playmaker', 1994, 'en'],
+    ['Illegal in Blue', 1995, 'en'], ['Head Above Water', 1996, 'en'],
+    ['The Rich Man\'s Wife', 1996, 'en'], ['Diabolique', 1996, 'en'],
+    ['The Last Time I Committed Suicide', 1997, 'en'], ['This World, Then the Fireworks', 1997, 'en'],
+    ['Wild Things 2', 2004, 'en'], ['Where the Truth Lies', 2005, 'en'],
+    ['Basic Instinct 2', 2006, 'en'], ['The Black Dahlia', 2006, 'en'],
+    ['Chloe', 2009, 'en'], ['The Housemaid', 2010, 'ko'],
+    ['The Skin I Live In', 2011, 'es'], ['Stoker', 2013, 'en'],
+    ['The Double', 2013, 'en'], ['The Guest', 2014, 'en']
+  ]);
+
 let eroticThrillerPoolCache = null;
 const EROTIC_THRILLER_POOL_TTL = 6 * 60 * 60 * 1000;
 // Thriller, mistério e crime: o esqueleto de suspense da categoria.
@@ -1674,31 +1975,24 @@ async function resolveEroticThrillerClassics(key, fetchImpl, list = EROTIC_THRIL
 // adulta NC-17/X/R18/VM18). É isso que separa a fileira da Sexploitation
 // Internacional (comédia/sexploitation sem suspense cai aqui) e da
 // Eróticos geral (drama/romance erótico sem crime/suspense também cai).
-function isEroticThriller(detail, item, strongKeywordIds, mediumKeywordIds) {
+function isEroticThriller(detail, item, hard) {
+  if (EROTIC_MAINSTREAM_EXCLUDE.has(eroticTitleKey(detail, item))) return false;
   if (item?._thrillerCurated) return true;
   const genreIds = (detail?.genres || []).map(genre => genre.id);
   const itemGenres = Array.isArray(item?.genre_ids) ? item.genre_ids : [];
   const genres = genreIds.length ? genreIds : itemGenres;
   if (!genres.some(genre => THRILLER_GENRES.includes(genre))) return false;
-  if (item?.adult === true || detail?.adult === true) return true;
-  const keywords = detail?.keywords?.keywords || detail?.keywords?.results || [];
-  if (keywords.some(keyword => strongKeywordIds.has(keyword.id))) return true;
-  // Keyword erótica média (erotic, femme fatale, neo-noir, obsessão
-  // sexual) somada ao gênero de suspense já é thriller erótico por
-  // definição; o que ela não faz sozinha é trazer comédia/drama, porque
-  // o gênero thriller/mistério/crime foi exigido logo acima.
-  if (mediumKeywordIds && keywords.some(keyword => mediumKeywordIds.has(keyword.id))) return true;
-  const adultCerts = { US: ['NC-17', 'X'], GB: ['R18'], IT: ['VM18'], ES: ['X'] };
-  return (detail?.release_dates?.results || []).some(entry =>
-    (adultCerts[entry.iso_3166_1] || []).some(cert =>
-      (entry.release_dates || []).some(release => release.certification === cert)));
+  // Suspense + sinal erótico DURO. Keyword média sozinha (erotic,
+  // femme fatale, neo-noir) não passa mais: era o vazamento do
+  // neo-noir famoso sem erotismo central.
+  return hardEroticSignal(detail, item, hard);
 }
 
 async function collectEroticThrillerPool(key, fetchImpl) {
   if (eroticThrillerPoolCache && Date.now() - eroticThrillerPoolCache.at < EROTIC_THRILLER_POOL_TTL) {
     return eroticThrillerPoolCache;
   }
-  const firstClassics = resolveEroticThrillerClassics(key, fetchImpl, EROTIC_THRILLER_CLASSICS.slice(0, 24));
+  const firstClassics = resolveEroticThrillerClassics(key, fetchImpl, EROTIC_THRILLER_FILTERED.slice(0, 24));
   const [eroticThriller, strong, visual, noir, generic, nudityOnly] = await Promise.all([
     resolveKeywords('thriller-erotic-specific', ['erotic thriller'], key, fetchImpl),
     resolveKeywords('thriller-erotic-strong',
@@ -1727,7 +2021,7 @@ async function collectEroticThrillerPool(key, fetchImpl) {
   const mediumIds = new Set([...noir, ...generic.filter(id => !strongIds.has(id))]);
   const base = {
     language: 'pt-BR', region: 'BR', include_adult: 'true', 'vote_count.gte': '0',
-    'primary_release_date.gte': '1955-01-01', 'primary_release_date.lte': '2005-12-31'
+    'primary_release_date.gte': '1955-01-01', 'primary_release_date.lte': '2026-12-31'
   };
   const sources = [];
   const addSource = (params, pages) => { if (params.with_keywords) sources.push({ ...params, pages }); };
@@ -1739,6 +2033,7 @@ async function collectEroticThrillerPool(key, fetchImpl) {
     const kw = ids.join('|');
     for (const genre of THRILLER_GENRES) {
       const byGenre = { ...base, with_keywords: kw, with_genres: String(genre) };
+      addSource({ ...byGenre, sort_by: 'vote_count.desc' }, popPages);
       addSource({ ...byGenre, sort_by: 'popularity.desc' }, popPages);
       if (votePages) addSource({ ...byGenre, sort_by: 'vote_average.desc', 'vote_count.gte': '3' }, votePages);
       if (ascPages) addSource({ ...byGenre, sort_by: 'primary_release_date.asc' }, ascPages);
@@ -1763,7 +2058,7 @@ async function collectEroticThrillerPool(key, fetchImpl) {
     // Por década: aprofunda cada época além da ordenação global, com
     // peso nos anos 80/90, a era de ouro do thriller erótico.
     for (const [from, to, popPages, ascPages] of [[1955, 1979, 8, 5], [1980, 1989, 10, 6],
-      [1990, 1999, 10, 6], [2000, 2005, 6, 4]]) {
+      [1990, 1999, 10, 6], [2000, 2009, 8, 5], [2010, 2026, 8, 5]]) {
       const decade = {
         ...base, with_keywords: strongKw, with_genres: thrillerGenres,
         'primary_release_date.gte': `${from}-01-01`, 'primary_release_date.lte': `${to}-12-31`
@@ -1800,7 +2095,9 @@ async function collectEroticThrillerPool(key, fetchImpl) {
     const { pages, ...params } = source;
     for (let page = 1; page <= pages; page++) requests.push({ params, sourceIndex, page });
   });
+  const hard = await resolveHardEroticKeywords(key, fetchImpl);
   const state = makeProgressiveState({
+    hard,
     strongIds,
     mediumIds,
     isPriority: item => item.adult === true || Boolean(item._thrillerCurated),
@@ -1811,11 +2108,11 @@ async function collectEroticThrillerPool(key, fetchImpl) {
       if (genres.includes(16)) return false;
       if (genres.length && !genres.some(genre => THRILLER_GENRES.includes(genre))) return false;
       const year = Number((item.release_date || '0').slice(0, 4));
-      return year >= 1955 && year <= 2005;
+      return year >= 1955 && year <= 2026;
     }
   });
   state.requests = sortProgressiveRequests(requests);
-  state.classicsChunks = classicsChunkFns(EROTIC_THRILLER_CLASSICS, 24,
+  state.classicsChunks = classicsChunkFns(EROTIC_THRILLER_FILTERED, 24,
     slice => resolveEroticThrillerClassics(key, fetchImpl, slice), firstClassics);
   eroticThrillerPoolCache = state;
   return state;
@@ -1825,7 +2122,7 @@ async function getEroticThrillerCatalog(skip, key, origin, fetchImpl) {
   const state = await collectEroticThrillerPool(key, fetchImpl);
   return progressivePage(state, skip,
     chunk => buildMetas('movie', chunk, key, origin, fetchImpl, '18', undefined,
-      (detail, item) => isEroticThriller(detail, item, state.strongIds, state.mediumIds)).then(forceAdultBadge),
+      (detail, item) => isEroticThriller(detail, item, state.hard)).then(forceAdultBadge),
     key, fetchImpl);
 }
 
@@ -1849,15 +2146,20 @@ const EROTIC_VAMPIRE_CLASSICS = [
   ['Vampire Circus', 1972, 'en'], ['Vampyres', 1974, 'en'], ['La comtesse noire', 1973, 'fr'],
   ['Les avaleuses', 1973, 'fr'], ['Dracula\'s Virgin Lovers', 1973, 'en'],
   ['Blood for Dracula', 1974, 'en'], ['El espanto surge de la tumba', 1973, 'es'],
-  ['The Hunger', 1983, 'en'],
-  ['Bram Stoker\'s Dracula', 1992, 'en'], ['Interview with the Vampire', 1994, 'en'],
-  ['From Dusk Till Dawn', 1996, 'en'], ['Bordello of Blood', 1996, 'en'],
+  ['The Hunger', 1983, 'en'], ['Bordello of Blood', 1996, 'en'],
   ['The Velvet Vampire', 1971, 'en'], ['Count Dracula', 1970, 'en'],
   ['Dracula, Prisoner of Frankenstein', 1972, 'es'], ['Vampire Ecstasy', 1973, 'de'],
   ['The Devil\'s Nightmare', 1971, 'fr'], ['A Virgin Among the Living Dead', 1973, 'fr'],
   ['The Bare Breasted Countess', 1973, 'fr'], ['Vampires', 1979, 'fr'], ['Erzsébet Báthory', 1974, 'fr'],
   ['Lèvres de sang', 1975, 'fr'], ['Fascination', 1979, 'fr'],
-  ['Requiem for a Vampire', 1971, 'fr'], ['Le frisson des vampires', 1971, 'fr'], ['Lips of Blood', 1975, 'fr']
+  ['Requiem for a Vampire', 1971, 'fr'], ['Le frisson des vampires', 1971, 'fr'], ['Lips of Blood', 1975, 'fr'],
+  ['Alucarda', 1977, 'es'], ['Lemora: A Child\'s Tale of the Supernatural', 1973, 'en'],
+  ['Martin', 1977, 'en'], ['Subspecies', 1991, 'en'],
+  ['Bloodstone: Subspecies II', 1993, 'en'], ['Bloodlust: Subspecies III', 1994, 'en'],
+  ['Vampire Journals', 1997, 'en'], ['Embrace of the Vampire', 1995, 'en'],
+  ['Queen of the Damned', 2002, 'en'], ['BloodRayne', 2005, 'en'],
+  ['Bakjwi', 2009, 'ko'], ['Kiss of the Damned', 2012, 'en'],
+  ['The Addiction', 1995, 'en'], ['Nadja', 1994, 'en'], ['Habit', 1995, 'en'],
 ];
 
 let eroticVampirePoolCache = null;
@@ -1879,23 +2181,17 @@ async function resolveEroticVampireClassics(key, fetchImpl, list = EROTIC_VAMPIR
   return found.filter(Boolean);
 }
 
-function isEroticVampire(detail, item, vampireIds, strongIds, mediumIds) {
+function isEroticVampire(detail, item, vampireIds, hard) {
+  if (EROTIC_MAINSTREAM_EXCLUDE.has(eroticTitleKey(detail, item))) return false;
   if (item?._vampireCurated) return true;
-  const keywords = detail?.keywords?.keywords || detail?.keywords?.results || [];
+  const keywords = detailKeywordIds(detail);
   const titleText = `${detail?.title || item?.title || ''} ${detail?.original_title || item?.original_title || ''}`.toLowerCase();
   const vampireByTitle = /(dracula|drácula|nosferatu|vampir|vampyr|karnstein|countess dracula|condesa drácula)/.test(titleText);
-  const vampireSignal = vampireByTitle || keywords.some(k => vampireIds.has(k.id));
+  const vampireSignal = vampireByTitle || keywords.some(id => vampireIds.has(id));
   if (!vampireSignal) return false;
-  if (item?.adult === true || detail?.adult === true) return true;
-  if (keywords.some(k => strongIds.has(k.id))) return true;
-  // Nível mais erótico: palavra-chave média (erotic/sedução/nudez solta)
-  // NÃO passa sozinha — vampiro gótico leve/mainstream fica fora mesmo
-  // se famoso. Só curado erótico, flag adult, keyword forte ou
-  // certificação adulta (abaixo).
-  const adultCerts = { US: ['NC-17', 'X'], GB: ['R18'], IT: ['VM18'], ES: ['X'] };
-  return (detail?.release_dates?.results || []).some(entry =>
-    (adultCerts[entry.iso_3166_1] || []).some(cert =>
-      (entry.release_dates || []).some(release => release.certification === cert)));
+  // Vampiro + sinal erótico DURO: "erotic" solto e nudez pontual de
+  // gótico mainstream não passam mais.
+  return hardEroticSignal(detail, item, hard);
 }
 
 async function collectEroticVampirePool(key, fetchImpl) {
@@ -1915,7 +2211,7 @@ async function collectEroticVampirePool(key, fetchImpl) {
       ['erotic horror', 'sexploitation', 'sexploitation film', 'softcore',
        'softcore pornography', 'hardcore', 'hardcore pornography',
        'pornographic film', 'adult film', 'pink film', 'pinku eiga',
-       'roman porno', 'sex film', 'erotic thriller', 'erotic', 'erotica', 'erotic film'],
+       'roman porno', 'sex film', 'erotic thriller'],
       key, fetchImpl),
     resolveKeywords('vampire-erotic-visual',
       ['female nudity', 'male nudity', 'sex scene', 'simulated sex',
@@ -1942,6 +2238,7 @@ async function collectEroticVampirePool(key, fetchImpl) {
   const combo = (eroticKw, pop, vote, asc, desc) => {
     if (!vampKw || !eroticKw) return;
     const kw = `${vampKw},${eroticKw}`;
+    addSource({ ...base, with_keywords: kw, sort_by: 'vote_count.desc' }, pop);
     addSource({ ...base, with_keywords: kw, sort_by: 'popularity.desc' }, pop);
     if (vote) addSource({ ...base, with_keywords: kw, sort_by: 'vote_average.desc', 'vote_count.gte': '3' }, vote);
     if (asc) addSource({ ...base, with_keywords: kw, sort_by: 'primary_release_date.asc' }, asc);
@@ -2009,8 +2306,10 @@ async function collectEroticVampirePool(key, fetchImpl) {
       });
     }
   });
+  const hard = await resolveHardEroticKeywords(key, fetchImpl);
   const state = makeProgressiveState({
     vampireIds,
+    hard,
     strongIds,
     mediumIds,
     priorityRatio: 3,
@@ -2035,7 +2334,7 @@ async function getEroticVampireCatalog(skip, key, origin, fetchImpl) {
   const state = await collectEroticVampirePool(key, fetchImpl);
   return progressivePage(state, skip,
     chunk => buildMetas('movie', chunk, key, origin, fetchImpl, '18', undefined,
-      (detail, item) => isEroticVampire(detail, item, state.vampireIds, state.strongIds, state.mediumIds)).then(forceAdultBadge),
+      (detail, item) => isEroticVampire(detail, item, state.vampireIds, state.hard)).then(forceAdultBadge),
     key, fetchImpl);
 }
 
@@ -2108,6 +2407,69 @@ const EXPLICIT_SCENES_CLASSICS = [
   ['365 Days', 2020, 'pl'], ['Chloe', 2009, 'en'], ['Love & Other Drugs', 2010, 'en']
 ];
 
+
+// Curadoria podada na auditoria v4.47.0: famoso com nudez pontual,
+// sexo simulado comum ou só polêmica de tema não é "cena explícita".
+const EXPLICIT_LIGHT_EXCLUDE = new Set([
+  'Persona', 'Blow-Up', 'Belle de Jour', 'Week End', 'Teorema', 'If....',
+  'The Killing of Sister George', 'Flesh', 'Midnight Cowboy', 'Women in Love',
+  'Fellini Satyricon', 'Performance', 'Walkabout', 'A Clockwork Orange',
+  'Carnal Knowledge', 'The Postman Always Rings Twice', 'Body Heat',
+  'Cat People', 'The Hunger', 'Body Double', 'Blue Velvet', '37°2 le matin',
+  '9½ Weeks', 'Angel Heart', 'Fatal Attraction', 'The Unbearable Lightness of Being',
+  'The Cook, the Thief, His Wife & Her Lover', '¡Átame!', 'Wild at Heart',
+  "L'Amant", 'Damage', 'Jamón Jamón', 'Bad Lieutenant', 'Basic Instinct',
+  'The Piano', 'Short Cuts', 'Trainspotting', 'Breaking the Waves',
+  'The Pillow Book', 'Crash', 'Boogie Nights', 'Eyes Wide Shut',
+  'American Psycho', 'Requiem for a Dream', 'Secretary', 'Unfaithful',
+  'The Dreamers', 'Gegen die Wand', 'Se, jie', 'Antichrist', 'Enter the Void',
+  'Blue Valentine', 'Hanyo', 'Shame', "L'Inconnu du lac", 'Plemya',
+  'Agassi', 'Climax', 'Beoning', 'Midsommar', 'Bacurau', 'Titane',
+  'Benedetta', 'Crimes of the Future', 'Blonde', 'Saltburn',
+  'All of Us Strangers', 'Babygirl', 'The Substance', 'Disclosure',
+  'Color of Night', 'Jade', 'Wild Things', 'American Beauty',
+  'The Center of the World', 'The Wolf of Wall Street', 'Fifty Shades of Grey',
+  '365 Days', 'Chloe', 'Love & Other Drugs', 'Dona Flor e Seus Dois Maridos',
+  'Novecento', 'Possession'
+]);
+const EXPLICIT_SCENES_FILTERED = EXPLICIT_SCENES_CLASSICS
+  .filter(([title]) => !EXPLICIT_LIGHT_EXCLUDE.has(title)).concat([
+    // Explícito gráfico/não simulado conhecido, para repor acervo sem
+    // baixar o nível.
+    ['The Image', 1975, 'fr'], ['Maîtresse', 1976, 'fr'],
+    ['Behind the Green Door', 1972, 'en'], ['Deep Throat', 1972, 'en'],
+    ['The Devil in Miss Jones', 1973, 'en'], ['Opening of Misty Beethoven', 1976, 'en'],
+    ['Visitor Q', 2001, 'ja'], ['Ichi the Killer', 2001, 'ja'],
+    ['Moebius', 2013, 'ko'], ['The Isle', 2000, 'ko'],
+    ['Samaritan Girl', 2004, 'ko'], ['Bad Guy', 2001, 'ko'],
+    ['Address Unknown', 2001, 'ko'], ['Oasis', 2002, 'ko'],
+    ['Amarelo Manga', 2002, 'pt'], ['O Cheiro do Ralo', 2006, 'pt'],
+    ['Falsa Loura', 2007, 'pt'], ['Cidade Baixa', 2005, 'pt'],
+    ['Bruna Surfistinha', 2011, 'pt'], ['Paraísos Artificiais', 2012, 'pt'],
+    ['Praia do Futuro', 2014, 'pt'], ['Contra Todos', 2004, 'pt'],
+    ['Elle', 2016, 'fr'], ['Raw', 2016, 'fr'],
+    ['Knife + Heart', 2018, 'fr'], ['After Blue', 2021, 'fr'],
+    ['Lux Æterna', 2019, 'fr'], ['The Love Witch', 2016, 'en'],
+    ['The Duke of Burgundy', 2014, 'en'], ['Viva', 2015, 'en'],
+    ['X', 2022, 'en'], ['Pearl', 2022, 'en'],
+    ['Love Lies Bleeding', 2024, 'en'], ['Challengers', 2024, 'en'],
+    ['Sanctuary', 2023, 'en'], ['Fair Play', 2023, 'en'],
+    ['Deep Water', 2022, 'en'], ['Portrait of a Lady on Fire', 2019, 'fr'],
+    ['Ammonite', 2020, 'en'], ['The Handmaiden', 2016, 'ko'],
+    ['La piel que habito', 2011, 'es'], ['Diario de una ninfómana', 2008, 'es'],
+    ['Bitter Moon', 1992, 'fr'], ['Sex, Lies, and Videotape', 1989, 'en'],
+    ['Young Adam', 2003, 'en'], ['Nine Songs', 2004, 'en'],
+    ['The Brown Bunny', 2003, 'en'], ['Ken Park', 2002, 'en'],
+    ['Q', 2011, 'fr'], ['Jeune et jolie', 2013, 'fr'],
+    ['Une nouvelle amie', 2014, 'fr'], ['L\'inconnu du lac', 2013, 'fr'],
+    ['Tangerine', 2015, 'en'], ['The Diary of a Teenage Girl', 2015, 'en'],
+    ['Blue Is the Warmest Colour', 2013, 'fr'], ['Nymphomaniac: Vol. I', 2013, 'en'],
+    ['Nymphomaniac: Vol. II', 2013, 'en'], ['Love', 2015, 'fr'],
+    ['Mektoub, My Love: Canto Uno', 2017, 'fr'], ['Divino Amor', 2019, 'pt'],
+    ['Passages', 2023, 'en'], ['Poor Things', 2023, 'en'],
+    ['Anora', 2024, 'en'], ['Queer', 2024, 'en']
+  ]);
+
 // Clássicos que a busca do TMDB não retorna (flag adult some da busca
 // mesmo com include_adult): resolvidos pelo ID do IMDb via /find.
 const EXPLICIT_IMDB_CLASSICS = [
@@ -2128,7 +2490,7 @@ const EXPLICIT_IMDB_CLASSICS = [
 let explicitScenesPoolCache = null;
 const EXPLICIT_SCENES_POOL_TTL = 6 * 60 * 60 * 1000;
 
-async function resolveExplicitScenesClassics(key, fetchImpl, list = EXPLICIT_SCENES_CLASSICS) {
+async function resolveExplicitScenesClassics(key, fetchImpl, list = EXPLICIT_SCENES_FILTERED) {
   // Bloco progressivo de clássicos; teto global de upstream segura a rajada.
   const found = [];
   for (let i = 0; i < list.length; i += 24) {
@@ -2171,47 +2533,31 @@ async function resolveExplicitScenesClassics(key, fetchImpl, list = EXPLICIT_SCE
   return found.filter(Boolean).sort((a, b) => (b.vote_count || 0) - (a.vote_count || 0) || a.id - b.id);
 }
 
-function isExplicitScenes(detail, item, explicitIds, visualIds, eroticIds, excludedIds) {
+function isExplicitScenes(detail, item, hard, excludedIds) {
+  if (EROTIC_MAINSTREAM_EXCLUDE.has(eroticTitleKey(detail, item))) return false;
   if (item?._explicitCurated) return true;
   const titleText = `${detail?.title || item?.title || ''}`.toLowerCase();
   const year = Number((item?.release_date || detail?.release_date || '0').slice(0, 4));
   if (titleText === 'kids' && year === 1995) return false;
-  const keywords = detail?.keywords?.keywords || detail?.keywords?.results || [];
-  const kwIds = new Set(keywords.map(k => k.id));
+  const ids = detailKeywordIds(detail);
   // Sexploitation/softcore/pornô genérico já tem fileira própria.
-  if ([...excludedIds].some(id => kwIds.has(id))) return false;
+  if (ids.some(id => excludedIds.has(id))) return false;
   const genres = (detail?.genres || []).map(g => g.id);
   const genreIds = genres.length ? genres : (item?.genre_ids || []);
-  // Comédia erótica e terror erótico sem curadoria diluiriam o conceito.
   if (genreIds.includes(35) || genreIds.includes(27) || genreIds.includes(16)
     || genreIds.includes(10751) || genreIds.includes(99)) return false;
-  if (detail?.runtime && detail.runtime < 70) return false;
+  if (detail?.runtime && detail.runtime < 60) return false;
   const votes = Number(detail?.vote_count ?? item?.vote_count) || 0;
-  const average = Number(detail?.vote_average ?? item?.vote_average) || 0;
-  if (average && average < 5.5) return false;
-  const adultCerts = { US: ['NC-17', 'X'], GB: ['R18'], IT: ['VM18'], ES: ['X'] };
-  const hasAdultCert = (detail?.release_dates?.results || []).some(entry =>
-    (adultCerts[entry.iso_3166_1] || []).some(cert =>
-      (entry.release_dates || []).some(release => release.certification === cert)));
-  const hasExplicitKw = [...explicitIds].some(id => kwIds.has(id));
-  const hasVisualKw = [...visualIds].some(id => kwIds.has(id));
-  const hasEroticKw = [...eroticIds].some(id => kwIds.has(id));
+  const hasExplicitKw = ids.some(id => hard.explicitIds.has(id));
+  const visual = ids.filter(id => hard.visualIds.has(id)).length;
   const isAdult = item?.adult === true || detail?.adult === true;
-  const dramaRomance = genreIds.includes(18) || genreIds.includes(10749);
-  const sexualSignal = hasExplicitKw || hasVisualKw || hasEroticKw;
-  // Palavra-chave de sexo não simulado/explícito: mainstream sem flag
-  // adult passa com público; com flag adult exige público maior, para
-  // pornô obscuro mal etiquetado não entrar pela palavra-chave.
-  if (hasExplicitKw && !isAdult && votes >= 30) return true;
-  if (hasExplicitKw && isAdult && votes >= 300 && average >= 6) return true;
-  // NC-17/X/R18/VM18 só com sinal sexual: certificação adulta por
-  // violência não é cena explícita.
-  if (hasAdultCert && sexualSignal && votes >= 50) return true;
-  // Mainstream/autoral conhecido: visual explícito + tema erótico + votos.
-  if (hasVisualKw && hasEroticKw && votes >= 300 && average >= 6
-    && (dramaRomance || genreIds.includes(53) || genreIds.includes(80))) return true;
-  // Flag adult em drama/romance bem votado e bem avaliado: autoral obscuro.
-  if (isAdult && dramaRomance && (hasVisualKw || hasEroticKw) && votes >= 200 && average >= 6) return true;
+  // Só cena explícita de verdade: palavra-chave de sexo não simulado/
+  // explícito/gráfico, ou certificação adulta máxima com dois sinais
+  // visuais. Visual + tema erótico (o caminho antigo) era o vazamento
+  // do mainstream com cena de sexo comum.
+  if (hasExplicitKw && !isAdult && votes >= 20) return true;
+  if (hasExplicitKw && isAdult && votes >= 100) return true;
+  if (hasMaxAdultCert(detail) && visual >= 2 && votes >= 30) return true;
   return false;
 }
 
@@ -2233,7 +2579,7 @@ async function collectExplicitScenesPool(key, origin, fetchImpl) {
     return explicitScenesPoolCache;
   }
   const imdbPromise = resolveExplicitImdbClassics(key, fetchImpl);
-  const firstClassics = resolveExplicitScenesClassics(key, fetchImpl, EXPLICIT_SCENES_CLASSICS.slice(0, 24));
+  const firstClassics = resolveExplicitScenesClassics(key, fetchImpl, EXPLICIT_SCENES_FILTERED.slice(0, 24));
   const [explicit, visual, erotic, excluded] = await Promise.all([
     resolveKeywords('explicit-scenes-explicit',
       ['unsimulated sex', 'explicit sex', 'real sex', 'hardcore sex', 'explicit sex scene',
@@ -2258,6 +2604,7 @@ async function collectExplicitScenesPool(key, origin, fetchImpl) {
   const visualIds = new Set(visual.filter(id => !explicitIds.has(id)));
   const eroticIds = new Set(erotic);
   const excludedIds = new Set(excluded);
+  const hard = await resolveHardEroticKeywords(key, fetchImpl);
   const explicitKw = [...explicitIds].join('|');
   const visualKw = [...visualIds].join('|');
   const eroticKw = [...eroticIds].join('|');
@@ -2270,7 +2617,8 @@ async function collectExplicitScenesPool(key, origin, fetchImpl) {
   const sources = [];
   const addSource = params => sources.push(params);
   if (explicitKw) {
-    addSource({ ...base, with_keywords: explicitKw, sort_by: 'popularity.desc', pages: 20 });
+    addSource({ ...base, with_keywords: explicitKw, sort_by: 'vote_count.desc', pages: 30 });
+    addSource({ ...base, with_keywords: explicitKw, sort_by: 'popularity.desc', pages: 25 });
     addSource({ ...base, with_keywords: explicitKw, sort_by: 'vote_average.desc', 'vote_count.gte': '10', pages: 10 });
     addSource({ ...base, with_keywords: explicitKw, sort_by: 'primary_release_date.asc', pages: 15 });
     addSource({ ...base, with_keywords: explicitKw, sort_by: 'primary_release_date.desc', pages: 15 });
@@ -2299,29 +2647,13 @@ async function collectExplicitScenesPool(key, origin, fetchImpl) {
     addSource({ ...certBase, sort_by: 'primary_release_date.asc', pages: 10 });
     addSource({ ...certBase, sort_by: 'vote_average.desc', 'vote_count.gte': '10', pages: 5 });
   }
-  if (eroticKw) {
-    // Drama/romance erótico bem votado: o gate separa cena explícita de leve.
-    addSource({ ...base, with_keywords: eroticKw, with_genres: '18|10749',
-      'vote_count.gte': '100', sort_by: 'popularity.desc', pages: 15 });
-    addSource({ ...base, with_keywords: eroticKw, with_genres: '18|10749',
-      'vote_count.gte': '100', sort_by: 'vote_average.desc', pages: 10 });
-    addSource({ ...base, with_keywords: eroticKw, with_genres: '18|10749',
-      'vote_count.gte': '30', sort_by: 'primary_release_date.asc', pages: 10 });
-  }
-  if (visualKw && eroticKw) {
-    addSource({ ...base, with_keywords: `${visualKw},${eroticKw}`, with_genres: '18|10749',
-      'vote_count.gte': '50', sort_by: 'popularity.desc', pages: 10 });
-    addSource({ ...base, with_keywords: `${visualKw},${eroticKw}`,
-      'vote_count.gte': '300', sort_by: 'popularity.desc', pages: 15 });
-    addSource({ ...base, with_keywords: `${visualKw},${eroticKw}`,
-      'vote_count.gte': '300', sort_by: 'vote_average.desc', pages: 10 });
-  }
   const requests = [];
   sources.forEach((source, sourceIndex) => {
     const { pages, ...params } = source;
     for (let page = 1; page <= pages; page++) requests.push({ params, sourceIndex, page });
   });
   const state = makeProgressiveState({
+    hard,
     explicitIds,
     visualIds,
     eroticIds,
@@ -2336,7 +2668,7 @@ async function collectExplicitScenesPool(key, origin, fetchImpl) {
     }
   });
   state.requests = sortProgressiveRequests(requests);
-  state.classicsChunks = classicsChunkFns(EXPLICIT_SCENES_CLASSICS, 24,
+  state.classicsChunks = classicsChunkFns(EXPLICIT_SCENES_FILTERED, 24,
     slice => resolveExplicitScenesClassics(key, fetchImpl, slice), firstClassics);
   // Clássicos via IMDb entram como metas garantidas no início (com DUB
   // quando o detalhe responde; direto do /find quando não).
@@ -2366,7 +2698,7 @@ async function getExplicitScenesCatalog(skip, key, origin, fetchImpl) {
   const state = await collectExplicitScenesPool(key, origin, fetchImpl);
   return progressivePage(state, skip,
     chunk => buildMetas('movie', chunk, key, origin, fetchImpl, '18', undefined,
-      (detail, item) => isExplicitScenes(detail, item, state.explicitIds, state.visualIds, state.eroticIds, state.excludedIds)).then(forceAdultBadge),
+      (detail, item) => isExplicitScenes(detail, item, state.hard, state.excludedIds)).then(forceAdultBadge),
     key, fetchImpl);
 }
 
@@ -2413,12 +2745,11 @@ function hasAdultCert(detail) {
       (entry.release_dates || []).some(release => release.certification === cert)));
 }
 
-function nicheEroticSignal(detail, item, state, allowMedium = true) {
-  if (item?._nicheCurated || item?.adult === true || detail?.adult === true) return true;
-  const ids = nicheKeywordIds(detail);
-  if (ids.some(id => state.strongIds.has(id) || state.visualIds.has(id))) return true;
-  if (allowMedium && ids.some(id => state.mediumIds.has(id))) return true;
-  return hasAdultCert(detail);
+function nicheEroticSignal(detail, item, state) {
+  if (EROTIC_MAINSTREAM_EXCLUDE.has(eroticTitleKey(detail, item))) return false;
+  if (item?._nicheCurated) return true;
+  // Mesmo gate duro das outras fileiras: tema/medium sozinho não passa.
+  return hardEroticSignal(detail, item, state.hard);
 }
 
 const nichePoolCaches = new Map();
@@ -2426,7 +2757,9 @@ const nichePoolCaches = new Map();
 async function collectNichePool(config, key, fetchImpl) {
   const cached = nichePoolCaches.get(config.id);
   if (cached && Date.now() - cached.at < 6 * 60 * 60 * 1000) return cached;
-  const firstClassics = resolveNicheClassics(key, fetchImpl, config.classics.slice(0, 24));
+  const classics = config.classics.filter(([title]) =>
+    !(config.excludeTitles || new Set()).has(title));
+  const firstClassics = resolveNicheClassics(key, fetchImpl, classics.slice(0, 24));
   const [strong, visual, medium, theme] = await Promise.all([
     resolveKeywords('niche-strong', NICHE_STRONG_KW, key, fetchImpl),
     resolveKeywords('niche-visual', NICHE_VISUAL_KW, key, fetchImpl),
@@ -2447,7 +2780,9 @@ async function collectNichePool(config, key, fetchImpl) {
     const { pages, ...params } = source;
     for (let page = 1; page <= pages; page++) requests.push({ params, sourceIndex, page });
   });
+  const hard = await resolveHardEroticKeywords(key, fetchImpl);
   const state = makeProgressiveState({
+    hard,
     strongIds: new Set(strong), visualIds: new Set(visual),
     mediumIds: new Set(medium), themeIds: new Set(theme),
     isPriority: item => item.adult === true || Boolean(item._nicheCurated),
@@ -2459,7 +2794,7 @@ async function collectNichePool(config, key, fetchImpl) {
     }
   });
   state.requests = sortProgressiveRequests(requests);
-  state.classicsChunks = classicsChunkFns(config.classics, 24,
+  state.classicsChunks = classicsChunkFns(classics, 24,
     slice => resolveNicheClassics(key, fetchImpl, slice), firstClassics);
   nichePoolCaches.set(config.id, state);
   return state;
@@ -2477,6 +2812,7 @@ function nicheGroupSources(add, base, ids, variants) {
   if (!ids.length) return;
   const kw = ids.join('|');
   for (const [extra, popPages, ascPages, votePages] of variants) {
+    add({ ...base, ...extra, with_keywords: kw, sort_by: 'vote_count.desc' }, popPages);
     add({ ...base, ...extra, with_keywords: kw, sort_by: 'popularity.desc' }, popPages);
     if (ascPages) add({ ...base, ...extra, with_keywords: kw, sort_by: 'primary_release_date.asc' }, ascPages);
     if (votePages) add({ ...base, ...extra, with_keywords: kw, sort_by: 'vote_average.desc', 'vote_count.gte': '3' }, votePages);
@@ -2514,26 +2850,55 @@ const EUROPEAN_EROTIC_CLASSICS = [
 
 const EUROPEAN_EROTIC_CONFIG = {
   id: 'european-erotic',
-  classics: EUROPEAN_EROTIC_CLASSICS,
-  itemFilter: item => ['it', 'fr', 'es'].includes(item.original_language),
+  classics: EUROPEAN_EROTIC_CLASSICS.concat([
+    ['Schulmädchen-Report: Was Eltern nicht für möglich halten', 1970, 'de'],
+    ['Hausfrauen-Report', 1971, 'de'], ['Liebesgrüße aus der Lederhose', 1973, 'de'],
+    ['Graf Porno bläst zum Zapfenstreich', 1974, 'de'], ['Inga', 1968, 'sv'],
+    ['Fäbodjäntan', 1978, 'sv'], ['Molly', 1977, 'sv'],
+    ['Mazurka på sengekanten', 1970, 'da'], ['Tandlæge på sengekanten', 1971, 'da'],
+    ['Rektor på sengekanten', 1972, 'da'], ['Motorvej på sengekanten', 1972, 'da'],
+    ['Sømænd på sengekanten', 1976, 'da'], ['Hopla på sengekanten', 1976, 'da'],
+    ['Der må være en sengekant', 1975, 'da'], ['I Jomfruens tegn', 1973, 'da'],
+    ['I Tyrens tegn', 1974, 'da'], ['Blue Movie', 1971, 'nl'],
+    ['Turks fruit', 1973, 'nl'], ['Spetters', 1980, 'nl'],
+    ['De vierde man', 1983, 'nl'], ['The Duke of Burgundy', 2014, 'en'],
+    ['Knife + Heart', 2018, 'fr'], ['After Blue', 2021, 'fr'],
+    ['Elle', 2016, 'fr'], ['Raw', 2016, 'fr'], ['Titane', 2021, 'fr'],
+    ['Benedetta', 2021, 'fr'], ['Portrait de la jeune fille en feu', 2019, 'fr'],
+    ['Jeune et jolie', 2013, 'fr'], ['Q', 2011, 'fr'],
+    ['La piel que habito', 2011, 'es'], ['Diario de una ninfómana', 2008, 'es'],
+    ['Castillos de cartón', 2009, 'es'], ['Mentiras y gordas', 2009, 'es'],
+    ['Habitación en Roma', 2010, 'es'], ['La voz dormida', 2011, 'es']
+  ]),
+  excludeTitles: new Set([
+    "L'ultimo imperatore", 'La belle noiseuse', 'Mujeres al borde de un ataque de nervios',
+    'Hable con ella', 'La mala educación', 'El último tango en Madrid',
+    '¿Qué he hecho yo para merecer esto?', 'Boca a boca', 'La teta y la luna',
+    'Huevos de oro', 'Entre tinieblas', 'Laberinto de pasiones',
+    'Pepi, Luci, Bom y otras chicas del montón', 'Tenue de soirée',
+    'La femme publique', 'Novecento', 'La tragedia di un uomo ridicolo',
+    'Identificazione di una donna', 'I racconti di Canterbury'
+  ]),
+  itemFilter: item => ['it', 'fr', 'es', 'de', 'da', 'sv', 'nl', 'pl', 'cs', 'hu', 'el'].includes(item.original_language),
   gate(detail, item, state) {
-    if (item?._nicheCurated) return true;
+    if (item?._nicheCurated) return !EROTIC_MAINSTREAM_EXCLUDE.has(eroticTitleKey(detail, item));
     const origins = detail?.origin_country || [];
-    const european = origins.some(c => ['IT', 'FR', 'ES'].includes(c))
-      || ['it', 'fr', 'es'].includes(item?.original_language || detail?.original_language);
+    const european = origins.some(c => ['IT', 'FR', 'ES', 'DE', 'DK', 'SE', 'NL', 'BE', 'PL', 'CZ', 'HU', 'GR'].includes(c))
+      || ['it', 'fr', 'es', 'de', 'da', 'sv', 'nl', 'pl', 'cs', 'hu', 'el'].includes(item?.original_language || detail?.original_language);
     return european && nicheEroticSignal(detail, item, state);
   },
   buildSources({ add, base, strong, visual, medium }) {
-    const countries = ['IT', 'FR', 'ES'].map(c => [{ with_origin_country: c }, 12, 8, 5]);
-    const languages = ['it', 'fr', 'es'].map(l => [{ with_original_language: l }, 6, 4, 0]);
-    nicheGroupSources(add, base, strong, [...countries, ...languages]);
+    const countries = ['IT', 'FR', 'ES', 'DE', 'DK', 'SE', 'NL'].map(c => [{ with_origin_country: c }, 14, 8, 5]);
+    const moreCountries = ['BE', 'PL', 'CZ', 'HU', 'GR', 'AT', 'CH', 'FI', 'NO'].map(c => [{ with_origin_country: c }, 6, 4, 0]);
+    const languages = ['it', 'fr', 'es', 'de', 'da', 'sv', 'nl', 'pl', 'cs', 'hu', 'el'].map(l => [{ with_original_language: l }, 8, 4, 0]);
+    nicheGroupSources(add, base, strong, [...countries, ...moreCountries, ...languages]);
     nicheGroupSources(add, base, visual, countries);
     nicheGroupSources(add, base, medium, countries.map(([e]) => [e, 10, 6, 5]));
     for (const [from, to] of [[1960, 1979], [1980, 1999], [2000, 2026]]) {
       nicheGroupSources(add, base, [...strong, ...visual], [[{
-        with_origin_country: 'IT|FR|ES',
+        with_origin_country: 'IT|FR|ES|DE|DK|SE|NL',
         'primary_release_date.gte': `${from}-01-01`, 'primary_release_date.lte': `${to}-12-31`
-      }, 10, 6, 0]]);
+      }, 12, 6, 0]]);
     }
   }
 };
@@ -2568,29 +2933,66 @@ const AFFAIR_CLASSICS = [
 
 const AFFAIR_CONFIG = {
   id: 'affair-erotic',
-  classics: AFFAIR_CLASSICS,
-  themeKeywords: ['adultery', 'infidelity', 'extramarital affair', 'love triangle',
-    'affair', 'cheating', 'mistress', 'forbidden love', 'marital infidelity',
-    'unfaithful wife', 'unfaithful husband', 'love affair', 'secret affair',
+  classics: AFFAIR_CLASSICS.concat([
+    ['Sex, Lies, and Videotape', 1989, 'en'], ['Henry & June', 1990, 'en'],
+    ["L'Amant", 1992, 'fr'], ['Bitter Moon', 1992, 'fr'],
+    ['Young Adam', 2003, 'en'], ['Intimacy', 2001, 'en'],
+    ['Nine Songs', 2004, 'en'], ['Closer', 2004, 'en'],
+    ['Shame', 2011, 'en'], ['Nymphomaniac: Vol. I', 2013, 'en'],
+    ['Love', 2015, 'fr'], ['The Handmaiden', 2016, 'ko'],
+    ['Portrait de la jeune fille en feu', 2019, 'fr'], ['Ammonite', 2020, 'en'],
+    ['Benedetta', 2021, 'fr'], ['Fair Play', 2023, 'en'],
+    ['Deep Water', 2022, 'en'], ['Sanctuary', 2023, 'en'],
+    ['Babygirl', 2024, 'en'], ['Passages', 2023, 'en'],
+    ['Amarelo Manga', 2002, 'pt'], ['Baixio das Bestas', 2006, 'pt'],
+    ['Falsa Loura', 2007, 'pt'], ['O Cheiro do Ralo', 2006, 'pt'],
+    ['Cidade Baixa', 2005, 'pt'], ['Bruna Surfistinha', 2011, 'pt'],
+    ['Paraísos Artificiais', 2012, 'pt'], ['Praia do Futuro', 2014, 'pt'],
+    ['Tatuagem', 2013, 'pt'], ['Madame Satã', 2002, 'pt'],
+    ['Eu Te Amo', 1981, 'pt'], ['A Dama do Lotação', 1978, 'pt'],
+    ['Dona Flor e Seus Dois Maridos', 1976, 'pt'], ['Malizia', 1973, 'it'],
+    ['La chiave', 1983, 'it'], ['Amantes', 1991, 'es'],
+    ['Carne trémula', 1997, 'es'], ['Lucía y el sexo', 2001, 'es'],
+    ['Ai no korīda', 1976, 'ja'], ['Se, jie', 2007, 'zh'],
+    ['Une liaison pornographique', 1999, 'fr'], ['Partir', 2009, 'fr']
+  ]),
+  excludeTitles: new Set([
+    'The English Patient', 'Anna Karenina', 'The Painted Veil', 'Atonement',
+    'Chocolat', 'Double Indemnity', 'Notes on a Scandal', 'The Kids Are All Right',
+    'Take This Waltz', 'Jules et Jim', 'La peau douce', 'Belle de jour',
+    'Les choses de la vie', 'La femme infidèle', 'Une histoire simple',
+    'La femme d\'à côté', 'Vivement dimanche!', 'Merci pour le chocolat',
+    'Swimming Pool', 'In the Mood for Love', '2046', 'Haru',
+    'Shall We Dance?', 'Io ballo da sola', 'Eu Sei que Vou Te Amar',
+    'Romance', 'The Affair', 'Madame Bovary', 'We Don\'t Live Here Anymore',
+    'The Door in the Floor', 'Little Children', 'Match Point'
+  ]),
+  themeKeywords: ['adultery', 'infidelity', 'extramarital affair',
+    'cheating', 'mistress', 'marital infidelity',
+    'unfaithful wife', 'unfaithful husband', 'secret affair',
     'adulterous', 'cuckold', 'ménage à trois', 'threesome'],
   gate(detail, item, state) {
-    if (item?._nicheCurated) return true;
+    if (item?._nicheCurated) return !EROTIC_MAINSTREAM_EXCLUDE.has(eroticTitleKey(detail, item));
     const ids = nicheKeywordIds(detail);
     const themed = ids.some(id => state.themeIds.has(id));
+    // Adultério + sinal erótico DURO: drama de traição sem sexo fora.
     return themed && nicheEroticSignal(detail, item, state);
   },
   buildSources({ add, base, strong, visual, medium, theme }) {
-    nicheGroupSources(add, base, theme, [[{}, 20, 10, 8]]);
+    nicheGroupSources(add, base, theme, [[{}, 25, 12, 8]]);
     for (const genre of [18, 10749, 53]) {
-      nicheGroupSources(add, base, theme, [[{ with_genres: String(genre) }, 12, 6, 5]]);
+      nicheGroupSources(add, base, theme, [[{ with_genres: String(genre) }, 15, 8, 5]]);
     }
     for (const [from, to] of [[1950, 1979], [1980, 1999], [2000, 2026]]) {
       nicheGroupSources(add, base, theme, [[{
         'primary_release_date.gte': `${from}-01-01`, 'primary_release_date.lte': `${to}-12-31`
-      }, 10, 6, 0]]);
+      }, 12, 6, 0]]);
     }
-    // Fontes eróticas amplas: o gate exige a palavra-chave do tema.
-    nicheGroupSources(add, base, [...strong, ...visual], [[{}, 10, 5, 0]]);
+    const countries = ['US', 'FR', 'IT', 'ES', 'BR', 'GB', 'DE', 'JP', 'KR', 'MX'];
+    for (const country of countries) {
+      nicheGroupSources(add, base, theme, [[{ with_origin_country: country }, 6, 3, 0]]);
+    }
+    nicheGroupSources(add, base, [...strong, ...visual], [[{}, 12, 6, 0]]);
     nicheGroupSources(add, base, medium, [[{}, 10, 5, 5]]);
   }
 };
@@ -2649,28 +3051,81 @@ const CONTROVERSIAL_SEX_CLASSICS = [
 
 const CONTROVERSIAL_SEX_CONFIG = {
   id: 'controversial-sex',
-  classics: CONTROVERSIAL_SEX_CLASSICS,
+  classics: CONTROVERSIAL_SEX_CLASSICS.concat([
+    ['The Devils', 1971, 'en'], ['WR: Misterije organizma', 1971, 'sr'],
+    ['Sweet Movie', 1974, 'en'], ['Ai no bōrei', 1978, 'ja'],
+    ['Maîtresse', 1976, 'fr'], ['The Image', 1975, 'fr'],
+    ['Opening of Misty Beethoven', 1976, 'en'], ['Insatiable', 1980, 'en'],
+    ['Debbie Does Dallas', 1978, 'en'], ['Behind the Green Door', 1972, 'en'],
+    ['Deep Throat', 1972, 'en'], ['The Devil in Miss Jones', 1973, 'en'],
+    ['Visitor Q', 2001, 'ja'], ['Moebius', 2013, 'ko'],
+    ['The Handmaiden', 2016, 'ko'], ['Elle', 2016, 'fr'],
+    ['Raw', 2016, 'fr'], ['Titane', 2021, 'fr'], ['Benedetta', 2021, 'fr'],
+    ['Knife + Heart', 2018, 'fr'], ['After Blue', 2021, 'fr'],
+    ['X', 2022, 'en'], ['Pearl', 2022, 'en'],
+    ['Love Lies Bleeding', 2024, 'en'], ['Challengers', 2024, 'en'],
+    ['The Love Witch', 2016, 'en'], ['The Duke of Burgundy', 2014, 'en'],
+    ['Viva', 2015, 'en'], ['Q', 2011, 'fr'], ['Jeune et jolie', 2013, 'fr'],
+    ['Blue Is the Warmest Colour', 2013, 'fr'], ['Nymphomaniac: Vol. I', 2013, 'en'],
+    ['Nymphomaniac: Vol. II', 2013, 'en'], ['Love', 2015, 'fr'],
+    ['Mektoub, My Love: Intermezzo', 2019, 'fr'], ['Blonde', 2022, 'en'],
+    ['Poor Things', 2023, 'en'], ['Saltburn', 2023, 'en'],
+    ['Babygirl', 2024, 'en'], ['Anora', 2024, 'en'],
+    ['A Serbian Film', 2010, 'sr'], ['Ken Park', 2002, 'en'],
+    ['9 Songs', 2004, 'en'], ['Shortbus', 2006, 'en'],
+    ['Destricted', 2006, 'en'], ['Antichrist', 2009, 'en'],
+    ['Crash', 1996, 'en'], ['Kids', 1995, 'en'], ['Showgirls', 1995, 'en'],
+    ['Lolita', 1997, 'en'], ['Lolita', 1962, 'en'],
+    ['Eyes Wide Shut', 1999, 'en'], ['Fifty Shades of Grey', 2015, 'en']
+  ]),
+  excludeTitles: new Set([
+    'Straw Dogs', 'Deliverance', 'The Exorcist', 'Hairspray', 'Fight Club',
+    'American Beauty', 'Man Bites Dog', 'Martyrs', 'À l\'intérieur',
+    'Frontière(s)', 'Haute Tension', 'Sheitan', 'Trouble Every Day',
+    'Dans ma peau', 'Tetsuo: The Iron Man', 'Audition', 'Ichi the Killer',
+    'Oldboy', 'Pieta', 'Mother!', 'The Last Temptation of Christ',
+    'Je vous salue, Marie', 'Viridiana', 'Medea', 'Todo modo',
+    'Pixote, a Lei do Mais Fraco', 'The Neon Demon', 'The Substance',
+    'Henry: Portrait of a Serial Killer', 'Striptease', 'Polyester',
+    'Desperate Living', 'Female Trouble', 'Préparez vos mouchoirs',
+    'La luna', 'Cruising', 'Boxing Helena', 'Bad Lieutenant',
+    'I racconti di Canterbury', 'Il fiore delle Mille e una notte',
+    'Pepi, Luci, Bom y otras chicas del montón', 'Laberinto de pasiones',
+    'Entre tinieblas', 'Huevos de oro', 'Hable con ella',
+    'Eu Sei que Vou Te Amar', 'O Cheiro do Ralo', 'Falsa Loura',
+    'Blow-Up', 'Midnight Cowboy', 'A Clockwork Orange', 'Belle de jour',
+    'Teorema', 'Porcile', 'Il Decameron'
+  ]),
   themeKeywords: ['banned film', 'censorship', 'controversial', 'scandal',
-    'obscenity', 'video nasty', 'cult film', 'transgressive', 'provocative'],
+    'obscenity'],
   gate(detail, item, state) {
-    if (item?._nicheCurated) return true;
+    if (item?._nicheCurated) return !EROTIC_MAINSTREAM_EXCLUDE.has(eroticTitleKey(detail, item));
     const ids = nicheKeywordIds(detail);
     const themed = ids.some(id => state.themeIds.has(id));
-    if (themed && nicheEroticSignal(detail, item, state, false)) return true;
-    // Certificação adulta máxima + sinal forte também é polêmica de sexo.
-    return hasAdultCert(detail) && nicheEroticSignal(detail, item, state, false);
+    // Polêmica DE SEXO: controvérsia/banimento/censura + sinal erótico
+    // duro, ou certificação adulta máxima + sinal duro. Terror extremo
+    // e polêmica sem sexo ficam fora.
+    if (themed && nicheEroticSignal(detail, item, state)) return true;
+    return hasMaxAdultCert(detail) && nicheEroticSignal(detail, item, state);
   },
   buildSources({ add, base, strong, visual, theme }) {
-    nicheGroupSources(add, base, theme, [[{}, 15, 8, 5]]);
-    nicheGroupSources(add, base, [...strong, ...visual], [[{}, 15, 8, 5]]);
-    for (const [country, cert] of [['US', 'NC-17'], ['US', 'X'], ['GB', 'R18'], ['IT', 'VM18'], ['ES', 'X']]) {
+    nicheGroupSources(add, base, theme, [[{}, 20, 10, 5]]);
+    nicheGroupSources(add, base, [...strong, ...visual], [[{}, 20, 10, 5]]);
+    for (const [country, cert] of [['US', 'NC-17'], ['US', 'X'], ['GB', 'R18'], ['IT', 'VM18'], ['ES', 'X'], ['FR', '18']]) {
       nicheGroupSources(add, base, [...strong, ...visual],
-        [[{ certification_country: country, certification: cert }, 5, 3, 0]]);
+        [[{ certification_country: country, certification: cert }, 8, 4, 0]]);
     }
     for (const [from, to] of [[1960, 1979], [1980, 1999], [2000, 2026]]) {
       nicheGroupSources(add, base, [...strong, ...visual], [[{
         'primary_release_date.gte': `${from}-01-01`, 'primary_release_date.lte': `${to}-12-31`
-      }, 10, 6, 0]]);
+      }, 12, 6, 0]]);
+      nicheGroupSources(add, base, theme, [[{
+        'primary_release_date.gte': `${from}-01-01`, 'primary_release_date.lte': `${to}-12-31`
+      }, 10, 5, 0]]);
+    }
+    const countries = ['US', 'FR', 'IT', 'ES', 'BR', 'GB', 'DE', 'JP', 'KR', 'DK', 'SE', 'NL'];
+    for (const country of countries) {
+      nicheGroupSources(add, base, [...strong, ...visual], [[{ with_origin_country: country }, 6, 3, 0]]);
     }
   }
 };
@@ -3957,16 +4412,16 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch,
   if (catalogId === 'classificacao-novelas-estrangeiras-dubladas') return getForeignSoaps(skip, key, origin, fetchImpl);
   if (SAGAS[catalogId]) return getSaga(SAGAS[catalogId], key, origin, fetchImpl);
   if (catalogId === 'classificacao-malhacao-anos') return getMalhacao(skip, key, origin, fetchImpl);
-  const isErotic = catalogId === 'classificacao-eroticos-18-v3' || catalogId === 'classificacao-eroticas-18-v3';
+  const isErotic = catalogId === 'classificacao-eroticos-18-v4' || catalogId === 'classificacao-eroticas-18-v4';
   if (isErotic) return getEroticCatalog(type, skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-pornochanchadas-erotic-18-v5') return getPornochanchadaCatalog(skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v11') return getIntlSexComedyCatalog(skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-thriller-erotico-erotic-18-v2') return getEroticThrillerCatalog(skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-vampiros-eroticos-erotic-18-v2') return getEroticVampireCatalog(skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-cenas-explicitas-erotic-18-v9') return getExplicitScenesCatalog(skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-europeu-erotic-18-v2') return getNicheCatalog(EUROPEAN_EROTIC_CONFIG, skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-amantes-erotic-18-v2') return getNicheCatalog(AFFAIR_CONFIG, skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-polemicos-erotic-18-v2') return getNicheCatalog(CONTROVERSIAL_SEX_CONFIG, skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-pornochanchadas-erotic-18-v6') return getPornochanchadaCatalog(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v12') return getIntlSexComedyCatalog(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-thriller-erotico-erotic-18-v3') return getEroticThrillerCatalog(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-vampiros-eroticos-erotic-18-v3') return getEroticVampireCatalog(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-cenas-explicitas-erotic-18-v10') return getExplicitScenesCatalog(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-europeu-erotic-18-v3') return getNicheCatalog(EUROPEAN_EROTIC_CONFIG, skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-amantes-erotic-18-v3') return getNicheCatalog(AFFAIR_CONFIG, skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-polemicos-erotic-18-v3') return getNicheCatalog(CONTROVERSIAL_SEX_CONFIG, skip, key, origin, fetchImpl);
   const isDubbed = catalogId === 'classificacao-dublado-ptbr';
   const isBrazilian = catalogId === 'classificacao-cinema-brasileiro';
   const isNostalgia = catalogId === 'classificacao-nostalgia-80-90';
