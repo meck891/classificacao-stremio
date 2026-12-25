@@ -119,7 +119,7 @@ test('manifesto, rotas e erro de configuração via HTTP', async () => {
   try {
     const man = await (await fetch(`${base}/manifest.json`)).json();
     assert.equal(man.id, manifest.id);
-    assert.equal(man.version, '4.46.1');
+    assert.equal(man.version, '4.46.2');
     assert.equal(man.catalogs.length, 49);
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-cabe-no-tempo'));
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-dublado-familia-12-v3'));
@@ -672,8 +672,8 @@ test('Sessão da Tarde/Cinema em Casa reorganizados e domínio público com gate
   assert.ok(handler.curatedCounts.dominioPublico > 300);
   assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-sessao-da-tarde-v2'));
   assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-cinema-em-casa-v4'));
-  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-dominio-publico-pluto-youtube'));
-  assert.ok(handler.manifestPublic.catalogs.some(c => c.id === 'classificacao-dominio-publico-pluto-youtube'));
+  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-dominio-publico-pluto-youtube-v2'));
+  assert.ok(handler.manifestPublic.catalogs.some(c => c.id === 'classificacao-dominio-publico-pluto-youtube-v2'));
   // YouTube só aluguel/compra não é grátis; Pluto flatrate e YouTube ads são.
   assert.deepEqual(handler.freePlutoYoutubeBR({ 'watch/providers': { results: { BR: { rent: [{ provider_name: 'YouTube' }] } } } }), []);
   assert.deepEqual(handler.freePlutoYoutubeBR({ 'watch/providers': { results: { BR: { flatrate: [{ provider_name: 'Pluto TV' }], ads: [{ provider_name: 'YouTube' }] } } } }), ['Pluto TV', 'YouTube']);
@@ -682,7 +682,7 @@ test('Sessão da Tarde/Cinema em Casa reorganizados e domínio público com gate
     '/movie/700': { external_ids: { imdb_id: 'tt0032599' }, release_dates: { results: [{ iso_3166_1: 'BR', release_dates: [{ certification: 'L' }] }] },
       'watch/providers': { results: { BR: { flatrate: [{ provider_name: 'Pluto TV' }] } } } }
   };
-  const metas = await getCatalog('movie', 'classificacao-dominio-publico-pluto-youtube', 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
+  const metas = await getCatalog('movie', 'classificacao-dominio-publico-pluto-youtube-v2', 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
   assert.equal(metas.length, 1);
   assert.match(metas[0].description, /Domínio público — grátis no Brasil: Pluto TV/);
 });

@@ -115,7 +115,7 @@ const SAGAS = {
 // 12h; os ids antigos seguem respondendo como alias.
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.46.1',
+  version: '4.46.2',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -171,7 +171,7 @@ const manifest = {
     { type: 'movie', id: 'classificacao-classicos-80-v2', name: 'Filmes · Clássicos Anos 80', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-classicos-90-v2', name: 'Filmes · Clássicos Anos 90', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-classicos-2000-v2', name: 'Filmes · Clássicos Anos 2000', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-dominio-publico-pluto-youtube', name: 'Filmes · Domínio Público no Pluto TV/YouTube', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-dominio-publico-pluto-youtube-v2', name: 'Filmes · Domínio Público no Pluto TV/YouTube', extra: [{ name: 'skip' }] },
   ],
   logo: 'https://classificacao-stremio.vercel.app/logo.svg',
   background: 'https://classificacao-stremio.vercel.app/logo.svg',
@@ -4206,7 +4206,7 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch,
   if (catalogId === 'classificacao-colecoes-v3' || catalogId === 'classificacao-colecoes-v2' || catalogId === 'classificacao-colecoes') return getCollections(skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-generos-v4' || catalogId === 'classificacao-generos-v3' || catalogId === 'classificacao-generos-v2') return getGenres(skip, key, origin, fetchImpl);
   if (PINNED_CATALOGS[catalogId]) return getPinned(catalogId, skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-dominio-publico-pluto-youtube') return getPublicDomain(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-dominio-publico-pluto-youtube-v2') return getPublicDomain(skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-novelas-estrangeiras-dubladas') return getForeignSoaps(skip, key, origin, fetchImpl);
   if (SAGAS[catalogId]) return getSaga(SAGAS[catalogId], key, origin, fetchImpl);
   if (catalogId === 'classificacao-malhacao-anos') return getMalhacao(skip, key, origin, fetchImpl);
