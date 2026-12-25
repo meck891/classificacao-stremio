@@ -115,7 +115,7 @@ const SAGAS = {
 // 12h; os ids antigos seguem respondendo como alias.
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.47.0',
+  version: '4.47.1',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -136,16 +136,16 @@ const manifest = {
     // clássicos/internacionais e o mais nichado por último.
     // Ids com "erotic" de propósito, para o filtro do manifesto
     // público e o 404 público excluírem as fileiras privadas.
-    { type: 'movie', id: 'classificacao-eroticos-18-v4', name: 'Filmes · Eróticos 18+ (BR)', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-cenas-explicitas-erotic-18-v10', name: 'Filmes · Cenas Explícitas 18+', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-thriller-erotico-erotic-18-v3', name: 'Filmes · Thriller Erótico 18+', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-polemicos-erotic-18-v3', name: 'Filmes · Polêmicos de Sexo 18+', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-amantes-erotic-18-v3', name: 'Filmes · Amantes e Infidelidade 18+', extra: [{ name: 'skip' }] },
-    { type: 'series', id: 'classificacao-eroticas-18-v4', name: 'Séries · Eróticas 18+ (BR)', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-comedia-erotica-internacional-erotic-18-v12', name: 'Filmes · Sexploitation Internacional 18+', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-europeu-erotic-18-v3', name: 'Filmes · Cinema Erótico Europeu 18+', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-pornochanchadas-erotic-18-v6', name: 'Filmes · Pornochanchadas 18+ (BR)', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-vampiros-eroticos-erotic-18-v3', name: 'Filmes · Vampiros Eróticos 18+', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-eroticos-18-v5', name: 'Filmes · Eróticos 18+ (BR)', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-cenas-explicitas-erotic-18-v11', name: 'Filmes · Cenas Explícitas 18+', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-thriller-erotico-erotic-18-v4', name: 'Filmes · Thriller Erótico 18+', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-polemicos-erotic-18-v4', name: 'Filmes · Polêmicos de Sexo 18+', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-amantes-erotic-18-v4', name: 'Filmes · Amantes e Infidelidade 18+', extra: [{ name: 'skip' }] },
+    { type: 'series', id: 'classificacao-eroticas-18-v5', name: 'Séries · Eróticas 18+ (BR)', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-comedia-erotica-internacional-erotic-18-v13', name: 'Filmes · Sexploitation Internacional 18+', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-europeu-erotic-18-v4', name: 'Filmes · Cinema Erótico Europeu 18+', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-pornochanchadas-erotic-18-v7', name: 'Filmes · Pornochanchadas 18+ (BR)', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-vampiros-eroticos-erotic-18-v4', name: 'Filmes · Vampiros Eróticos 18+', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-ptbr', name: 'Filmes · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-dublado-ptbr', name: 'Séries · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-familia-12-v3', name: 'Filmes · Dublado para Família (até 12 anos)', extra: [{ name: 'skip' }] },
@@ -789,7 +789,11 @@ const EROTIC_MAINSTREAM_EXCLUDE = new Set([
   'fright night', 'near dark', 'let the right one in', 'only lovers left alive',
   'byzantium', 'a girl walks home alone at night', 'sinners', 'abigail',
   'renfield', 'morbius', 'dracula untold', 'hotel transylvania',
-  'what we do in the shadows', 'daybreakers', 'cronos'
+  'what we do in the shadows', 'daybreakers', 'cronos',
+  'it follows', 'hostel', 'sin city', 'hollow man', 'wild at heart',
+  'angel heart', 'road house', 'the human centipede 2 (full sequence)',
+  '8mm', 'secretary', 'nymphomaniac: vol. i', 'nymphomaniac: vol. ii',
+  'la pianiste'
 ]);
 
 function eroticTitleKey(detail, item) {
@@ -1479,14 +1483,17 @@ function isPornochanchada(detail, item, state) {
   const ids = detailKeywordIds(detail);
   const pornoKw = ids.some(id => state.pornoIds.has(id));
   if (!genreIds.includes(35) && !pornoKw) return false;
-  if (pornoKw && hardEroticSignal(detail, item, state.hard)) return true;
+  if (pornoKw) return true;
   if (hardEroticSignal(detail, item, state.hard)) return true;
   const certBR = (detail?.release_dates?.results || []).some(entry =>
     entry.iso_3166_1 === 'BR' && (entry.release_dates || [])
       .some(release => String(release.certification).startsWith('18')));
   const visual = ids.filter(id => state.hard.visualIds.has(id)).length;
   const medium = ids.filter(id => state.hard.mediumIds.has(id)).length;
-  return certBR && (visual >= 1 || medium >= 1);
+  // Comédia brasileira da época com qualquer sinal erótico ou faixa
+  // 18: o cadastro TMDB de pornochanchada obscura é pobre de keywords,
+  // exigir dois sinais encolhia a fileira para menos de 100.
+  return genreIds.includes(35) && (certBR || visual >= 1 || medium >= 1);
 }
 
 async function getPornochanchadaCatalog(skip, key, origin, fetchImpl) {
@@ -1648,11 +1655,17 @@ function isExplicitIntl(detail, item, hard, genreIds) {
   if (item?._intlCurated) return true;
   const ids = detailKeywordIds(detail);
   const hasGenreKw = ids.some(id => genreIds.has(id));
-  // Mainstream muito votado sem palavra-chave do gênero não é
-  // sexploitation, mesmo com nudez/striptease (Um Drink no Inferno).
   const votes = Number(detail?.vote_count ?? item?.vote_count) || 0;
   if (votes > 2500 && item?.adult !== true && detail?.adult !== true && !hasGenreKw) return false;
-  return hardEroticSignal(detail, item, hard, genreIds);
+  // Sexploitation de verdade: flag adult, palavra-chave do gênero, ou
+  // clássico da época (<=1999) com dois sinais visuais. Explícito
+  // autoral moderno (Ninfomaníaca, Secretária, 8mm) não é
+  // sexploitation e tem fileira própria.
+  if (item?.adult === true || detail?.adult === true) return true;
+  if (hasGenreKw) return true;
+  const year = Number((item?.release_date || detail?.release_date || '0').slice(0, 4));
+  const visual = ids.filter(id => hard.visualIds.has(id)).length;
+  return year <= 1999 && visual >= 2;
 }
 
 async function collectIntlSexComedyPool(key, fetchImpl) {
@@ -4412,16 +4425,16 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch,
   if (catalogId === 'classificacao-novelas-estrangeiras-dubladas') return getForeignSoaps(skip, key, origin, fetchImpl);
   if (SAGAS[catalogId]) return getSaga(SAGAS[catalogId], key, origin, fetchImpl);
   if (catalogId === 'classificacao-malhacao-anos') return getMalhacao(skip, key, origin, fetchImpl);
-  const isErotic = catalogId === 'classificacao-eroticos-18-v4' || catalogId === 'classificacao-eroticas-18-v4';
+  const isErotic = catalogId === 'classificacao-eroticos-18-v5' || catalogId === 'classificacao-eroticas-18-v5';
   if (isErotic) return getEroticCatalog(type, skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-pornochanchadas-erotic-18-v6') return getPornochanchadaCatalog(skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v12') return getIntlSexComedyCatalog(skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-thriller-erotico-erotic-18-v3') return getEroticThrillerCatalog(skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-vampiros-eroticos-erotic-18-v3') return getEroticVampireCatalog(skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-cenas-explicitas-erotic-18-v10') return getExplicitScenesCatalog(skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-europeu-erotic-18-v3') return getNicheCatalog(EUROPEAN_EROTIC_CONFIG, skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-amantes-erotic-18-v3') return getNicheCatalog(AFFAIR_CONFIG, skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-polemicos-erotic-18-v3') return getNicheCatalog(CONTROVERSIAL_SEX_CONFIG, skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-pornochanchadas-erotic-18-v7') return getPornochanchadaCatalog(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v13') return getIntlSexComedyCatalog(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-thriller-erotico-erotic-18-v4') return getEroticThrillerCatalog(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-vampiros-eroticos-erotic-18-v4') return getEroticVampireCatalog(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-cenas-explicitas-erotic-18-v11') return getExplicitScenesCatalog(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-europeu-erotic-18-v4') return getNicheCatalog(EUROPEAN_EROTIC_CONFIG, skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-amantes-erotic-18-v4') return getNicheCatalog(AFFAIR_CONFIG, skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-polemicos-erotic-18-v4') return getNicheCatalog(CONTROVERSIAL_SEX_CONFIG, skip, key, origin, fetchImpl);
   const isDubbed = catalogId === 'classificacao-dublado-ptbr';
   const isBrazilian = catalogId === 'classificacao-cinema-brasileiro';
   const isNostalgia = catalogId === 'classificacao-nostalgia-80-90';
