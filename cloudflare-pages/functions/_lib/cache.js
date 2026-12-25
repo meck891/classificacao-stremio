@@ -137,6 +137,15 @@ async function handle(request, ctx) {
 
   const cache = caches.default;
   const cacheKey = new Request(url.origin + url.pathname + url.search, { method: 'GET' });
+  // Fileira removida em 2026-12-25: apaga a cópia guardada e responde 404,
+  // para o cache de catálogo (12h) não continuar servindo a fileira antiga.
+  if (url.pathname.includes('classificacao-dominio-publico-pluto-youtube')) {
+    await cache.delete(cacheKey);
+    return new Response(JSON.stringify({ error: 'Rota não encontrada' }), {
+      status: 404,
+      headers: corsHeaders(new Headers({ 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })),
+    });
+  }
   const cached = await cache.match(cacheKey);
 
   if (cached && !rule.bypass) {
