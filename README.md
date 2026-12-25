@@ -2,7 +2,7 @@
 
 Addon de catálogo e metadados para Stremio/Nuvio que mostra, no topo da
 descrição de filmes e séries, a classificação indicativa brasileira com o
-máximo de detalhe disponível em fontes legítimas, além de 39 fileiras na
+máximo de detalhe disponível em fontes legítimas, além de 38 fileiras na
 versão pública: filmes e séries por idade em fileiras separadas por faixa
 exata (Livre, 10, 12, 14, 16 e 18 anos, sem mistura), com selo
 no pôster; dublado para família (até 12 anos), filmes curtinhos que cabem
@@ -15,9 +15,7 @@ e organizadas por ano (a Malhação separada por ano dentro da Globo), e
 novelas estrangeiras dubladas, com 193 novelas mexicanas, turcas,
 coreanas e latinas famosas no Brasil; Sessão da Tarde e Cinema em Casa reorganizados em 25/12/2026, com os
 clássicos de cada programa em acervo amplo (centenas de títulos, campeões
-de reprise primeiro, sem duplicar entre as duas); e Domínio Público no
-Pluto TV/YouTube, só com títulos cuja oferta gratuita no Brasil é
-confirmada no TMDB/JustWatch (catálogo de plataforma muda);
+de reprise primeiro, sem duplicar entre as duas);
 clássicos dos anos 70, 80, 90 e 2000 em fileiras separadas por década;
 dublado PT-BR e anime dublado PT-BR (filmes e séries); cinema brasileiro, séries finalizadas e
 baseado em fatos reais (filmes e séries); uma fileira de datas especiais

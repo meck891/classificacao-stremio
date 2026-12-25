@@ -115,7 +115,7 @@ const SAGAS = {
 // 12h; os ids antigos seguem respondendo como alias.
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.46.2',
+  version: '4.46.3',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -171,7 +171,6 @@ const manifest = {
     { type: 'movie', id: 'classificacao-classicos-80-v2', name: 'Filmes · Clássicos Anos 80', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-classicos-90-v2', name: 'Filmes · Clássicos Anos 90', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-classicos-2000-v2', name: 'Filmes · Clássicos Anos 2000', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-dominio-publico-pluto-youtube-v2', name: 'Filmes · Domínio Público no Pluto TV/YouTube', extra: [{ name: 'skip' }] },
   ],
   logo: 'https://classificacao-stremio.vercel.app/logo.svg',
   background: 'https://classificacao-stremio.vercel.app/logo.svg',
@@ -3528,225 +3527,6 @@ const CINEMA_EM_CASA = [
   ["The Game Plan", 2007]
 ];
 
-// Domínio público no Pluto TV/YouTube (pedido do Gerson 2026-12-25):
-// curadoria ampla de obras em domínio público (cinema até 1930, obras
-// com prazo brasileiro de 70 anos vencido e clássicos que perderam a
-// proteção nos EUA, como A Noite dos Mortos-Vivos e Charade), MAS a
-// fileira só mostra o título se o TMDB/JustWatch confirmar hoje, no
-// Brasil, oferta gratuita no Pluto TV ou no YouTube (free/ads; Pluto
-// também conta no flatrate porque o serviço é gratuito com anúncios).
-// Aluguel/compra no YouTube NÃO entra. Catálogo de plataforma muda toda
-// semana: a descrição de cada título diz onde foi confirmado.
-// Candidatos a domínio público; o gate de disponibilidade decide.
-const DOMINIO_PUBLICO = [
-  ["His Girl Friday", 1940], ["Night of the Living Dead", 1968], ["Metropolis", 1927], ["Nosferatu", 1922],
-  ["Charade", 1963], ["Detour", 1945], ["D.O.A.", 1950], ["The Stranger", 1946],
-  ["Scarlet Street", 1945], ["Penny Serenade", 1941], ["Nothing Sacred", 1937], ["A Star Is Born", 1937],
-  ["Gulliver's Travels", 1939], ["Mr. Bug Goes to Town", 1941], ["The Little Shop of Horrors", 1960], ["Plan 9 from Outer Space", 1957],
-  ["Reefer Madness", 1936], ["Santa Claus Conquers the Martians", 1964], ["McLintock!", 1963], ["The Gold Rush", 1925],
-  ["The General", 1926], ["The Cabinet of Dr. Caligari", 1920], ["The Phantom of the Opera", 1925], ["The Lost World", 1925],
-  ["Battleship Potemkin", 1925], ["The Kid", 1921], ["Safety Last!", 1923], ["Sherlock Jr.", 1924],
-  ["The Navigator", 1924], ["Sunrise: A Song of Two Humans", 1927], ["Wings", 1927], ["The Jazz Singer", 1927],
-  ["Steamboat Bill, Jr.", 1928], ["The Cameraman", 1928], ["The Passion of Joan of Arc", 1928], ["Pandora's Box", 1929],
-  ["The Blue Angel", 1930], ["All Quiet on the Western Front", 1930], ["Animal Crackers", 1930], ["Hell's Angels", 1930],
-  ["Morocco", 1930], ["Intolerance", 1916], ["Broken Blossoms", 1919], ["Way Down East", 1920],
-  ["Orphans of the Storm", 1921], ["The Four Horsemen of the Apocalypse", 1921], ["Blood and Sand", 1922], ["The Sheik", 1921],
-  ["The Son of the Sheik", 1926], ["Robin Hood", 1922], ["The Thief of Bagdad", 1924], ["Peter Pan", 1924],
-  ["The Big Parade", 1925], ["Ben-Hur: A Tale of the Christ", 1925], ["Don Juan", 1926], ["Flesh and the Devil", 1926],
-  ["It", 1927], ["The Crowd", 1928], ["Spite Marriage", 1929], ["Man with a Movie Camera", 1929],
-  ["Diary of a Lost Girl", 1929], ["Asphalt", 1929], ["Woman in the Moon", 1929], ["Hallelujah", 1929],
-  ["Applause", 1929], ["The Broadway Melody", 1929], ["The Hollywood Revue of 1929", 1929], ["Show Boat", 1929],
-  ["Disraeli", 1929], ["Madame X", 1929], ["Coquette", 1929], ["The Trial of Mary Dugan", 1929],
-  ["The Last of Mrs. Cheyney", 1929], ["Dynamite", 1929], ["Hell Harbor", 1930], ["Song of the West", 1930],
-  ["King of Jazz", 1930], ["The Big House", 1930], ["The Dawn Patrol", 1930], ["The Divorcee", 1930],
-  ["Anna Christie", 1930], ["Romance", 1930], ["Min and Bill", 1930], ["Paid", 1930],
-  ["The Criminal Code", 1931], ["Shoulder Arms", 1918], ["A Dog's Life", 1918], ["Sunnyside", 1919],
-  ["A Day's Pleasure", 1919], ["The Idle Class", 1921], ["Pay Day", 1922], ["The Pilgrim", 1923],
-  ["A Woman of Paris", 1923], ["The Circus", 1928], ["Our Hospitality", 1923], ["Seven Chances", 1925],
-  ["Go West", 1925], ["Battling Butler", 1926], ["College", 1927], ["Girl Shy", 1924],
-  ["Hot Water", 1924], ["The Freshman", 1925], ["For Heaven's Sake", 1926], ["The Kid Brother", 1927],
-  ["Speedy", 1928], ["Welcome Danger", 1929], ["Feet First", 1930], ["White Zombie", 1932],
-  ["The Vampire Bat", 1933], ["The Devil Bat", 1940], ["King of the Zombies", 1941], ["The Corpse Vanishes", 1942],
-  ["Bowery at Midnight", 1942], ["Dead Men Walk", 1943], ["The Ape Man", 1943], ["Voodoo Man", 1944],
-  ["Return of the Ape Man", 1944], ["The Monster Maker", 1944], ["Fog Island", 1945], ["Scared to Death", 1947],
-  ["The Brain That Wouldn't Die", 1962], ["Horror Hotel", 1960], ["Carnival of Souls", 1962], ["Blood Feast", 1963],
-  ["Two Thousand Maniacs!", 1964], ["Color Me Blood Red", 1965], ["The Beast of Yucca Flats", 1961], ["Bride of the Monster", 1955],
-  ["First Spaceship on Venus", 1960], ["The Phantom Planet", 1961], ["The Creation of the Humanoids", 1962], ["Dementia 13", 1963],
-  ["The Terror", 1963], ["Too Late for Tears", 1949], ["Quicksand", 1950], ["The Hitch-Hiker", 1953],
-  ["Kansas City Confidential", 1952], ["The Bigamist", 1953], ["Beat the Devil", 1953], ["Impact", 1949],
-  ["The Lady Says No", 1951], ["The Red House", 1947], ["Lured", 1947], ["Dishonored Lady", 1947],
-  ["The Strange Woman", 1946], ["Guest Wife", 1945], ["The Chase", 1946], ["Suspense", 1946],
-  ["Decoy", 1946], ["Blonde Ice", 1948], ["Angel and the Badman", 1947], ["Santa Fe Trail", 1940],
-  ["Virginia City", 1940], ["Dodge City", 1939], ["They Died with Their Boots On", 1941], ["San Antonio", 1945],
-  ["Pursued", 1947], ["Ramrod", 1947], ["Station West", 1948], ["Riders of Destiny", 1933],
-  ["Sagebrush Trail", 1933], ["The Lucky Texan", 1934], ["West of the Divide", 1934], ["Blue Steel", 1934],
-  ["The Man from Utah", 1934], ["Randy Rides Alone", 1934], ["The Star Packer", 1934], ["The Trail Beyond", 1934],
-  ["The Lawless Frontier", 1934], ["Texas Terror", 1935], ["Rainbow Valley", 1935], ["Paradise Canyon", 1935],
-  ["Dawn Rider", 1935], ["The Desert Trail", 1935], ["The New Frontier", 1935], ["Lawless Range", 1935],
-  ["King of the Pecos", 1936], ["The Lonely Trail", 1936], ["Winds of the Wasteland", 1936], ["The Sea Spoilers", 1936],
-  ["Conflict", 1936], ["I Cover the War", 1937], ["Idol of the Crowds", 1937], ["Adventure's End", 1937],
-  ["Born to the West", 1937], ["Pals of the Saddle", 1938], ["Overland Stage Raiders", 1938], ["Santa Fe Stampede", 1938],
-  ["Red River Range", 1938], ["The Night Riders", 1939], ["Three Texas Steers", 1939], ["Wyoming Outlaw", 1939],
-  ["New Frontier", 1939], ["Heroes of the Hills", 1938], ["The Kansas Terrors", 1939], ["Covered Wagon Days", 1940],
-  ["Rocky Mountain Rangers", 1940], ["Oklahoma Renegades", 1940], ["Under Texas Skies", 1940], ["The Trail Blazers", 1940],
-  ["Lone Star Raiders", 1940], ["Prairie Pioneers", 1941], ["Pals of the Pecos", 1941], ["Saddlemates", 1941],
-  ["Gangs of Sonora", 1941], ["Outlaws of Cherokee Trail", 1941], ["Gauchos of El Dorado", 1941], ["West of Cimarron", 1941],
-  ["Code of the Outlaw", 1942], ["Raiders of the West", 1942], ["West of Tombstone", 1942], ["Steamboat Willie", 1928],
-  ["Plane Crazy", 1928], ["The Gallopin' Gaucho", 1928], ["The Skeleton Dance", 1929], ["Popeye the Sailor Meets Sindbad the Sailor", 1936],
-  ["Popeye the Sailor Meets Ali Baba's Forty Thieves", 1937], ["Aladdin and His Wonderful Lamp", 1939], ["Raggedy Ann & Andy", 1941], ["Rudolph the Red-Nosed Reindeer", 1948],
-  ["The Flying Deuces", 1939], ["Saps at Sea", 1940], ["Great Guns", 1941], ["Jitterbugs", 1943],
-  ["The Dancing Masters", 1943], ["The Bullfighters", 1945], ["A-Haunting We Will Go", 1942], ["Way Out West", 1937],
-  ["Block-Heads", 1938], ["Swiss Miss", 1938], ["March of the Wooden Soldiers", 1934], ["The Fatal Glass of Beer", 1933],
-  ["The Dentist", 1932], ["The Pharmacist", 1933], ["The Barber Shop", 1933], ["It's a Gift", 1934],
-  ["The Old Fashioned Way", 1934], ["Man on the Flying Trapeze", 1935], ["Poppy", 1936], ["You Can't Cheat an Honest Man", 1939],
-  ["The Bank Dick", 1940], ["Never Give a Sucker an Even Break", 1941], ["My Little Chickadee", 1940], ["The Lady Eve", 1941],
-  ["Sullivan's Travels", 1941], ["The Palm Beach Story", 1942], ["Hail the Conquering Hero", 1944], ["The Miracle of Morgan's Creek", 1944],
-  ["The Great McGinty", 1940], ["Christmas in July", 1940], ["The Major and the Minor", 1942], ["The More the Merrier", 1943],
-  ["The Talk of the Town", 1942], ["Mr. Smith Goes to Washington", 1939], ["You Can't Take It with You", 1938], ["It Happened One Night", 1934],
-  ["Twentieth Century", 1934], ["My Man Godfrey", 1936], ["Libeled Lady", 1936], ["The Awful Truth", 1937],
-  ["Bringing Up Baby", 1938], ["Holiday", 1938], ["The Philadelphia Story", 1940], ["Ball of Fire", 1941],
-  ["To Be or Not to Be", 1942], ["Casablanca", 1942], ["The Maltese Falcon", 1941], ["Double Indemnity", 1944],
-  ["Laura", 1944], ["Murder, My Sweet", 1944], ["The Big Sleep", 1946], ["Out of the Past", 1947],
-  ["The Lady from Shanghai", 1947], ["Key Largo", 1948], ["The Third Man", 1949], ["Sunset Boulevard", 1950],
-  ["All About Eve", 1950], ["A Streetcar Named Desire", 1951], ["High Noon", 1952], ["Singin' in the Rain", 1952],
-  ["Roman Holiday", 1953], ["Shane", 1953], ["On the Waterfront", 1954], ["Rear Window", 1954],
-  ["Seven Samurai", 1954], ["Godzilla", 1954], ["The Night of the Hunter", 1955], ["Rebel Without a Cause", 1955],
-  ["East of Eden", 1955], ["Marty", 1955], ["The Ladykillers", 1955], ["Richard III", 1955],
-  ["Summertime", 1955], ["To Catch a Thief", 1955], ["The Man with the Golden Arm", 1955], ["Picnic", 1955],
-  ["Oklahoma!", 1955], ["Guys and Dolls", 1955], ["The Rose Tattoo", 1955], ["Bad Day at Black Rock", 1955],
-  ["Blackboard Jungle", 1955], ["Mister Roberts", 1955], ["The Trouble with Harry", 1955], ["Artists and Models", 1955],
-  ["The Court Jester", 1955], ["Kismet", 1955], ["Land of the Pharaohs", 1955], ["The Tall Men", 1955],
-  ["The Left Hand of God", 1955], ["The Man from Laramie", 1955], ["Man Without a Star", 1955], ["The Far Country", 1955],
-  ["Wichita", 1955], ["Tennessee's Partner", 1955], ["The Treasure of Pancho Villa", 1955], ["Rage at Dawn", 1955],
-  ["Texas Lady", 1955], ["Stranger on Horseback", 1955], ["The Violent Men", 1955], ["Santa Fe Passage", 1955],
-  ["Shotgun", 1955], ["Robbers' Roost", 1955], ["The Looters", 1955], ["Top Gun", 1955],
-  ["The Gun That Won the West", 1955], ["Seminole Uprising", 1955], ["Apache Ambush", 1955], ["Count Three and Pray", 1955],
-  ["The Last Command", 1955], ["Davy Crockett, King of the Wild Frontier", 1955],
-  ["The 39 Steps", 1935], ["Sabotage", 1936], ["Secret Agent", 1936], ["Young and Innocent", 1937],
-  ["The Lady Vanishes", 1938], ["Jamaica Inn", 1939], ["Rebecca", 1940], ["Foreign Correspondent", 1940],
-  ["Suspicion", 1941], ["Saboteur", 1942], ["Shadow of a Doubt", 1943], ["Lifeboat", 1944],
-  ["Spellbound", 1945], ["Notorious", 1946], ["Rope", 1948], ["Strangers on a Train", 1951],
-  ["I Confess", 1953], ["Dial M for Murder", 1954], ["Stagecoach", 1939], ["The Grapes of Wrath", 1940],
-  ["How Green Was My Valley", 1941], ["My Darling Clementine", 1946], ["Fort Apache", 1948], ["She Wore a Yellow Ribbon", 1949],
-  ["Rio Grande", 1950], ["The Quiet Man", 1952], ["Mr. Deeds Goes to Town", 1936], ["Lost Horizon", 1937],
-  ["Meet John Doe", 1941], ["Arsenic and Old Lace", 1944], ["It's a Wonderful Life", 1946], ["State of the Union", 1948],
-  ["Riding High", 1950], ["Here Comes the Groom", 1951], ["The Lost Weekend", 1945], ["The Big Clock", 1948],
-  ["A Foreign Affair", 1948], ["Ace in the Hole", 1951], ["Stalag 17", 1953], ["Sabrina", 1954],
-  ["The Seven Year Itch", 1955], ["In This Our Life", 1942], ["Across the Pacific", 1942], ["The Treasure of the Sierra Madre", 1948],
-  ["We Were Strangers", 1949], ["The Asphalt Jungle", 1950], ["The Red Badge of Courage", 1951], ["The African Queen", 1951],
-  ["Moulin Rouge", 1952], ["Mrs. Miniver", 1942], ["Random Harvest", 1942], ["The Best Years of Our Lives", 1946],
-  ["The Heiress", 1949], ["Detective Story", 1951], ["Carrie", 1952], ["A Place in the Sun", 1951],
-  ["Viva Zapata!", 1952], ["Man on a Tightrope", 1953], ["A Letter to Three Wives", 1949], ["The Ghost and Mrs. Muir", 1947],
-  ["Dragonwyck", 1946], ["Fallen Angel", 1945], ["Whirlpool", 1949], ["Where the Sidewalk Ends", 1950],
-  ["No Way Out", 1950], ["Panic in the Streets", 1950], ["People Will Talk", 1951], ["The Barefoot Contessa", 1954],
-  ["The Big Knife", 1955], ["Kiss Me Deadly", 1955], ["The Big Combo", 1955], ["The Phenix City Story", 1955],
-  ["Abbott and Costello Meet Frankenstein", 1948], ["Abbott and Costello Meet the Killer, Boris Karloff", 1949], ["Abbott and Costello in the Foreign Legion", 1950], ["Abbott and Costello Meet the Invisible Man", 1951],
-  ["Comin' Round the Mountain", 1951], ["Lost in Alaska", 1952], ["Abbott and Costello Go to Mars", 1953], ["Abbott and Costello Meet Dr. Jekyll and Mr. Hyde", 1953],
-  ["Abbott and Costello Meet the Keystone Kops", 1955], ["Abbott and Costello Meet the Mummy", 1955], ["Buck Privates", 1941], ["Hold That Ghost", 1941],
-  ["In the Navy", 1941], ["Keep 'Em Flying", 1941], ["Ride 'Em Cowboy", 1942], ["Pardon My Sarong", 1942],
-  ["Who Done It?", 1942], ["It Ain't Hay", 1943], ["Hit the Ice", 1943], ["In Society", 1944],
-  ["Lost in a Harem", 1944], ["Here Come the Co-eds", 1945], ["The Naughty Nineties", 1945], ["Little Giant", 1946],
-  ["The Time of Their Lives", 1946], ["Buck Privates Come Home", 1947], ["The Wistful Widow of Wagon Gap", 1947], ["Mexican Hayride", 1948],
-  ["Africa Screams", 1949], ["Jack and the Beanstalk", 1952], ["Duck Soup", 1933], ["Horse Feathers", 1932],
-  ["Monkey Business", 1931], ["The Cocoanuts", 1929], ["A Night at the Opera", 1935], ["A Day at the Races", 1937],
-  ["Room Service", 1938], ["At the Circus", 1939], ["The Big Store", 1941], ["A Night in Casablanca", 1946],
-  ["Love Happy", 1949], ["Road to Singapore", 1940], ["Road to Zanzibar", 1941], ["Road to Morocco", 1942],
-  ["Road to Utopia", 1946], ["Road to Rio", 1947], ["Road to Bali", 1952], ["My Favorite Blonde", 1942],
-  ["My Favorite Brunette", 1947], ["The Paleface", 1948], ["Son of Paleface", 1952], ["Fancy Pants", 1950],
-  ["Sorrowful Jones", 1949], ["The Lemon Drop Kid", 1951], ["Where There's Life", 1947], ["Monsieur Beaucaire", 1946],
-  ["The Princess and the Pirate", 1944], ["The Secret Life of Walter Mitty", 1947], ["Wonder Man", 1945], ["The Kid from Brooklyn", 1946],
-  ["Up in Arms", 1944], ["Hans Christian Andersen", 1952], ["The Inspector General", 1949], ["A Song Is Born", 1948],
-  ["The Pride of the Yankees", 1942], ["Sergeant York", 1941], ["The Westerner", 1940], ["The Cowboy and the Lady", 1938],
-  ["Dead End", 1937], ["Stella Dallas", 1937], ["Come and Get It", 1936], ["These Three", 1936],
-  ["Dodsworth", 1936], ["Barbary Coast", 1935], ["The Dark Angel", 1935], ["The Gay Divorcee", 1934],
-  ["Top Hat", 1935], ["Follow the Fleet", 1936], ["Swing Time", 1936], ["Shall We Dance", 1937],
-  ["Carefree", 1938], ["The Story of Vernon and Irene Castle", 1939], ["You'll Never Get Rich", 1941], ["You Were Never Lovelier", 1942],
-  ["Holiday Inn", 1942], ["Cover Girl", 1944], ["Easter Parade", 1948], ["The Barkleys of Broadway", 1949],
-  ["Three Little Words", 1950], ["Royal Wedding", 1951], ["The Belle of New York", 1952], ["The Band Wagon", 1953],
-  ["Brigadoon", 1954], ["It's Always Fair Weather", 1955], ["Daddy Long Legs", 1955], ["An American in Paris", 1951],
-  ["The Pirate", 1948], ["Summer Stock", 1950], ["On the Town", 1949], ["Take Me Out to the Ball Game", 1949],
-  ["Words and Music", 1948], ["Till the Clouds Roll By", 1946], ["Ziegfeld Follies", 1945], ["Meet Me in St. Louis", 1944],
-  ["Girl Crazy", 1943], ["Du Barry Was a Lady", 1943], ["Cabin in the Sky", 1943], ["For Me and My Gal", 1942],
-  ["Babes on Broadway", 1941], ["Ziegfeld Girl", 1941], ["Strike Up the Band", 1940], ["Babes in Arms", 1939],
-  ["The Wizard of Oz", 1939], ["Love Finds Andy Hardy", 1938], ["Andy Hardy Gets Spring Fever", 1939], ["Judge Hardy and Son", 1939],
-  ["Andy Hardy Meets Debutante", 1940], ["Andy Hardy's Private Secretary", 1941], ["Life Begins for Andy Hardy", 1941], ["The Courtship of Andy Hardy", 1942],
-  ["Andy Hardy's Double Life", 1942], ["Nancy Drew... Detective", 1938], ["Nancy Drew... Reporter", 1939], ["Nancy Drew... Trouble Shooter", 1939],
-  ["Nancy Drew and the Hidden Staircase", 1939], ["Blondie", 1938], ["Blondie Meets the Boss", 1939], ["Blondie Takes a Vacation", 1939],
-  ["Blondie Brings Up Baby", 1939], ["Blondie on a Budget", 1940], ["Blondie Has Servant Trouble", 1940], ["Blondie Plays Cupid", 1940],
-  ["Blondie Goes Latin", 1941], ["Blondie in Society", 1941], ["Blondie Goes to College", 1942], ["Blondie's Blessed Event", 1942],
-  ["Blondie for Victory", 1942], ["It's a Great Life", 1943], ["Footlight Glamour", 1943], ["Leave It to Blondie", 1945],
-  ["Life with Blondie", 1945], ["Blondie's Lucky Day", 1946], ["Blondie Knows Best", 1946], ["Blondie's Big Moment", 1947],
-  ["Blondie's Holiday", 1947], ["Blondie's Anniversary", 1947], ["Blondie's Reward", 1948], ["Blondie's Secret", 1948],
-  ["Blondie Hits the Jackpot", 1949], ["Beware of Blondie", 1950], ["Maisie", 1939], ["Congo Maisie", 1940],
-  ["Gold Rush Maisie", 1940], ["Maisie Was a Lady", 1941], ["Ringside Maisie", 1941], ["Maisie Gets Her Man", 1942],
-  ["Swing Shift Maisie", 1943], ["Maisie Goes to Reno", 1944], ["Up Goes Maisie", 1946], ["Undercover Maisie", 1947],
-  ["Dr. Kildare's Strange Case", 1940], ["Dr. Kildare Goes Home", 1940], ["Dr. Kildare's Crisis", 1940], ["The People vs. Dr. Kildare", 1941],
-  ["Dr. Kildare's Wedding Day", 1941], ["Calling Dr. Gillespie", 1942], ["Dr. Gillespie's New Assistant", 1942], ["Dr. Gillespie's Criminal Case", 1943],
-  ["Three Men in White", 1944], ["Between Two Women", 1945], ["Dark Delusion", 1947], ["Tarzan the Ape Man", 1932],
-  ["Tarzan and His Mate", 1934], ["Tarzan Escapes", 1936], ["Tarzan Finds a Son!", 1939], ["Tarzan's Secret Treasure", 1941],
-  ["Tarzan's New York Adventure", 1942], ["Tarzan Triumphs", 1943], ["Tarzan's Desert Mystery", 1943], ["Tarzan and the Amazons", 1945],
-  ["Tarzan and the Leopard Woman", 1946], ["Tarzan and the Huntress", 1947], ["Tarzan and the Mermaids", 1948], ["Tarzan's Magic Fountain", 1949],
-  ["Tarzan and the Slave Girl", 1950], ["Tarzan's Peril", 1951], ["Tarzan's Savage Fury", 1952], ["Tarzan and the She-Devil", 1953],
-  ["Tarzan's Hidden Jungle", 1955], ["Jungle Jim", 1948], ["Jungle Jim in the Forbidden Land", 1952], ["Jungle Manhunt", 1951],
-  ["Voodoo Tiger", 1952], ["Savage Mutiny", 1953], ["Valley of Headhunters", 1953], ["Killer Ape", 1953],
-  ["Jungle Man-Eaters", 1954], ["Cannibal Attack", 1954], ["Devil Goddess", 1955], ["Bomba, the Jungle Boy", 1949],
-  ["Bomba on Panther Island", 1949], ["The Lost Volcano", 1950], ["A Boy and His Dog", 1946], ["The Enchanted Forest", 1945],
-  ["The Adventures of Rusty", 1945], ["Rusty Leads the Way", 1948], ["My Dog Rusty", 1948], ["Rusty Saves a Life", 1949],
-  ["The Return of Rusty", 1946], ["For the Love of Rusty", 1947], ["Flash Gordon", 1936], ["Flash Gordon's Trip to Mars", 1938],
-  ["Flash Gordon Conquers the Universe", 1940], ["Buck Rogers", 1939], ["Dick Tracy", 1937], ["Dick Tracy Returns", 1938],
-  ["Dick Tracy's G-Men", 1939], ["Dick Tracy vs. Crime Inc.", 1941], ["Batman", 1943], ["Batman and Robin", 1949],
-  ["Adventures of Captain Marvel", 1941], ["Spy Smasher", 1942], ["King of the Rocket Men", 1949], ["Radar Men from the Moon", 1952],
-  ["Zombies of the Stratosphere", 1952], ["Commando Cody: Sky Marshal of the Universe", 1953], ["Undersea Kingdom", 1936], ["Robinson Crusoe of Clipper Island", 1936],
-  ["Perils of Nyoka", 1942], ["Jungle Girl", 1941], ["Panther Girl of the Kongo", 1955], ["Congo Bill", 1948],
-  ["Brick Bradford", 1947], ["Bruce Gentry", 1949], ["Chick Carter, Detective", 1946], ["Federal Operator 99", 1945],
-  ["Gang Busters", 1942], ["Holt of the Secret Service", 1941], ["Junior G-Men", 1940], ["Mandrake the Magician", 1939],
-  ["Terry and the Pirates", 1940], ["Tim Tyler's Luck", 1937], ["Winners of the West", 1940], ["The Adventures of the Flying Cadets", 1943],
-  ["Adventures of Red Ryder", 1940], ["Captain America", 1944], ["The Masked Marvel", 1943], ["Secret Service in Darkest Africa", 1943],
-  ["The Tiger Woman", 1944], ["Haunted Harbor", 1944], ["Zorro's Black Whip", 1944], ["Manhunt of Mystery Island", 1945],
-  ["The Purple Monster Strikes", 1945], ["The Phantom Rider", 1946], ["King of the Forest Rangers", 1946], ["Daughter of Don Q", 1946],
-  ["The Crimson Ghost", 1946], ["Son of Zorro", 1947], ["Jesse James Rides Again", 1947], ["The Black Widow", 1947],
-  ["G-Men Never Forget", 1948], ["Dangers of the Canadian Mounted", 1948], ["Adventures of Frank and Jesse James", 1948], ["Federal Agents vs. Underworld, Inc.", 1949],
-  ["Ghost of Zorro", 1949], ["Radar Patrol vs. Spy King", 1949], ["Desperadoes of the West", 1950], ["Flying Disc Man from Mars", 1950],
-  ["Government Agents vs. Phantom Legion", 1951], ["Don Daredevil Rides Again", 1951], ["Canadian Mounties vs. Atomic Invaders", 1953], ["Trader Tom of the China Seas", 1954],
-  ["Man with the Steel Whip", 1954], ["King of the Carnival", 1955], ["Sherlock Holmes and the Voice of Terror", 1942], ["Sherlock Holmes and the Secret Weapon", 1943],
-  ["Sherlock Holmes in Washington", 1943], ["Sherlock Holmes Faces Death", 1943], ["The Spider Woman", 1943], ["The Scarlet Claw", 1944],
-  ["The Pearl of Death", 1944], ["The House of Fear", 1945], ["The Woman in Green", 1945], ["Pursuit to Algiers", 1945],
-  ["Terror by Night", 1946], ["Dressed to Kill", 1946], ["The Hound of the Baskervilles", 1939], ["The Adventures of Sherlock Holmes", 1939],
-  ["Charlie Chan at the Opera", 1936], ["Charlie Chan at the Race Track", 1936], ["Charlie Chan at the Circus", 1936], ["Charlie Chan on Broadway", 1937],
-  ["Charlie Chan at Monte Carlo", 1937], ["Charlie Chan in Honolulu", 1938], ["Charlie Chan in Reno", 1939], ["Charlie Chan at Treasure Island", 1939],
-  ["City in Darkness", 1939], ["Charlie Chan in Panama", 1940], ["Charlie Chan's Murder Cruise", 1940], ["Charlie Chan at the Wax Museum", 1940],
-  ["Murder Over New York", 1940], ["Dead Men Tell", 1941], ["Charlie Chan in Rio", 1941], ["Castle in the Desert", 1942],
-  ["Charlie Chan in the Secret Service", 1944], ["The Chinese Cat", 1944], ["Black Magic", 1944], ["The Jade Mask", 1945],
-  ["The Scarlet Clue", 1945], ["The Shanghai Cobra", 1945], ["The Red Dragon", 1945], ["Dark Alibi", 1946],
-  ["Shadows Over Chinatown", 1946], ["Dangerous Money", 1946], ["The Trap", 1946], ["The Chinese Ring", 1947],
-  ["Docks of New Orleans", 1948], ["Shanghai Chest", 1948], ["The Golden Eye", 1948], ["The Feathered Serpent", 1948],
-  ["Sky Dragon", 1949], ["Mr. Moto's Gamble", 1938], ["Mr. Moto Takes a Chance", 1938], ["Mysterious Mr. Moto", 1938],
-  ["Mr. Moto's Last Warning", 1939], ["Mr. Moto in Danger Island", 1939], ["Mr. Moto Takes a Vacation", 1939], ["Boston Blackie", 1941],
-  ["Confessions of Boston Blackie", 1941], ["Alias Boston Blackie", 1942], ["Boston Blackie Goes Hollywood", 1942], ["After Midnight with Boston Blackie", 1943],
-  ["The Chance of a Lifetime", 1943], ["One Mysterious Night", 1944], ["Boston Blackie Booked on Suspicion", 1945], ["Boston Blackie's Rendezvous", 1945],
-  ["A Close Call for Boston Blackie", 1946], ["The Phantom Thief", 1946], ["Boston Blackie and the Law", 1946], ["Trapped by Boston Blackie", 1948],
-  ["The Crime Doctor", 1943], ["The Crime Doctor's Strangest Case", 1943], ["Shadows in the Night", 1944], ["The Crime Doctor's Courage", 1945],
-  ["The Crime Doctor's Warning", 1945], ["Crime Doctor's Man Hunt", 1946], ["Just Before Dawn", 1946], ["The Millerson Case", 1947],
-  ["The Crime Doctor's Gamble", 1947], ["The Crime Doctor's Diary", 1949], ["The Whistler", 1944], ["The Mark of the Whistler", 1944],
-  ["The Power of the Whistler", 1945], ["Voice of the Whistler", 1945], ["Mysterious Intruder", 1946], ["The Secret of the Whistler", 1946],
-  ["The Thirteenth Hour", 1947], ["The Return of the Whistler", 1948], ["Inner Sanctum", 1948], ["Calling Dr. Death", 1943],
-  ["Weird Woman", 1944], ["Dead Man's Eyes", 1944], ["The Frozen Ghost", 1945], ["Strange Confession", 1945],
-  ["Pillow of Death", 1945], ["The Falcon", 1941], ["A Date with the Falcon", 1942], ["The Falcon Takes Over", 1942],
-  ["The Falcon's Brother", 1942], ["The Falcon Strikes Back", 1943], ["The Falcon in Danger", 1943], ["The Falcon and the Co-eds", 1943],
-  ["The Falcon Out West", 1944], ["The Falcon in Mexico", 1944], ["The Falcon in Hollywood", 1944], ["The Falcon in San Francisco", 1945],
-  ["The Falcon's Alibi", 1946], ["The Falcon's Adventure", 1946], ["Devil's Cargo", 1948], ["Appointment with Murder", 1948],
-  ["Search for Danger", 1949], ["The Saint in New York", 1938], ["The Saint Strikes Back", 1939], ["The Saint in London", 1939],
-  ["The Saint's Double Trouble", 1940], ["The Saint Takes Over", 1940], ["The Saint in Palm Springs", 1941], ["The Saint's Vacation", 1941],
-  ["The Lone Wolf Spy Hunt", 1939], ["The Lone Wolf Strikes", 1940], ["The Lone Wolf Meets a Lady", 1940], ["The Lone Wolf Takes a Chance", 1941],
-  ["Secrets of the Lone Wolf", 1941], ["Counter-Espionage", 1942], ["One Dangerous Night", 1943], ["Passport to Suez", 1943],
-  ["The Notorious Lone Wolf", 1946], ["The Lone Wolf in Mexico", 1947], ["The Lone Wolf and His Lady", 1949], ["Bulldog Drummond", 1929],
-  ["Bulldog Drummond Strikes Back", 1934], ["Bulldog Jack", 1935], ["Bulldog Drummond at Bay", 1937], ["Bulldog Drummond Comes Back", 1937],
-  ["Bulldog Drummond's Revenge", 1937], ["Bulldog Drummond's Peril", 1938], ["Bulldog Drummond in Africa", 1938], ["Arrest Bulldog Drummond", 1938],
-  ["Bulldog Drummond's Secret Police", 1939], ["Bulldog Drummond's Bride", 1939], ["Calling Bulldog Drummond", 1951], ["The Case of the Lucky Legs", 1935],
-  ["The Case of the Velvet Claws", 1936], ["The Case of the Black Cat", 1936], ["The Case of the Stuttering Bishop", 1937], ["The Case of the Dangerous Dowager", 1938],
-  ["The Case of the Howling Dog", 1934], ["The Case of the Curious Bride", 1935]
-];
-
 const PINNED_CATALOGS = {
   'classificacao-sessao-da-tarde-v2': SESSAO_DA_TARDE,
   'classificacao-sessao-da-tarde': SESSAO_DA_TARDE,
@@ -3800,38 +3580,6 @@ async function getPinnedPage(cacheKey, kind, list, skip, key, origin, fetchImpl,
 
 async function getPinned(catalogId, skip, key, origin, fetchImpl = fetch) {
   return getPinnedPage(catalogId, 'movie', PINNED_CATALOGS[catalogId], skip, key, origin, fetchImpl, undefined);
-}
-
-// Plataformas gratuitas confirmadas hoje no Brasil para um título de
-// domínio público: Pluto TV (serviço gratuito com anúncios, aparece como
-// flatrate/free/ads no TMDB/JustWatch) e YouTube só em free/ads —
-// aluguel/compra no YouTube não é grátis e fica fora.
-function freePlutoYoutubeBR(detail) {
-  const br = detail?.['watch/providers']?.results?.BR;
-  if (!br) return [];
-  const names = list => (list || []).map(p => p.provider_name).filter(Boolean);
-  const found = [];
-  if ([...names(br.flatrate), ...names(br.free), ...names(br.ads)].some(n => /pluto/i.test(n))) found.push('Pluto TV');
-  if ([...names(br.free), ...names(br.ads)].some(n => /youtube/i.test(n))) found.push('YouTube');
-  return found;
-}
-
-async function getPublicDomain(skip, key, origin, fetchImpl = fetch) {
-  const platformsByImdb = new Map();
-  return getPinnedPage('dominio-publico-pluto-youtube', 'movie', DOMINIO_PUBLICO, skip, key, origin, fetchImpl, undefined,
-    detail => {
-      const platforms = freePlutoYoutubeBR(detail);
-      if (!platforms.length) return false;
-      const imdbId = detail?.external_ids?.imdb_id || detail?.imdb_id;
-      if (imdbId) platformsByImdb.set(imdbId, platforms);
-      return true;
-    },
-    meta => {
-      const platforms = platformsByImdb.get(meta.id);
-      if (!platforms?.length) return;
-      const note = `🆓 Domínio público — grátis no Brasil: ${platforms.join(' e ')} (confirmado no TMDB/JustWatch; catálogo de plataforma muda, confira lá).`;
-      meta.description = meta.description ? `${note}\n\n${meta.description}` : note;
-    });
 }
 
 // Novelas estrangeiras dubladas famosas no Brasil, curadoria por título/ano.
@@ -4206,7 +3954,6 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch,
   if (catalogId === 'classificacao-colecoes-v3' || catalogId === 'classificacao-colecoes-v2' || catalogId === 'classificacao-colecoes') return getCollections(skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-generos-v4' || catalogId === 'classificacao-generos-v3' || catalogId === 'classificacao-generos-v2') return getGenres(skip, key, origin, fetchImpl);
   if (PINNED_CATALOGS[catalogId]) return getPinned(catalogId, skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-dominio-publico-pluto-youtube-v2') return getPublicDomain(skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-novelas-estrangeiras-dubladas') return getForeignSoaps(skip, key, origin, fetchImpl);
   if (SAGAS[catalogId]) return getSaga(SAGAS[catalogId], key, origin, fetchImpl);
   if (catalogId === 'classificacao-malhacao-anos') return getMalhacao(skip, key, origin, fetchImpl);
@@ -4575,7 +4322,7 @@ function releaseBuildSlot(heavy) {
   const next = lane.waiters.shift();
   if (next) next(); else { lane.active--; buildsActive--; }
 }
-const HEAVY_CATALOG = /erotic|novelas|colecoes|generos|sessao-da-tarde|cinema-em-casa|dominio-publico/;
+const HEAVY_CATALOG = /erotic|novelas|colecoes|generos|sessao-da-tarde|cinema-em-casa/;
 
 async function cachedResponse(key, ttl, builder, shouldCache = value => Boolean(value), heavy = false) {
   const cached = cacheTouch(responseCache, key);
@@ -4833,8 +4580,7 @@ module.exports.parseConfig = parseConfig;
 module.exports.configuredManifest = configuredManifest;
 module.exports.configurePage = configurePage;
 module.exports.metaPassesConfig = metaPassesConfig;
-module.exports.freePlutoYoutubeBR = freePlutoYoutubeBR;
-module.exports.curatedCounts = { sessaoDaTarde: SESSAO_DA_TARDE.length, cinemaEmCasa: CINEMA_EM_CASA.length, dominioPublico: DOMINIO_PUBLICO.length };
+module.exports.curatedCounts = { sessaoDaTarde: SESSAO_DA_TARDE.length, cinemaEmCasa: CINEMA_EM_CASA.length };
 
 if (require.main === module) {
   const port = Number(process.env.PORT) || 3000;
