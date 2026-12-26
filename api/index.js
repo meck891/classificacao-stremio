@@ -123,7 +123,7 @@ const PAGE_SIZE = 100;
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.50.3',
+  version: '4.50.4',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -144,16 +144,16 @@ const manifest = {
     // clássicos/internacionais e o mais nichado por último.
     // Ids com "erotic" de propósito, para o filtro do manifesto
     // público e o 404 público excluírem as fileiras privadas.
-    { type: 'movie', id: 'classificacao-eroticos-18-v10', name: 'Filmes · Eróticos 18+ (BR)', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-cenas-explicitas-erotic-18-v16', name: 'Filmes · Cenas Explícitas 18+', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-thriller-erotico-erotic-18-v9', name: 'Filmes · Thriller Erótico 18+', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-polemicos-erotic-18-v9', name: 'Filmes · Polêmicos de Sexo 18+', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-amantes-erotic-18-v9', name: 'Filmes · Amantes e Infidelidade 18+', extra: [{ name: 'skip' }] },
-    { type: 'series', id: 'classificacao-eroticas-18-v10', name: 'Séries · Eróticas 18+ (BR)', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-comedia-erotica-internacional-erotic-18-v18', name: 'Filmes · Sexploitation Internacional 18+', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-europeu-erotic-18-v9', name: 'Filmes · Cinema Erótico Europeu 18+', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-pornochanchadas-erotic-18-v13', name: 'Filmes · Pornochanchadas 18+ (BR)', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-vampiros-eroticos-erotic-18-v9', name: 'Filmes · Vampiros Eróticos 18+', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-eroticos-18-v11', name: 'Filmes · Eróticos 18+ (BR)', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-cenas-explicitas-erotic-18-v17', name: 'Filmes · Cenas Explícitas 18+', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-thriller-erotico-erotic-18-v10', name: 'Filmes · Thriller Erótico 18+', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-polemicos-erotic-18-v10', name: 'Filmes · Polêmicos de Sexo 18+', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-amantes-erotic-18-v10', name: 'Filmes · Amantes e Infidelidade 18+', extra: [{ name: 'skip' }] },
+    { type: 'series', id: 'classificacao-eroticas-18-v11', name: 'Séries · Eróticas 18+ (BR)', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-comedia-erotica-internacional-erotic-18-v19', name: 'Filmes · Sexploitation Internacional 18+', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-europeu-erotic-18-v10', name: 'Filmes · Cinema Erótico Europeu 18+', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-pornochanchadas-erotic-18-v14', name: 'Filmes · Pornochanchadas 18+ (BR)', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-vampiros-eroticos-erotic-18-v10', name: 'Filmes · Vampiros Eróticos 18+', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-ptbr', name: 'Filmes · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-dublado-ptbr', name: 'Séries · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-familia-12-v3', name: 'Filmes · Dublado para Família (até 12 anos)', extra: [{ name: 'skip' }] },
@@ -1431,7 +1431,13 @@ async function collectEroticPool(type, key, origin, fetchImpl) {
     language: 'pt-BR', region: 'BR', include_adult: 'true', 'vote_count.gte': '0'
   };
   const sources = [];
-  const add = (params, pages) => { if (params.with_keywords && pages > 0) sources.push({ ...params, pages }); };
+  const add = (params, pages) => {
+    if (!params.with_keywords || pages <= 0) return;
+    // Série erótica é nicho pequeno: fonte funda demais só faz a
+    // primeira página varrer o universo inteiro pra provar o fim.
+    if (type === 'series') pages = Math.max(2, Math.ceil(pages / 3));
+    sources.push({ ...params, pages });
+  };
   // Mais vistos primeiro: as primeiras fontes são vote_count.desc com
   // palavra-chave forte, para a primeira página já abrir pelos títulos
   // mais conhecidos que passam no gate duro.
@@ -1533,7 +1539,7 @@ async function collectEroticPool(type, key, origin, fetchImpl) {
       'mistress', 'bordello', 'call girl', 'escort', 'striptease', 'desejo',
       'sexo', 'erótica', 'amante', 'infidelidade', 'bordel', 'prostituta'];
     queries.forEach((query, index) => {
-      for (let page = 1; page <= 6; page++) {
+      for (let page = 1; page <= 3; page++) {
         requests.push({
           path: '/search/tv', sourceIndex: -100 + index, page, search: true,
           params: { query, language: 'pt-BR', include_adult: 'true' }
@@ -2441,12 +2447,12 @@ async function collectEroticThrillerPool(key, fetchImpl) {
       if (descPages) addSource({ ...byGenre, sort_by: 'primary_release_date.desc' }, descPages);
     }
   };
-  groupSources(eroticThriller, 40, 15, 25, 15);
-  groupSources(strong, 30, 10, 15, 10);
-  groupSources(visual, 45, 10, 25, 10);
-  groupSources(noir, 30, 10, 15, 10);
-  groupSources(generic, 25, 5, 15, 5);
-  groupSources(nudityOnly, 10, 0, 5, 0);
+  groupSources(eroticThriller, 25, 10, 15, 10);
+  groupSources(strong, 20, 5, 10, 5);
+  groupSources(visual, 30, 5, 15, 5);
+  groupSources(noir, 15, 5, 8, 5);
+  groupSources(generic, 12, 0, 8, 0);
+  groupSources(nudityOnly, 5, 0, 3, 0);
   const strongKw = [...eroticThriller, ...strong, ...visual].join('|');
   if (strongKw) {
     const thrillerGenres = THRILLER_GENRES.join('|');
@@ -2698,16 +2704,16 @@ async function collectEroticVampirePool(key, fetchImpl) {
     addSource({ ...base, with_keywords: kw, with_genres: '27', sort_by: 'popularity.desc' }, pop);
     addSource({ ...base, with_keywords: kw, with_genres: '27', sort_by: 'primary_release_date.asc' }, asc);
   };
-  combo(strongKw, 25, 10, 15, 10);
-  combo(mediumKw, 25, 10, 15, 10);
+  combo(strongKw, 15, 6, 10, 6);
+  combo(mediumKw, 15, 6, 10, 6);
   if (vampKw) {
     // Vampiro + terror sem keyword erótica na fonte: o gate nos detalhes
     // decide (adult/keyword forte/certificação adulta).
-    addSource({ ...base, with_keywords: vampKw, with_genres: '27', sort_by: 'popularity.desc' }, 30);
-    addSource({ ...base, with_keywords: vampKw, with_genres: '27', sort_by: 'primary_release_date.asc' }, 30);
-    addSource({ ...base, with_keywords: vampKw, sort_by: 'popularity.desc' }, 30);
-    addSource({ ...base, with_keywords: vampKw, sort_by: 'primary_release_date.asc' }, 30);
-    addSource({ ...base, with_keywords: vampKw, sort_by: 'vote_count.desc' }, 25);
+    addSource({ ...base, with_keywords: vampKw, with_genres: '27', sort_by: 'popularity.desc' }, 12);
+    addSource({ ...base, with_keywords: vampKw, with_genres: '27', sort_by: 'primary_release_date.asc' }, 12);
+    addSource({ ...base, with_keywords: vampKw, sort_by: 'popularity.desc' }, 12);
+    addSource({ ...base, with_keywords: vampKw, sort_by: 'primary_release_date.asc' }, 12);
+    addSource({ ...base, with_keywords: vampKw, sort_by: 'vote_count.desc' }, 10);
     addSource({ ...base, with_keywords: vampKw, sort_by: 'vote_average.desc', 'vote_count.gte': '3' }, 15);
     for (const [country, cert] of [['US', 'NC-17'], ['US', 'X'], ['GB', 'R18'], ['IT', 'VM18'], ['ES', 'X']]) {
       addSource({ ...base, with_keywords: vampKw, certification_country: country,
@@ -2758,7 +2764,7 @@ async function collectEroticVampirePool(key, fetchImpl) {
     'countess', 'karnstein', 'carmilla', 'bathory', 'báthory', 'vampira',
     'vampiras', 'drácula', 'lesbian vampire', 'vampire lovers', 'condesa'];
   searchQueries.forEach((query, index) => {
-    for (let page = 1; page <= 8; page++) {
+    for (let page = 1; page <= 4; page++) {
       requests.push({
         path: '/search/movie', sourceIndex: -100 + index, page, search: true,
         params: { query, language: 'pt-BR', region: 'BR', include_adult: 'true' }
@@ -3200,20 +3206,20 @@ async function collectExplicitScenesPool(key, origin, fetchImpl) {
   const sources = [];
   const addSource = params => sources.push(params);
   if (explicitKw) {
-    addSource({ ...base, with_keywords: explicitKw, sort_by: 'vote_count.desc', pages: 45 });
-    addSource({ ...base, with_keywords: explicitKw, sort_by: 'popularity.desc', pages: 35 });
-    addSource({ ...base, with_keywords: explicitKw, sort_by: 'vote_average.desc', 'vote_count.gte': '10', pages: 15 });
-    addSource({ ...base, with_keywords: explicitKw, sort_by: 'primary_release_date.asc', pages: 25 });
-    addSource({ ...base, with_keywords: explicitKw, sort_by: 'primary_release_date.desc', pages: 20 });
-    addSource({ ...base, with_keywords: explicitKw, with_genres: '18|10749', sort_by: 'popularity.desc', pages: 20 });
-    addSource({ ...base, with_keywords: explicitKw, with_genres: '18|10749|53|80|36|14|878', sort_by: 'vote_count.desc', pages: 20 });
+    addSource({ ...base, with_keywords: explicitKw, sort_by: 'vote_count.desc', pages: 30 });
+    addSource({ ...base, with_keywords: explicitKw, sort_by: 'popularity.desc', pages: 25 });
+    addSource({ ...base, with_keywords: explicitKw, sort_by: 'vote_average.desc', 'vote_count.gte': '10', pages: 10 });
+    addSource({ ...base, with_keywords: explicitKw, sort_by: 'primary_release_date.asc', pages: 15 });
+    addSource({ ...base, with_keywords: explicitKw, sort_by: 'primary_release_date.desc', pages: 12 });
+    addSource({ ...base, with_keywords: explicitKw, with_genres: '18|10749', sort_by: 'popularity.desc', pages: 12 });
+    addSource({ ...base, with_keywords: explicitKw, with_genres: '18|10749|53|80|36|14|878', sort_by: 'vote_count.desc', pages: 12 });
     for (const [from, to] of [[1930, 1959], [1960, 1969], [1970, 1979], [1980, 1989],
       [1990, 1999], [2000, 2009], [2010, 2019], [2020, 2026]]) {
       const decade = { ...base, with_keywords: explicitKw,
         'primary_release_date.gte': `${from}-01-01`, 'primary_release_date.lte': `${to}-12-31` };
-      addSource({ ...decade, sort_by: 'popularity.desc', pages: 8 });
-      addSource({ ...decade, sort_by: 'primary_release_date.asc', pages: 6 });
-      addSource({ ...decade, sort_by: 'vote_count.desc', pages: 6 });
+      addSource({ ...decade, sort_by: 'popularity.desc', pages: 5 });
+      addSource({ ...decade, sort_by: 'primary_release_date.asc', pages: 4 });
+      addSource({ ...decade, sort_by: 'vote_count.desc', pages: 4 });
     }
     const countries = ['US', 'GB', 'FR', 'IT', 'ES', 'DE', 'BR', 'MX', 'JP', 'KR',
       'AR', 'CA', 'AU', 'DK', 'SE', 'NL', 'BE', 'PL', 'CZ', 'HU', 'AT', 'CH',
@@ -3221,16 +3227,16 @@ async function collectExplicitScenesPool(key, origin, fetchImpl) {
       'IL', 'ZA', 'CO', 'PE', 'CL', 'UY', 'PR', 'DO', 'CU', 'VE', 'RU', 'UA',
       'RO', 'BG', 'HR', 'RS', 'SK', 'SI', 'GR', 'TR', 'EG', 'NG', 'KE', 'IR'];
     for (const country of countries) {
-      addSource({ ...base, with_keywords: explicitKw, with_origin_country: country, sort_by: 'popularity.desc', pages: 4 });
-      addSource({ ...base, with_keywords: explicitKw, with_origin_country: country, sort_by: 'primary_release_date.asc', pages: 2 });
+      addSource({ ...base, with_keywords: explicitKw, with_origin_country: country, sort_by: 'popularity.desc', pages: 2 });
+      addSource({ ...base, with_keywords: explicitKw, with_origin_country: country, sort_by: 'primary_release_date.asc', pages: 1 });
     }
     const languages = ['en', 'fr', 'it', 'es', 'de', 'pt', 'ja', 'ko', 'da', 'sv',
       'nl', 'pl', 'cs', 'zh', 'cn', 'sr', 'uk', 'hu', 'fi', 'no', 'th', 'hi',
       'id', 'tl', 'he', 'ar', 'ru', 'ro', 'bg', 'hr', 'el', 'tr', 'fa', 'vi',
       'af', 'xh', 'ca', 'sk', 'sl', 'lt', 'lv', 'et', 'is'];
     for (const lang of languages) {
-      addSource({ ...base, with_keywords: explicitKw, with_original_language: lang, sort_by: 'popularity.desc', pages: 3 });
-      addSource({ ...base, with_keywords: explicitKw, with_original_language: lang, sort_by: 'primary_release_date.asc', pages: 2 });
+      addSource({ ...base, with_keywords: explicitKw, with_original_language: lang, sort_by: 'popularity.desc', pages: 2 });
+      addSource({ ...base, with_keywords: explicitKw, with_original_language: lang, sort_by: 'primary_release_date.asc', pages: 1 });
     }
   }
   // Certificação adulta (NC-17/X/R18/VM18): cinema que a censura marcou.
@@ -3583,23 +3589,23 @@ const EUROPEAN_EROTIC_CONFIG = {
     return european && nicheEroticSignal(detail, item, state);
   },
   buildSources({ add, base, strong, visual, medium, explicit }) {
-    const countries = ['IT', 'FR', 'ES', 'DE', 'DK', 'SE', 'NL', 'GB'].map(c => [{ with_origin_country: c }, 18, 10, 6]);
+    const countries = ['IT', 'FR', 'ES', 'DE', 'DK', 'SE', 'NL', 'GB'].map(c => [{ with_origin_country: c }, 12, 7, 4]);
     const moreCountries = ['BE', 'PL', 'CZ', 'HU', 'GR', 'AT', 'CH', 'FI', 'NO', 'PT',
       'IE', 'RO', 'BG', 'HR', 'RS', 'SK', 'SI', 'LT', 'LV', 'EE', 'IS', 'UA', 'RU']
-      .map(c => [{ with_origin_country: c }, 8, 5, 0]);
+      .map(c => [{ with_origin_country: c }, 4, 3, 0]);
     const languages = ['it', 'fr', 'es', 'de', 'da', 'sv', 'nl', 'pl', 'cs', 'hu', 'el',
       'pt', 'fi', 'no', 'ro', 'bg', 'hr', 'sr', 'sk', 'sl', 'uk', 'ru', 'ca']
-      .map(l => [{ with_original_language: l }, 10, 5, 0]);
+      .map(l => [{ with_original_language: l }, 5, 3, 0]);
     nicheGroupSources(add, base, strong, [...countries, ...moreCountries, ...languages]);
     nicheGroupSources(add, base, visual, [...countries, ...moreCountries]);
     nicheGroupSources(add, base, explicit || [], countries);
-    nicheGroupSources(add, base, medium, countries.map(([e]) => [e, 12, 8, 6]));
+    nicheGroupSources(add, base, medium, countries.map(([e]) => [e, 8, 5, 4]));
     for (const [from, to] of [[1950, 1959], [1960, 1969], [1970, 1979], [1980, 1989],
       [1990, 1999], [2000, 2009], [2010, 2026]]) {
       nicheGroupSources(add, base, [...strong, ...visual], [[{
         with_origin_country: 'IT|FR|ES|DE|DK|SE|NL|GB|BE|PL|CZ|HU|GR|AT|CH|FI|NO|PT',
         'primary_release_date.gte': `${from}-01-01`, 'primary_release_date.lte': `${to}-12-31`
-      }, 14, 8, 0]]);
+      }, 8, 5, 0]]);
     }
   }
 };
@@ -3723,28 +3729,28 @@ const AFFAIR_CONFIG = {
     return themed && nicheEroticSignal(detail, item, state);
   },
   buildSources({ add, base, strong, visual, medium, theme, explicit }) {
-    nicheGroupSources(add, base, theme, [[{}, 40, 20, 12]]);
+    nicheGroupSources(add, base, theme, [[{}, 18, 10, 6]]);
     for (const genre of [18, 10749, 53, 35, 80]) {
-      nicheGroupSources(add, base, theme, [[{ with_genres: String(genre) }, 20, 10, 6]]);
+      nicheGroupSources(add, base, theme, [[{ with_genres: String(genre) }, 10, 6, 4]]);
     }
     for (const [from, to] of [[1950, 1959], [1960, 1969], [1970, 1979], [1980, 1989],
       [1990, 1999], [2000, 2009], [2010, 2026]]) {
       nicheGroupSources(add, base, theme, [[{
         'primary_release_date.gte': `${from}-01-01`, 'primary_release_date.lte': `${to}-12-31`
-      }, 14, 8, 0]]);
+      }, 7, 4, 0]]);
     }
     const countries = ['US', 'FR', 'IT', 'ES', 'BR', 'GB', 'DE', 'JP', 'KR', 'MX',
       'AR', 'CA', 'AU', 'DK', 'SE', 'NL', 'BE', 'PL', 'CZ', 'HU', 'AT', 'CH',
       'FI', 'NO', 'PT', 'HK', 'TW', 'IN', 'TH', 'PH', 'TR', 'GR', 'CO', 'PE',
       'CL', 'UY', 'ZA', 'IL', 'RU', 'UA', 'RO', 'HR', 'RS'];
     for (const country of countries) {
-      nicheGroupSources(add, base, theme, [[{ with_origin_country: country }, 8, 4, 0]]);
+      nicheGroupSources(add, base, theme, [[{ with_origin_country: country }, 4, 2, 0]]);
     }
     const languages = ['en', 'fr', 'it', 'es', 'de', 'pt', 'ja', 'ko', 'da', 'sv',
       'nl', 'zh', 'cn', 'pl', 'cs', 'hu', 'fi', 'no', 'th', 'hi', 'tl', 'tr',
       'el', 'ru', 'uk', 'ro', 'hr', 'sr', 'he', 'ar', 'fa'];
     for (const lang of languages) {
-      nicheGroupSources(add, base, theme, [[{ with_original_language: lang }, 6, 3, 0]]);
+      nicheGroupSources(add, base, theme, [[{ with_original_language: lang }, 3, 2, 0]]);
     }
     // Tema E sinal erótico no discover: mesmo gate, candidato certeiro.
     const themeKw = theme.join('|');
@@ -3906,7 +3912,7 @@ const CONTROVERSIAL_SEX_CONFIG = {
     return hasMaxAdultCert(detail) && nicheEroticSignal(detail, item, state);
   },
   buildSources({ add, base, strong, visual, theme, explicit }) {
-    nicheGroupSources(add, base, theme, [[{}, 35, 18, 10]]);
+    nicheGroupSources(add, base, theme, [[{}, 14, 8, 5]]);
     const themeKw = theme.join('|');
     if (themeKw) {
       for (const ids of [strong, visual, explicit || []]) {
@@ -3927,7 +3933,7 @@ const CONTROVERSIAL_SEX_CONFIG = {
       [1990, 1999], [2000, 2009], [2010, 2026]]) {
       nicheGroupSources(add, base, theme, [[{
         'primary_release_date.gte': `${from}-01-01`, 'primary_release_date.lte': `${to}-12-31`
-      }, 16, 10, 0]]);
+      }, 7, 4, 0]]);
       if (themeKw) nicheGroupSources(add, base,
         [`${themeKw},${[...strong, ...visual].join('|')}`], [[{
           'primary_release_date.gte': `${from}-01-01`, 'primary_release_date.lte': `${to}-12-31`
@@ -3938,7 +3944,7 @@ const CONTROVERSIAL_SEX_CONFIG = {
       'AR', 'CA', 'AU', 'HK', 'TW', 'IN', 'TH', 'PH', 'TR', 'GR', 'CO', 'PE',
       'CL', 'UY', 'ZA', 'IL', 'RU', 'UA', 'RO', 'HR', 'RS', 'IR', 'EG'];
     for (const country of countries) {
-      nicheGroupSources(add, base, theme, [[{ with_origin_country: country }, 8, 4, 0]]);
+      nicheGroupSources(add, base, theme, [[{ with_origin_country: country }, 4, 2, 0]]);
       if (themeKw) nicheGroupSources(add, base,
         [`${themeKw},${[...strong, ...visual].join('|')}`],
         [[{ with_origin_country: country }, 6, 3, 0]]);
@@ -3947,7 +3953,7 @@ const CONTROVERSIAL_SEX_CONFIG = {
       'nl', 'zh', 'cn', 'pl', 'cs', 'hu', 'fi', 'no', 'th', 'hi', 'tl', 'tr',
       'el', 'ru', 'uk', 'ro', 'hr', 'sr', 'he', 'ar', 'fa'];
     for (const lang of languages) {
-      nicheGroupSources(add, base, theme, [[{ with_original_language: lang }, 6, 3, 0]]);
+      nicheGroupSources(add, base, theme, [[{ with_original_language: lang }, 3, 2, 0]]);
     }
   }
 };
@@ -5242,20 +5248,21 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch,
   if (catalogId === 'classificacao-novelas-estrangeiras-dubladas') return getForeignSoaps(skip, key, origin, fetchImpl);
   if (SAGAS[catalogId]) return getSaga(SAGAS[catalogId], key, origin, fetchImpl);
   if (catalogId === 'classificacao-malhacao-anos') return getMalhacao(skip, key, origin, fetchImpl);
-  const isErotic = ['classificacao-eroticos-18-v10', 'classificacao-eroticos-18-v9',
-    'classificacao-eroticos-18-v8', 'classificacao-eroticos-18-v7',
-    'classificacao-eroticos-18-v6', 'classificacao-eroticas-18-v10',
+  const isErotic = ['classificacao-eroticos-18-v11', 'classificacao-eroticos-18-v10',
+    'classificacao-eroticos-18-v9', 'classificacao-eroticos-18-v8',
+    'classificacao-eroticos-18-v7', 'classificacao-eroticos-18-v6',
+    'classificacao-eroticas-18-v11', 'classificacao-eroticas-18-v10',
     'classificacao-eroticas-18-v9', 'classificacao-eroticas-18-v8',
     'classificacao-eroticas-18-v7', 'classificacao-eroticas-18-v6'].includes(catalogId);
   if (isErotic) return getEroticCatalog(type, skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-pornochanchadas-erotic-18-v13' || catalogId === 'classificacao-pornochanchadas-erotic-18-v12' || catalogId === 'classificacao-pornochanchadas-erotic-18-v11' || catalogId === 'classificacao-pornochanchadas-erotic-18-v10' || catalogId === 'classificacao-pornochanchadas-erotic-18-v9') return getPornochanchadaCatalog(skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v18' || catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v17' || catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v16' || catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v15' || catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v14') return getIntlSexComedyCatalog(skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-thriller-erotico-erotic-18-v9' || catalogId === 'classificacao-thriller-erotico-erotic-18-v8' || catalogId === 'classificacao-thriller-erotico-erotic-18-v7' || catalogId === 'classificacao-thriller-erotico-erotic-18-v6' || catalogId === 'classificacao-thriller-erotico-erotic-18-v5') return getEroticThrillerCatalog(skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-vampiros-eroticos-erotic-18-v9' || catalogId === 'classificacao-vampiros-eroticos-erotic-18-v8' || catalogId === 'classificacao-vampiros-eroticos-erotic-18-v7' || catalogId === 'classificacao-vampiros-eroticos-erotic-18-v6' || catalogId === 'classificacao-vampiros-eroticos-erotic-18-v5') return getEroticVampireCatalog(skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-cenas-explicitas-erotic-18-v16' || catalogId === 'classificacao-cenas-explicitas-erotic-18-v15' || catalogId === 'classificacao-cenas-explicitas-erotic-18-v14' || catalogId === 'classificacao-cenas-explicitas-erotic-18-v13' || catalogId === 'classificacao-cenas-explicitas-erotic-18-v12') return getExplicitScenesCatalog(skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-europeu-erotic-18-v9' || catalogId === 'classificacao-europeu-erotic-18-v8' || catalogId === 'classificacao-europeu-erotic-18-v7' || catalogId === 'classificacao-europeu-erotic-18-v6' || catalogId === 'classificacao-europeu-erotic-18-v5') return getNicheCatalog(EUROPEAN_EROTIC_CONFIG, skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-amantes-erotic-18-v9' || catalogId === 'classificacao-amantes-erotic-18-v8' || catalogId === 'classificacao-amantes-erotic-18-v7' || catalogId === 'classificacao-amantes-erotic-18-v6' || catalogId === 'classificacao-amantes-erotic-18-v5') return getNicheCatalog(AFFAIR_CONFIG, skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-polemicos-erotic-18-v9' || catalogId === 'classificacao-polemicos-erotic-18-v8' || catalogId === 'classificacao-polemicos-erotic-18-v7' || catalogId === 'classificacao-polemicos-erotic-18-v6' || catalogId === 'classificacao-polemicos-erotic-18-v5') return getNicheCatalog(CONTROVERSIAL_SEX_CONFIG, skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-pornochanchadas-erotic-18-v14' || catalogId === 'classificacao-pornochanchadas-erotic-18-v13' || catalogId === 'classificacao-pornochanchadas-erotic-18-v12' || catalogId === 'classificacao-pornochanchadas-erotic-18-v11' || catalogId === 'classificacao-pornochanchadas-erotic-18-v10' || catalogId === 'classificacao-pornochanchadas-erotic-18-v9') return getPornochanchadaCatalog(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v19' || catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v18' || catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v17' || catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v16' || catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v15' || catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v14') return getIntlSexComedyCatalog(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-thriller-erotico-erotic-18-v10' || catalogId === 'classificacao-thriller-erotico-erotic-18-v9' || catalogId === 'classificacao-thriller-erotico-erotic-18-v8' || catalogId === 'classificacao-thriller-erotico-erotic-18-v7' || catalogId === 'classificacao-thriller-erotico-erotic-18-v6' || catalogId === 'classificacao-thriller-erotico-erotic-18-v5') return getEroticThrillerCatalog(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-vampiros-eroticos-erotic-18-v10' || catalogId === 'classificacao-vampiros-eroticos-erotic-18-v9' || catalogId === 'classificacao-vampiros-eroticos-erotic-18-v8' || catalogId === 'classificacao-vampiros-eroticos-erotic-18-v7' || catalogId === 'classificacao-vampiros-eroticos-erotic-18-v6' || catalogId === 'classificacao-vampiros-eroticos-erotic-18-v5') return getEroticVampireCatalog(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-cenas-explicitas-erotic-18-v17' || catalogId === 'classificacao-cenas-explicitas-erotic-18-v16' || catalogId === 'classificacao-cenas-explicitas-erotic-18-v15' || catalogId === 'classificacao-cenas-explicitas-erotic-18-v14' || catalogId === 'classificacao-cenas-explicitas-erotic-18-v13' || catalogId === 'classificacao-cenas-explicitas-erotic-18-v12') return getExplicitScenesCatalog(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-europeu-erotic-18-v10' || catalogId === 'classificacao-europeu-erotic-18-v9' || catalogId === 'classificacao-europeu-erotic-18-v8' || catalogId === 'classificacao-europeu-erotic-18-v7' || catalogId === 'classificacao-europeu-erotic-18-v6' || catalogId === 'classificacao-europeu-erotic-18-v5') return getNicheCatalog(EUROPEAN_EROTIC_CONFIG, skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-amantes-erotic-18-v10' || catalogId === 'classificacao-amantes-erotic-18-v9' || catalogId === 'classificacao-amantes-erotic-18-v8' || catalogId === 'classificacao-amantes-erotic-18-v7' || catalogId === 'classificacao-amantes-erotic-18-v6' || catalogId === 'classificacao-amantes-erotic-18-v5') return getNicheCatalog(AFFAIR_CONFIG, skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-polemicos-erotic-18-v10' || catalogId === 'classificacao-polemicos-erotic-18-v9' || catalogId === 'classificacao-polemicos-erotic-18-v8' || catalogId === 'classificacao-polemicos-erotic-18-v7' || catalogId === 'classificacao-polemicos-erotic-18-v6' || catalogId === 'classificacao-polemicos-erotic-18-v5') return getNicheCatalog(CONTROVERSIAL_SEX_CONFIG, skip, key, origin, fetchImpl);
   const isDubbed = catalogId === 'classificacao-dublado-ptbr';
   const isBrazilian = catalogId === 'classificacao-cinema-brasileiro';
   const isNostalgia = catalogId === 'classificacao-nostalgia-80-90';
