@@ -123,7 +123,7 @@ const PAGE_SIZE = 100;
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.49.2',
+  version: '4.49.3',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -1409,7 +1409,7 @@ function forceAdultBadge(metas) {
 async function getEroticCatalog(type, skip, key, origin, fetchImpl) {
   const state = await collectEroticPool(type, key, origin, fetchImpl);
   const gate = withIntensity((detail, item) => Boolean(item?._seriesCurated)
-    || ((type !== 'series' || (Number(detail?.vote_count ?? item?.vote_count) || 0) >= 15)
+    || ((type !== 'series' || (Number(detail?.vote_count ?? item?.vote_count) || 0) >= 8)
       && hardEroticSignal(detail, item, state.hard)), state.hard,
     { weights: { explicit: 36, visual: 14, genre: 22 } });
   const metas = await progressivePage(state, skip,
@@ -2281,7 +2281,7 @@ const EROTIC_VAMPIRE_CLASSICS = [
   ['Martin', 1977, 'en'], ['Subspecies', 1991, 'en'],
   ['Bloodstone: Subspecies II', 1993, 'en'], ['Bloodlust: Subspecies III', 1994, 'en'],
   ['Vampire Journals', 1997, 'en'], ['Embrace of the Vampire', 1995, 'en'],
-  ['Queen of the Damned', 2002, 'en'], ['BloodRayne', 2005, 'en'],
+  ['Queen of the Damned', 2002, 'en'],
   ['Bakjwi', 2009, 'ko'], ['Kiss of the Damned', 2012, 'en'],
   ['The Addiction', 1995, 'en'], ['Nadja', 1994, 'en'], ['Habit', 1995, 'en'],
 ];
@@ -2307,13 +2307,14 @@ async function resolveEroticVampireClassics(key, fetchImpl, list = EROTIC_VAMPIR
 
 function isEroticVampire(detail, item, vampireIds, hard) {
   if (EROTIC_MAINSTREAM_EXCLUDE.has(eroticTitleKey(detail, item))) return false;
+  const earlyTitle = `${detail?.title || item?.title || ''} ${detail?.original_title || item?.original_title || ''}`.toLowerCase();
+  if (/bloodrayne|flesh for frankenstein|carne per frankenstein|carne para frankenstein/.test(earlyTitle)) return false;
   if (item?._vampireCurated) return true;
   const keywords = detailKeywordIds(detail);
   const titleText = `${detail?.title || item?.title || ''} ${detail?.original_title || item?.original_title || ''}`.toLowerCase();
   const vampireByTitle = /(dracula|drácula|nosferatu|vampir|vampyr|karnstein|countess dracula|condesa drácula)/.test(titleText);
   const vampireSignal = vampireByTitle || keywords.some(id => vampireIds.has(id));
   if (!vampireSignal) return false;
-  if (/frankenstein|bloodrayne/.test(titleText)) return false;
   if ((Number(detail?.vote_count ?? item?.vote_count) || 0) < 8) return false;
   // Vampiro + sinal erótico DURO: "erotic" solto e nudez pontual de
   // gótico mainstream não passam mais.
@@ -3067,7 +3068,7 @@ const AFFAIR_CLASSICS = [
 const AFFAIR_CONFIG = {
   id: 'affair-erotic',
   intensityWeights: { theme: 36, explicit: 30, visual: 14, genre: 14 },
-  minVotes: 25,
+  minVotes: 15,
   classics: AFFAIR_CLASSICS.concat([
     ['Sex, Lies, and Videotape', 1989, 'en'], ['Henry & June', 1990, 'en'],
     ["L'Amant", 1992, 'fr'], ['Bitter Moon', 1992, 'fr'],
@@ -3187,7 +3188,7 @@ const CONTROVERSIAL_SEX_CLASSICS = [
 const CONTROVERSIAL_SEX_CONFIG = {
   id: 'controversial-sex',
   intensityWeights: { theme: 42, explicit: 30, visual: 13, genre: 14, maxCert: 36 },
-  minVotes: 40,
+  minVotes: 25,
   classics: CONTROVERSIAL_SEX_CLASSICS.concat([
     ['The Devils', 1971, 'en'], ['WR: Misterije organizma', 1971, 'sr'],
     ['Sweet Movie', 1974, 'en'], ['Ai no bōrei', 1978, 'ja'],

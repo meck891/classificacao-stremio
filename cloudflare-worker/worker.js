@@ -133,7 +133,7 @@ async function handle(request, ctx) {
   // v4.49.0: ordem por intensidade do tema nas eróticas — chave interna
   // nova pras cópias com a ordem antiga (popularidade) não servirem.
   const cacheSuffix = url.pathname.includes('/catalog/') && url.pathname.includes('erotic')
-    ? (url.search ? '&' : '?') + 'ord=intensidade3' : '';
+    ? (url.search ? '&' : '?') + 'ord=intensidade4' : '';
   const cacheKey = new Request(url.origin + url.pathname + url.search + cacheSuffix, { method: 'GET' });
   // Fileira removida em 2026-12-25: apaga a cópia guardada e responde 404,
   // para o cache de catálogo (12h) não continuar servindo a fileira antiga.
