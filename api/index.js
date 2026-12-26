@@ -123,7 +123,7 @@ const PAGE_SIZE = 100;
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.49.1',
+  version: '4.49.2',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -853,6 +853,7 @@ function hasMaxAdultCert(detail) {
 // faz sexploitation).
 function hardEroticSignal(detail, item, hard, genreIdsOverride, opts) {
   if (EROTIC_MAINSTREAM_EXCLUDE.has(eroticTitleKey(detail, item))) return false;
+  if (/the animation|hentai/i.test(eroticTitleKey(detail, item))) return false;
   const detailGenres = (detail?.genres || []).map(g => g.id);
   if (detailGenres.includes(16) || (item?.genre_ids || []).includes(16)) return false;
   // Fileira temática (thriller/vampiros/nichos): flag adult sozinha não
@@ -1408,7 +1409,8 @@ function forceAdultBadge(metas) {
 async function getEroticCatalog(type, skip, key, origin, fetchImpl) {
   const state = await collectEroticPool(type, key, origin, fetchImpl);
   const gate = withIntensity((detail, item) => Boolean(item?._seriesCurated)
-    || hardEroticSignal(detail, item, state.hard), state.hard,
+    || ((type !== 'series' || (Number(detail?.vote_count ?? item?.vote_count) || 0) >= 15)
+      && hardEroticSignal(detail, item, state.hard)), state.hard,
     { weights: { explicit: 36, visual: 14, genre: 22 } });
   const metas = await progressivePage(state, skip,
     chunk => buildMetas(type, chunk, key, origin, fetchImpl, '18', undefined, gate).then(forceAdultBadge),
@@ -2097,6 +2099,7 @@ function isEroticThriller(detail, item, hard) {
   const itemGenres = Array.isArray(item?.genre_ids) ? item.genre_ids : [];
   const genres = genreIds.length ? genreIds : itemGenres;
   if (!genres.some(genre => THRILLER_GENRES.includes(genre))) return false;
+  if ((Number(detail?.vote_count ?? item?.vote_count) || 0) < 15) return false;
   // Suspense + sinal erótico DURO. Keyword média sozinha (erotic,
   // femme fatale, neo-noir) não passa mais: era o vazamento do
   // neo-noir famoso sem erotismo central.
@@ -2310,7 +2313,8 @@ function isEroticVampire(detail, item, vampireIds, hard) {
   const vampireByTitle = /(dracula|drácula|nosferatu|vampir|vampyr|karnstein|countess dracula|condesa drácula)/.test(titleText);
   const vampireSignal = vampireByTitle || keywords.some(id => vampireIds.has(id));
   if (!vampireSignal) return false;
-  if (/frankenstein/.test(titleText) && !keywords.some(id => vampireIds.has(id))) return false;
+  if (/frankenstein|bloodrayne/.test(titleText)) return false;
+  if ((Number(detail?.vote_count ?? item?.vote_count) || 0) < 8) return false;
   // Vampiro + sinal erótico DURO: "erotic" solto e nudez pontual de
   // gótico mainstream não passam mais.
   return hardEroticSignal(detail, item, hard, undefined, { noAdultAlone: true });
@@ -2928,7 +2932,9 @@ async function getNicheCatalog(config, skip, key, origin, fetchImpl) {
   const state = await collectNichePool(config, key, fetchImpl);
   return progressivePage(state, skip,
     chunk => buildMetas('movie', chunk, key, origin, fetchImpl, '18', undefined,
-      withIntensity((detail, item) => config.gate(detail, item, state), state.hard,
+      withIntensity((detail, item) => (Boolean(item?._nicheCurated)
+        || (Number(detail?.vote_count ?? item?.vote_count) || 0) >= (config.minVotes || 0))
+        && config.gate(detail, item, state), state.hard,
         { themeIds: state.themeIds, weights: config.intensityWeights
           || { theme: 34, explicit: 32, visual: 14, genre: 18 } })).then(forceAdultBadge),
     key, fetchImpl);
@@ -3061,6 +3067,7 @@ const AFFAIR_CLASSICS = [
 const AFFAIR_CONFIG = {
   id: 'affair-erotic',
   intensityWeights: { theme: 36, explicit: 30, visual: 14, genre: 14 },
+  minVotes: 25,
   classics: AFFAIR_CLASSICS.concat([
     ['Sex, Lies, and Videotape', 1989, 'en'], ['Henry & June', 1990, 'en'],
     ["L'Amant", 1992, 'fr'], ['Bitter Moon', 1992, 'fr'],
@@ -3180,6 +3187,7 @@ const CONTROVERSIAL_SEX_CLASSICS = [
 const CONTROVERSIAL_SEX_CONFIG = {
   id: 'controversial-sex',
   intensityWeights: { theme: 42, explicit: 30, visual: 13, genre: 14, maxCert: 36 },
+  minVotes: 40,
   classics: CONTROVERSIAL_SEX_CLASSICS.concat([
     ['The Devils', 1971, 'en'], ['WR: Misterije organizma', 1971, 'sr'],
     ['Sweet Movie', 1974, 'en'], ['Ai no bōrei', 1978, 'ja'],

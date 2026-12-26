@@ -119,7 +119,7 @@ test('manifesto, rotas e erro de configuração via HTTP', async () => {
   try {
     const man = await (await fetch(`${base}/manifest.json`)).json();
     assert.equal(man.id, manifest.id);
-    assert.equal(man.version, '4.49.1');
+    assert.equal(man.version, '4.49.2');
     // Página de 100 declarada (Nuvio TV parava em 20 na home).
     for (const c of man.catalogs) if ((c.extra || []).some(e => e.name === 'skip')) { assert.equal(c.pageSize, 100, c.id); assert.ok(c.id.endsWith('-p100'), c.id); }
     assert.equal(man.catalogs.length, 48);
@@ -217,7 +217,7 @@ test('catálogo dublado e séries eróticas respondem', async () => {
     ] },
     '/movie/80': { external_ids: { imdb_id: 'tt0000080' }, release_dates: { results: [{ iso_3166_1: 'BR', release_dates: [{ certification: '12' }] }] } },
     '/discover/tv': { results: [
-      { id: 81, name: 'Série Erótica', poster_path: '/e.jpg', first_air_date: '2023-01-01' }
+      { id: 81, name: 'Série Erótica', poster_path: '/e.jpg', first_air_date: '2023-01-01', vote_count: 100 }
     ] },
     '/tv/81': { external_ids: { imdb_id: 'tt0000081' }, adult: true, content_ratings: { results: [{ iso_3166_1: 'BR', rating: '18' }] } }
   };
@@ -369,7 +369,7 @@ test('thriller erótico: gate exige suspense e sinal duro, sem comédia erótica
       { id: 105, title: 'Suspense Moderno Sem Erotismo', poster_path: '/n.jpg', release_date: '2010-01-01', original_language: 'en', genre_ids: [53], adult: false }
     ] },
     '/movie/101': { external_ids: { imdb_id: 'tt0000101' }, original_language: 'en', genres: [{ id: 53 }, { id: 9648 }], release_dates: { results: [] } },
-    '/movie/102': { external_ids: { imdb_id: 'tt0000102' }, original_language: 'en', adult: true, genres: [{ id: 53 }], keywords: { keywords: [{ id: 201, name: 'sexploitation' }, { id: 202, name: 'female nudity' }] }, release_dates: { results: [] } },
+    '/movie/102': { external_ids: { imdb_id: 'tt0000102' }, original_language: 'en', adult: true, vote_count: 500, genres: [{ id: 53 }], keywords: { keywords: [{ id: 201, name: 'sexploitation' }, { id: 202, name: 'female nudity' }] }, release_dates: { results: [] } },
     '/movie/104': { external_ids: { imdb_id: 'tt0000104' }, original_language: 'en', adult: false, genres: [{ id: 53 }],
       keywords: { keywords: [{ id: 999, name: 'sex comedy' }] },
       release_dates: { results: [{ iso_3166_1: 'US', release_dates: [{ certification: 'R' }] }] } }
@@ -395,12 +395,12 @@ test('vampiros eróticos: gate exige vampiro e erotismo, sem vampiro comum nem t
       { id: 204, title: 'Terror Erótico Gótico', poster_path: '/h.jpg', release_date: '1974-01-01', original_language: 'it', genre_ids: [27], adult: true }
     ] },
     '/movie/201': { external_ids: { imdb_id: 'tt0000201' }, original_language: 'en', genres: [{ id: 27 }], release_dates: { results: [] } },
-    '/movie/202': { external_ids: { imdb_id: 'tt0000202' }, original_language: 'it', adult: true,
+    '/movie/202': { external_ids: { imdb_id: 'tt0000202' }, original_language: 'it', adult: true, vote_count: 100,
       genres: [{ id: 27 }], keywords: { keywords: [{ id: 111, name: 'vampire' }, { id: 201, name: 'sexploitation' }] }, release_dates: { results: [] } },
     '/movie/203': { external_ids: { imdb_id: 'tt0000203' }, original_language: 'en', adult: false,
       genres: [{ id: 10749 }], keywords: { keywords: [{ id: 111, name: 'vampire' }] },
       release_dates: { results: [{ iso_3166_1: 'US', release_dates: [{ certification: 'PG-13' }] }] } },
-    '/movie/204': { external_ids: { imdb_id: 'tt0000204' }, original_language: 'it', adult: true,
+    '/movie/204': { external_ids: { imdb_id: 'tt0000204' }, original_language: 'it', adult: true, vote_count: 100,
       genres: [{ id: 27 }], keywords: { keywords: [{ id: 999, name: 'erotic horror' }] }, release_dates: { results: [] } }
   };
   const metas = await getCatalog('movie', 'classificacao-vampiros-eroticos-erotic-18-v5', 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
