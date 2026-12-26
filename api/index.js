@@ -123,7 +123,7 @@ const PAGE_SIZE = 100;
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.48.0',
+  version: '4.48.1',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -957,15 +957,36 @@ async function getEroticClassics(key, origin, fetchImpl) {
 // para o mesmo filme/série entre fileiras e usuários.
 const detailCache = new Map();
 const DETAIL_CACHE_TTL = 24 * 60 * 60 * 1000;
-const DETAIL_CACHE_MAX = 800;
+// Página de 100: cache maior, mas guardando só o essencial (IMDb, faixa BR,
+// sinal de dublagem) — detalhe completo com translations/providers de
+// milhares de títulos estourava a memória e o cache vivia se despejando,
+// então cada build frio reconsultava tudo e passava de 30s sob carga.
+// Com keywords (gate erótico) guarda completo, em chave separada.
+const DETAIL_CACHE_MAX = 6000;
+
+function slimDetail(detail) {
+  if (!detail) return detail;
+  return {
+    external_ids: { imdb_id: detail.external_ids?.imdb_id || detail.imdb_id },
+    imdb_id: detail.imdb_id,
+    original_language: detail.original_language,
+    release_dates: detail.release_dates,
+    content_ratings: detail.content_ratings,
+    translations: { translations: (detail.translations?.translations || [])
+      .filter(t => t.iso_639_1 === 'pt').map(t => ({ iso_639_1: t.iso_639_1, iso_3166_1: t.iso_3166_1 })) },
+    'watch/providers': { results: { BR: { flatrate: detail['watch/providers']?.results?.BR?.flatrate || [] } } }
+  };
+}
 
 async function fetchDetail(kind, id, append, key, fetchImpl) {
-  const cacheKey = `${kind}:${id}`;
+  const withKeywords = append.includes('keywords');
+  const cacheKey = `${kind}:${id}${withKeywords ? ':kw' : ''}`;
   const cached = detailCache.get(cacheKey);
   if (cached && Date.now() - cached.at < DETAIL_CACHE_TTL) return cached.value;
-  const value = await jsonFetch(tmdbUrl(`/${kind}/${id}`, key, { append_to_response: append }), fetchImpl).catch(() => null);
+  const raw = await jsonFetch(tmdbUrl(`/${kind}/${id}`, key, { append_to_response: append }), fetchImpl).catch(() => null);
+  const value = withKeywords ? raw : slimDetail(raw);
   if (value) {
-    if (detailCache.size >= DETAIL_CACHE_MAX) { let n=500; for (const k of detailCache.keys()) { detailCache.delete(k); if (--n<=0) break; } }
+    if (detailCache.size >= DETAIL_CACHE_MAX) { let n=1500; for (const k of detailCache.keys()) { detailCache.delete(k); if (--n<=0) break; } }
     detailCache.set(cacheKey, { at: Date.now(), value });
   }
   return value;
