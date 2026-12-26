@@ -123,7 +123,7 @@ const PAGE_SIZE = 100;
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.50.1',
+  version: '4.50.2',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -144,16 +144,16 @@ const manifest = {
     // clássicos/internacionais e o mais nichado por último.
     // Ids com "erotic" de propósito, para o filtro do manifesto
     // público e o 404 público excluírem as fileiras privadas.
-    { type: 'movie', id: 'classificacao-eroticos-18-v8', name: 'Filmes · Eróticos 18+ (BR)', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-cenas-explicitas-erotic-18-v14', name: 'Filmes · Cenas Explícitas 18+', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-thriller-erotico-erotic-18-v7', name: 'Filmes · Thriller Erótico 18+', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-polemicos-erotic-18-v7', name: 'Filmes · Polêmicos de Sexo 18+', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-amantes-erotic-18-v7', name: 'Filmes · Amantes e Infidelidade 18+', extra: [{ name: 'skip' }] },
-    { type: 'series', id: 'classificacao-eroticas-18-v8', name: 'Séries · Eróticas 18+ (BR)', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-comedia-erotica-internacional-erotic-18-v16', name: 'Filmes · Sexploitation Internacional 18+', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-europeu-erotic-18-v7', name: 'Filmes · Cinema Erótico Europeu 18+', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-pornochanchadas-erotic-18-v11', name: 'Filmes · Pornochanchadas 18+ (BR)', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-vampiros-eroticos-erotic-18-v7', name: 'Filmes · Vampiros Eróticos 18+', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-eroticos-18-v9', name: 'Filmes · Eróticos 18+ (BR)', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-cenas-explicitas-erotic-18-v15', name: 'Filmes · Cenas Explícitas 18+', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-thriller-erotico-erotic-18-v8', name: 'Filmes · Thriller Erótico 18+', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-polemicos-erotic-18-v8', name: 'Filmes · Polêmicos de Sexo 18+', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-amantes-erotic-18-v8', name: 'Filmes · Amantes e Infidelidade 18+', extra: [{ name: 'skip' }] },
+    { type: 'series', id: 'classificacao-eroticas-18-v9', name: 'Séries · Eróticas 18+ (BR)', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-comedia-erotica-internacional-erotic-18-v17', name: 'Filmes · Sexploitation Internacional 18+', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-europeu-erotic-18-v8', name: 'Filmes · Cinema Erótico Europeu 18+', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-pornochanchadas-erotic-18-v12', name: 'Filmes · Pornochanchadas 18+ (BR)', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-vampiros-eroticos-erotic-18-v8', name: 'Filmes · Vampiros Eróticos 18+', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-ptbr', name: 'Filmes · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-dublado-ptbr', name: 'Séries · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-familia-12-v3', name: 'Filmes · Dublado para Família (até 12 anos)', extra: [{ name: 'skip' }] },
@@ -325,7 +325,7 @@ function jsonCacheTtl(url) {
   return 0;
 }
 
-const UPSTREAM_MAX_CONCURRENT = 32;
+const UPSTREAM_MAX_CONCURRENT = 24;
 let upstreamActive = 0;
 const upstreamWaiters = [];
 function acquireUpstreamSlot() {
@@ -357,8 +357,8 @@ async function jsonFetch(url, fetchImpl = fetch) {
         if (response.ok) return await response.json();
         // TMDB limita rajadas (429): espera curta e tenta de novo uma vez,
         // em vez de derrubar a fileira inteira com 502.
-        if ((response.status === 429 || response.status >= 500) && attempt < 1) {
-          const retryAfter = Math.min(Number(response.headers?.get?.('retry-after')) || 1, 3);
+        if ((response.status === 429 || response.status >= 500) && attempt < 2) {
+          const retryAfter = Math.min(Number(response.headers?.get?.('retry-after')) || (attempt + 1), 3);
           await new Promise(resolve => setTimeout(resolve, retryAfter * 1000));
           continue;
         }
@@ -1308,8 +1308,8 @@ function progressivePage(state, skip, buildChunk, key, fetchImpl) {
         // vez; primeira página com rendimento normal varre 1 só, sem
         // gastar upstream à toa na home. Metas excedentes ficam
         // coletadas pra página seguinte, nada se perde.
-        const factor = target - state.collected.length > 40 ? 6
-          : (lastYield !== null && lastYield < 6 ? 4 : 1);
+        const factor = target - state.collected.length > 40 ? 4
+          : (lastYield !== null && lastYield < 6 ? 3 : 1);
         // Segmentos novos podem trazer título mais popular que o resto
         // da fila: reordena o trecho não varrido antes de cortar blocos.
         const rest = state.queue.splice(state.scanOffset).sort(byPopularity);
@@ -1321,7 +1321,7 @@ function progressivePage(state, skip, buildChunk, key, fetchImpl) {
             state.scanOffset += chunk.length;
             chunks.push(chunk);
           } else if (!progressiveDone(state)) {
-            await fetchProgressiveSegments(state, key, fetchImpl, 4);
+            await fetchProgressiveSegment(state, key, fetchImpl);
             if (state.scanOffset >= state.queue.length && progressiveDone(state)) break;
           } else break;
         }
@@ -1334,8 +1334,7 @@ function progressivePage(state, skip, buildChunk, key, fetchImpl) {
         }
         lastYield = yielded / chunks.length;
       } else if (!progressiveDone(state)) {
-        await fetchProgressiveSegments(state, key, fetchImpl,
-          target - state.collected.length > 40 ? 4 : 2);
+        await fetchProgressiveSegment(state, key, fetchImpl);
       } else break;
     }
     return finalizeProgressivePage(state, page, end);
@@ -5207,18 +5206,19 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch,
   if (catalogId === 'classificacao-novelas-estrangeiras-dubladas') return getForeignSoaps(skip, key, origin, fetchImpl);
   if (SAGAS[catalogId]) return getSaga(SAGAS[catalogId], key, origin, fetchImpl);
   if (catalogId === 'classificacao-malhacao-anos') return getMalhacao(skip, key, origin, fetchImpl);
-  const isErotic = ['classificacao-eroticos-18-v8', 'classificacao-eroticos-18-v7',
-    'classificacao-eroticos-18-v6', 'classificacao-eroticas-18-v8',
+  const isErotic = ['classificacao-eroticos-18-v9', 'classificacao-eroticos-18-v8',
+    'classificacao-eroticos-18-v7', 'classificacao-eroticos-18-v6',
+    'classificacao-eroticas-18-v9', 'classificacao-eroticas-18-v8',
     'classificacao-eroticas-18-v7', 'classificacao-eroticas-18-v6'].includes(catalogId);
   if (isErotic) return getEroticCatalog(type, skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-pornochanchadas-erotic-18-v11' || catalogId === 'classificacao-pornochanchadas-erotic-18-v10' || catalogId === 'classificacao-pornochanchadas-erotic-18-v9') return getPornochanchadaCatalog(skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v16' || catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v15' || catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v14') return getIntlSexComedyCatalog(skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-thriller-erotico-erotic-18-v7' || catalogId === 'classificacao-thriller-erotico-erotic-18-v6' || catalogId === 'classificacao-thriller-erotico-erotic-18-v5') return getEroticThrillerCatalog(skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-vampiros-eroticos-erotic-18-v7' || catalogId === 'classificacao-vampiros-eroticos-erotic-18-v6' || catalogId === 'classificacao-vampiros-eroticos-erotic-18-v5') return getEroticVampireCatalog(skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-cenas-explicitas-erotic-18-v14' || catalogId === 'classificacao-cenas-explicitas-erotic-18-v13' || catalogId === 'classificacao-cenas-explicitas-erotic-18-v12') return getExplicitScenesCatalog(skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-europeu-erotic-18-v7' || catalogId === 'classificacao-europeu-erotic-18-v6' || catalogId === 'classificacao-europeu-erotic-18-v5') return getNicheCatalog(EUROPEAN_EROTIC_CONFIG, skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-amantes-erotic-18-v7' || catalogId === 'classificacao-amantes-erotic-18-v6' || catalogId === 'classificacao-amantes-erotic-18-v5') return getNicheCatalog(AFFAIR_CONFIG, skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-polemicos-erotic-18-v7' || catalogId === 'classificacao-polemicos-erotic-18-v6' || catalogId === 'classificacao-polemicos-erotic-18-v5') return getNicheCatalog(CONTROVERSIAL_SEX_CONFIG, skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-pornochanchadas-erotic-18-v12' || catalogId === 'classificacao-pornochanchadas-erotic-18-v11' || catalogId === 'classificacao-pornochanchadas-erotic-18-v10' || catalogId === 'classificacao-pornochanchadas-erotic-18-v9') return getPornochanchadaCatalog(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v17' || catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v16' || catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v15' || catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v14') return getIntlSexComedyCatalog(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-thriller-erotico-erotic-18-v8' || catalogId === 'classificacao-thriller-erotico-erotic-18-v7' || catalogId === 'classificacao-thriller-erotico-erotic-18-v6' || catalogId === 'classificacao-thriller-erotico-erotic-18-v5') return getEroticThrillerCatalog(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-vampiros-eroticos-erotic-18-v8' || catalogId === 'classificacao-vampiros-eroticos-erotic-18-v7' || catalogId === 'classificacao-vampiros-eroticos-erotic-18-v6' || catalogId === 'classificacao-vampiros-eroticos-erotic-18-v5') return getEroticVampireCatalog(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-cenas-explicitas-erotic-18-v15' || catalogId === 'classificacao-cenas-explicitas-erotic-18-v14' || catalogId === 'classificacao-cenas-explicitas-erotic-18-v13' || catalogId === 'classificacao-cenas-explicitas-erotic-18-v12') return getExplicitScenesCatalog(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-europeu-erotic-18-v8' || catalogId === 'classificacao-europeu-erotic-18-v7' || catalogId === 'classificacao-europeu-erotic-18-v6' || catalogId === 'classificacao-europeu-erotic-18-v5') return getNicheCatalog(EUROPEAN_EROTIC_CONFIG, skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-amantes-erotic-18-v8' || catalogId === 'classificacao-amantes-erotic-18-v7' || catalogId === 'classificacao-amantes-erotic-18-v6' || catalogId === 'classificacao-amantes-erotic-18-v5') return getNicheCatalog(AFFAIR_CONFIG, skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-polemicos-erotic-18-v8' || catalogId === 'classificacao-polemicos-erotic-18-v7' || catalogId === 'classificacao-polemicos-erotic-18-v6' || catalogId === 'classificacao-polemicos-erotic-18-v5') return getNicheCatalog(CONTROVERSIAL_SEX_CONFIG, skip, key, origin, fetchImpl);
   const isDubbed = catalogId === 'classificacao-dublado-ptbr';
   const isBrazilian = catalogId === 'classificacao-cinema-brasileiro';
   const isNostalgia = catalogId === 'classificacao-nostalgia-80-90';
