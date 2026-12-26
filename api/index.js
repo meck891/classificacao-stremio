@@ -123,7 +123,7 @@ const PAGE_SIZE = 100;
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.48.1',
+  version: '4.48.2',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -186,7 +186,16 @@ const manifest = {
 };
 
 for (const catalog of manifest.catalogs) {
-  if ((catalog.extra || []).some(e => e.name === 'skip')) catalog.pageSize = PAGE_SIZE;
+  if ((catalog.extra || []).some(e => e.name === 'skip')) {
+    catalog.pageSize = PAGE_SIZE;
+    // v4.48.2: ids novos (-p100) furam TODAS as cópias velhas de 20 —
+    // cache regional da Cloudflare servindo STALE e cache HTTP da TV
+    // (max-age=3600 + stale-while-revalidate=7d) mantinham a página
+    // antiga mesmo após a v4.48.1 e reinstalação. O handler tira o
+    // sufixo antes de montar, então cache/estado da origem são os
+    // mesmos dos ids antigos (sem rebuild frio por fileira).
+    catalog.id += '-p100';
+  }
 }
 
 const LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
@@ -3220,7 +3229,7 @@ function configuredManifest(base, cfg) {
     if (cfg.hide.has(fullIndex)) return false;
     if (cfg.maxAge !== null) {
       if (catalog.id.includes('erotic')) return false;
-      const band = CATALOG_BANDS.find(b => `classificacao-${b.id}` === catalog.id);
+      const band = CATALOG_BANDS.find(b => `classificacao-${b.id}-p100` === catalog.id || `classificacao-${b.id}` === catalog.id);
       if (band && CERT_ORDER[band.cert] > cfg.maxAge) return false;
       if (catalog.id.includes('dublado-familia') && cfg.maxAge < 12) return false;
     }
@@ -4797,8 +4806,8 @@ function countAccess(path, req) {
 // thumbnail têm URL determinística (arquivo + selo): immutable por 30 dias.
 // Catálogo muda devagar (popularidade): 12h de CDN. Meta: 3 dias (onde
 // assistir pode mudar). Manifesto: 1h, para versão nova aparecer logo.
-const CACHE_MANIFEST = 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400';
-const CACHE_CATALOG = 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=604800';
+const CACHE_MANIFEST = 'public, max-age=0, must-revalidate';
+const CACHE_CATALOG = 'public, max-age=0, must-revalidate';
 const CACHE_META = 'public, max-age=3600, s-maxage=259200, stale-while-revalidate=604800';
 const CACHE_IMAGE = 'public, max-age=2592000, s-maxage=2592000, immutable';
 
@@ -4906,6 +4915,7 @@ async function cachedImage(key, builder) {
 }
 
 async function catalogBody(type, catalogId, skip, origin, cfg = parseConfig('')) {
+  catalogId = String(catalogId).replace(/-p100$/, '');
   const skipNum = Number(skip) || 0;
   const path = `/catalog/${type}/${catalogId}${skipNum > 0 ? `/skip=${skipNum}` : ''}.json`;
   const cacheKey = `${origin}${cfg.raw ? `/c/${cfg.raw}` : ''}${path}`;

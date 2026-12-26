@@ -119,14 +119,14 @@ test('manifesto, rotas e erro de configuração via HTTP', async () => {
   try {
     const man = await (await fetch(`${base}/manifest.json`)).json();
     assert.equal(man.id, manifest.id);
-    assert.equal(man.version, '4.48.1');
+    assert.equal(man.version, '4.48.2');
     // Página de 100 declarada (Nuvio TV parava em 20 na home).
-    for (const c of man.catalogs) if ((c.extra || []).some(e => e.name === 'skip')) assert.equal(c.pageSize, 100, c.id);
+    for (const c of man.catalogs) if ((c.extra || []).some(e => e.name === 'skip')) { assert.equal(c.pageSize, 100, c.id); assert.ok(c.id.endsWith('-p100'), c.id); }
     assert.equal(man.catalogs.length, 48);
-    assert.ok(man.catalogs.some(c => c.id === 'classificacao-cabe-no-tempo'));
-    assert.ok(man.catalogs.some(c => c.id === 'classificacao-dublado-familia-12-v3'));
-    assert.ok(man.catalogs.some(c => c.id === 'classificacao-estreias-brasil-v3'));
-    assert.ok(man.catalogs.some(c => c.type === 'movie' && c.id === 'classificacao-12-v2'));
+    assert.ok(man.catalogs.some(c => c.id === 'classificacao-cabe-no-tempo-p100'));
+    assert.ok(man.catalogs.some(c => c.id === 'classificacao-dublado-familia-12-v3-p100'));
+    assert.ok(man.catalogs.some(c => c.id === 'classificacao-estreias-brasil-v3-p100'));
+    assert.ok(man.catalogs.some(c => c.type === 'movie' && c.id === 'classificacao-12-v2-p100'));
     assert.ok(man.catalogs.every(c => !c.id.includes('ate-')));
     const missing = await fetch(`${base}/meta/movie/tt0000001.json`);
     assert.equal(missing.status, 503);
@@ -234,16 +234,16 @@ test('versão pública não lista fileiras eróticas', () => {
   assert.ok(pub.catalogs.length < manifest.catalogs.length);
   assert.ok(pub.catalogs.every(c => !c.id.includes('erotic')));
   assert.ok(pub.catalogs.every(c => c.id !== 'classificacao-pornochanchadas-erotic-18-v9'));
-  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-pornochanchadas-erotic-18-v9'));
+  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-pornochanchadas-erotic-18-v9-p100'));
   assert.ok(pub.catalogs.every(c => c.id !== 'classificacao-comedia-erotica-internacional-erotic-18-v14'));
-  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-comedia-erotica-internacional-erotic-18-v14'));
+  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-comedia-erotica-internacional-erotic-18-v14-p100'));
   assert.ok(pub.catalogs.every(c => c.id !== 'classificacao-thriller-erotico-erotic-18-v5'));
-  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-thriller-erotico-erotic-18-v5'));
+  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-thriller-erotico-erotic-18-v5-p100'));
   assert.ok(pub.catalogs.every(c => c.id !== 'classificacao-vampiros-eroticos-erotic-18-v5'));
-  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-vampiros-eroticos-erotic-18-v5'));
+  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-vampiros-eroticos-erotic-18-v5-p100'));
   assert.ok(pub.catalogs.every(c => c.id !== 'classificacao-cenas-explicitas-erotic-18-v12'));
-  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-cenas-explicitas-erotic-18-v12'));
-  for (const id of ['classificacao-europeu-erotic-18-v5', 'classificacao-amantes-erotic-18-v5', 'classificacao-polemicos-erotic-18-v5']) {
+  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-cenas-explicitas-erotic-18-v12-p100'));
+  for (const id of ['classificacao-europeu-erotic-18-v5-p100', 'classificacao-amantes-erotic-18-v5-p100', 'classificacao-polemicos-erotic-18-v5-p100']) {
     assert.ok(pub.catalogs.every(c => c.id !== id));
     assert.ok(manifest.catalogs.some(c => c.id === id));
   }
@@ -350,7 +350,7 @@ test('sexploitation internacional: gate duro barra comédia leve, mantém curado
   const metas = await getCatalog('movie', 'classificacao-comedia-erotica-internacional-erotic-18-v14', 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
   assert.deepEqual(metas.map(m => m.id).sort(), ['tt0000094', 'tt0000095']);
   assert.ok(metas.every(m => m.poster.includes('/poster/18/')));
-  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-comedia-erotica-internacional-erotic-18-v14'
+  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-comedia-erotica-internacional-erotic-18-v14-p100'
     && c.name === 'Filmes · Sexploitation Internacional 18+'));
   const nextPage = await getCatalog('movie', 'classificacao-comedia-erotica-internacional-erotic-18-v14', 100, 'chave', 'https://exemplo.app', fakeFetch(routes));
   assert.equal(nextPage.length, 0);
@@ -377,7 +377,7 @@ test('thriller erótico: gate exige suspense e sinal duro, sem comédia erótica
   const metas = await getCatalog('movie', 'classificacao-thriller-erotico-erotic-18-v5', 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
   assert.deepEqual(metas.map(m => m.id).sort(), ['tt0000101', 'tt0000102']);
   assert.ok(metas.every(m => m.poster.includes('/poster/18/')));
-  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-thriller-erotico-erotic-18-v5'
+  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-thriller-erotico-erotic-18-v5-p100'
     && c.name === 'Filmes · Thriller Erótico 18+'));
   const nextPage = await getCatalog('movie', 'classificacao-thriller-erotico-erotic-18-v5', 100, 'chave', 'https://exemplo.app', fakeFetch(routes));
   assert.equal(nextPage.length, 0);
@@ -406,7 +406,7 @@ test('vampiros eróticos: gate exige vampiro e erotismo, sem vampiro comum nem t
   const metas = await getCatalog('movie', 'classificacao-vampiros-eroticos-erotic-18-v5', 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
   assert.deepEqual(metas.map(m => m.id).sort(), ['tt0000201', 'tt0000202']);
   assert.ok(metas.every(m => m.poster.includes('/poster/18/')));
-  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-vampiros-eroticos-erotic-18-v5'
+  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-vampiros-eroticos-erotic-18-v5-p100'
     && c.name === 'Filmes · Vampiros Eróticos 18+'));
   const nextPage = await getCatalog('movie', 'classificacao-vampiros-eroticos-erotic-18-v5', 100, 'chave', 'https://exemplo.app', fakeFetch(routes));
   assert.equal(nextPage.length, 0);
@@ -443,7 +443,7 @@ test('cenas explícitas: curado e explícito autoral entram, sexploitation e lev
   const metas = await getCatalog('movie', 'classificacao-cenas-explicitas-erotic-18-v12', 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
   assert.deepEqual(metas.map(m => m.id).sort(), ['tt0000401', 'tt0000402']);
   assert.ok(metas.every(m => m.poster.includes('/poster/18/')));
-  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-cenas-explicitas-erotic-18-v12'
+  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-cenas-explicitas-erotic-18-v12-p100'
     && c.name === 'Filmes · Cenas Explícitas 18+'));
   const nextPage = await getCatalog('movie', 'classificacao-cenas-explicitas-erotic-18-v12', 100, 'chave', 'https://exemplo.app', fakeFetch(routes));
   assert.equal(nextPage.length, 0);
@@ -500,8 +500,8 @@ test('coletânea: thumbnail horizontal limpa (backdrop nítido) e vídeos sem si
   );
   assert.ok(manifest.idPrefixes.includes('genero2:') && manifest.idPrefixes.includes('colecao2:'));
   assert.ok(manifest.idPrefixes.includes('genero3:') && manifest.idPrefixes.includes('colecao3:'));
-  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-generos-v4'));
-  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-colecoes-v3'));
+  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-generos-v4-p100'));
+  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-colecoes-v3-p100'));
   const videos = collectionVideos([{ id: 'tt1', name: 'Psicose', releaseInfo: '1960', description: 'Sinopse longa', thumbLandscape: 'https://exemplo.app/thumb2/16/p.jpg/b.jpg' }]);
   assert.equal(videos[0].title, 'Psicose (1960)');
   assert.equal(videos[0].overview, undefined);
@@ -560,7 +560,7 @@ test('configuração sem cadastro: parse, manifesto filtrado/reordenado e públi
   assert.equal(cfg.raw, 'max12.dub.min70.nohorror.sort-rating.hide-0.ord-2_1');
   const full = configuredManifest(manifest, cfg);
   assert.ok(!full.catalogs.some(c => c.id.includes('erotic')), 'max12 esconde eróticas');
-  assert.ok(!full.catalogs.some(c => /classificacao-(filmes|series)-(14|16|18)/.test(c.id) || c.id.endsWith('-14') || c.id.endsWith('-16') || c.id.endsWith('-18')));
+  assert.ok(!full.catalogs.some(c => /classificacao-(filmes|series)-(14|16|18)/.test(c.id) || c.id.endsWith('-14-p100') || c.id.endsWith('-16-p100') || c.id.endsWith('-18-p100')));
   assert.equal(full.catalogs[0], manifest.catalogs[2]);
   const pub = configuredManifest(manifestPublic, parseConfig('ord-10_11_12'));
   assert.ok(!pub.catalogs.some(c => c.id.includes('erotic')), 'config não vaza erótica no público');
@@ -671,8 +671,8 @@ test('pickCollection ignora bastidores e escolhe a saga de verdade', () => {
 test('Sessão da Tarde/Cinema em Casa reorganizados, sem fileira de domínio público', async () => {
   assert.ok(handler.curatedCounts.sessaoDaTarde > 400);
   assert.ok(handler.curatedCounts.cinemaEmCasa > 600);
-  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-sessao-da-tarde-v2'));
-  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-cinema-em-casa-v4'));
+  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-sessao-da-tarde-v2-p100'));
+  assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-cinema-em-casa-v4-p100'));
   assert.ok(!manifest.catalogs.some(c => c.id.includes('dominio-publico')));
   assert.ok(!handler.manifestPublic.catalogs.some(c => c.id.includes('dominio-publico')));
   assert.equal(manifest.catalogs.length, 48);
