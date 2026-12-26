@@ -123,7 +123,7 @@ const PAGE_SIZE = 100;
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.48.2',
+  version: '4.49.0',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -866,6 +866,47 @@ function hardEroticSignal(detail, item, hard, genreIdsOverride) {
   return false;
 }
 
+// Intensidade do tema (v4.49.0, pedido do Gerson 26/12): dentro de cada
+// fileira erótica, quem tem MAIS do tema vem primeiro — Cenas Explícitas
+// abre pelos filmes com mais sinais de cena explícita, Polêmicos pelos
+// mais polêmicos de sexo, e assim por diante. É um proxy honesto dos
+// sinais que o TMDB cadastra (keywords explícitas/visuais/do gênero e do
+// tema da fileira, flag adult, certificação adulta máxima, curadoria),
+// não uma contagem cena a cena: keyword faltando no cadastro rebaixa o
+// título mesmo ele sendo forte. Popularidade/votos só desempatam.
+function eroticIntensity(detail, item, hard, theme = {}) {
+  const ids = detailKeywordIds(detail);
+  const count = set => set ? ids.filter(id => set.has(id)).length : 0;
+  const explicit = count(hard?.explicitIds);
+  const visual = count(hard?.visualIds);
+  const genre = count(hard?.genreIds);
+  const medium = count(hard?.mediumIds);
+  const themeCount = count(theme.themeIds);
+  const w = theme.weights || {};
+  let score = explicit * (w.explicit ?? 34)
+    + visual * (w.visual ?? 13)
+    + genre * (w.genre ?? 20)
+    + medium * (w.medium ?? 4)
+    + themeCount * (w.theme ?? 30);
+  if (item?.adult === true || detail?.adult === true) score += w.adult ?? 42;
+  if (hasMaxAdultCert(detail)) score += w.maxCert ?? 26;
+  if (item?._nicheCurated || item?._explicitCurated || item?._thrillerCurated
+    || item?._vampireCurated || item?._intlCurated || item?._pornoCurated
+    || item?._seriesCurated) score += w.curated ?? 16;
+  if (theme.bonus) score += theme.bonus(detail, item, ids) || 0;
+  return score;
+}
+
+// Envolve um gate: aprova igual ao gate original (nome promete, sem
+// afrouxar) e carimba o score de intensidade no item pra ordenação.
+function withIntensity(gate, hard, theme) {
+  return (detail, item) => {
+    const ok = gate(detail, item);
+    if (ok && item) item._intensity = eroticIntensity(detail, item, hard, theme);
+    return ok;
+  };
+}
+
 // Clássicos do gênero que o usuário pediu para garantir na fileira,
 // resolvidos pelo ID do IMDb para não depender de popularidade.
 const EROTIC_CLASSICS = [
@@ -955,7 +996,8 @@ async function getEroticClassics(key, origin, fetchImpl) {
       _cert: '18',
       _dubbed: false,
       _ptAudio: item.original_language === 'pt',
-      _genreIds: item.genre_ids || []
+      _genreIds: item.genre_ids || [],
+      _intensity: 120
     };
   }));
   eroticClassicsCache = found.filter(Boolean);
@@ -1035,7 +1077,8 @@ async function buildMetas(type, results, key, origin, fetchImpl, fallbackCert = 
       _cert: '18',
       _dubbed: false,
       _ptAudio: item.original_language === 'pt',
-      _genreIds: item.genre_ids || []
+      _genreIds: item.genre_ids || [],
+      _intensity: Number(item._intensity) || 0
     });
   });
   return metas;
@@ -1119,9 +1162,14 @@ function appendCandidates(state, items) {
 // Fecha a página: ordena só o trecho ainda não servido por popularidade
 // (o já servido fica congelado, rolagem não duplica nem pula título) e
 // tira os campos internos de ordenação antes de entregar.
+function byIntensity(a, b) {
+  return (Number(b._intensity) || 0) - (Number(a._intensity) || 0)
+    || byPopularity(a, b);
+}
+
 function finalizeProgressivePage(state, page, end) {
   const from = Math.min(state.servedEnd, state.collected.length);
-  const tail = state.collected.splice(from).sort(byPopularity);
+  const tail = state.collected.splice(from).sort(byIntensity);
   state.collected.push(...tail);
   state.servedEnd = Math.max(state.servedEnd, Math.min(end, state.collected.length));
   return state.collected.slice(page * PAGE_SIZE, end);
@@ -1173,15 +1221,21 @@ function progressivePage(state, skip, buildChunk, key, fetchImpl) {
     }
     const page = Math.floor((Number(skip) || 0) / PAGE_SIZE);
     const end = (page + 1) * PAGE_SIZE;
+    // Overscan de intensidade: coleta um buffer além da página antes de
+    // fechar, pra página abrir pelos mais intensos do tema entre um
+    // conjunto maior que 100 — sem isso, ordenar só os primeiros 100
+    // aprovados (fila por popularidade) mal mudava a abertura. O buffer
+    // fica coletado pra página seguinte; nada se perde nem duplica.
+    const target = end + PAGE_SIZE;
     let lastYield = null;
-    while (state.collected.length < end) {
+    while (state.collected.length < target) {
       if (state.scanOffset < state.queue.length) {
         // Varredura paralela adaptativa: gate que aprova pouco (ex.:
         // vampiros) ou salto pra página funda varre até 4 blocos de uma
         // vez; primeira página com rendimento normal varre 1 só, sem
         // gastar upstream à toa na home. Metas excedentes ficam
         // coletadas pra página seguinte, nada se perde.
-        const factor = end - state.collected.length > 40 ? 4
+        const factor = target - state.collected.length > 40 ? 4
           : (lastYield !== null && lastYield < 6 ? 3 : 1);
         // Segmentos novos podem trazer título mais popular que o resto
         // da fila: reordena o trecho não varrido antes de cortar blocos.
@@ -1347,8 +1401,9 @@ function forceAdultBadge(metas) {
 
 async function getEroticCatalog(type, skip, key, origin, fetchImpl) {
   const state = await collectEroticPool(type, key, origin, fetchImpl);
-  const gate = (detail, item) => Boolean(item?._seriesCurated)
-    || hardEroticSignal(detail, item, state.hard);
+  const gate = withIntensity((detail, item) => Boolean(item?._seriesCurated)
+    || hardEroticSignal(detail, item, state.hard), state.hard,
+    { weights: { explicit: 36, visual: 14, genre: 22 } });
   const metas = await progressivePage(state, skip,
     chunk => buildMetas(type, chunk, key, origin, fetchImpl, '18', undefined, gate).then(forceAdultBadge),
     key, fetchImpl);
@@ -1543,7 +1598,8 @@ async function getPornochanchadaCatalog(skip, key, origin, fetchImpl) {
   const state = await collectPornochanchadaPool(key, fetchImpl);
   return progressivePage(state, skip,
     chunk => buildMetas('movie', chunk, key, origin, fetchImpl, '18', undefined,
-      (detail, item) => isPornochanchada(detail, item, state)).then(forceAdultBadge),
+      withIntensity((detail, item) => isPornochanchada(detail, item, state), state.hard,
+        { themeIds: state.pornoIds, weights: { theme: 38, explicit: 30, visual: 14, genre: 18 } })).then(forceAdultBadge),
     key, fetchImpl);
 }
 
@@ -1867,7 +1923,8 @@ async function getIntlSexComedyCatalog(skip, key, origin, fetchImpl) {
   const state = await collectIntlSexComedyPool(key, fetchImpl);
   return progressivePage(state, skip,
     chunk => buildMetas('movie', chunk, key, origin, fetchImpl, '18', undefined,
-      (detail, item) => isExplicitIntl(detail, item, state.hard, state.intlGenreIds)).then(forceAdultBadge),
+      withIntensity((detail, item) => isExplicitIntl(detail, item, state.hard, state.intlGenreIds), state.hard,
+        { themeIds: state.intlGenreIds, weights: { theme: 36, explicit: 32, visual: 14, genre: 16 } })).then(forceAdultBadge),
     key, fetchImpl);
 }
 
@@ -2178,7 +2235,13 @@ async function getEroticThrillerCatalog(skip, key, origin, fetchImpl) {
   const state = await collectEroticThrillerPool(key, fetchImpl);
   return progressivePage(state, skip,
     chunk => buildMetas('movie', chunk, key, origin, fetchImpl, '18', undefined,
-      (detail, item) => isEroticThriller(detail, item, state.hard)).then(forceAdultBadge),
+      withIntensity((detail, item) => isEroticThriller(detail, item, state.hard), state.hard,
+        { weights: { explicit: 30, visual: 15, genre: 26, medium: 7 },
+          bonus: (detail, item) => {
+            const genres = (detail?.genres || []).map(g => g.id);
+            const g = genres.length ? genres : (item?.genre_ids || []);
+            return g.filter(id => THRILLER_GENRES.includes(id)).length * 9;
+          } })).then(forceAdultBadge),
     key, fetchImpl);
 }
 
@@ -2390,7 +2453,8 @@ async function getEroticVampireCatalog(skip, key, origin, fetchImpl) {
   const state = await collectEroticVampirePool(key, fetchImpl);
   return progressivePage(state, skip,
     chunk => buildMetas('movie', chunk, key, origin, fetchImpl, '18', undefined,
-      (detail, item) => isEroticVampire(detail, item, state.vampireIds, state.hard)).then(forceAdultBadge),
+      withIntensity((detail, item) => isEroticVampire(detail, item, state.vampireIds, state.hard), state.hard,
+        { themeIds: state.vampireIds, weights: { theme: 24, explicit: 32, visual: 15, genre: 18 } })).then(forceAdultBadge),
     key, fetchImpl);
 }
 
@@ -2731,6 +2795,7 @@ async function collectExplicitScenesPool(key, origin, fetchImpl) {
   state.pendingInitialMetas = async () => {
     const imdbClassics = await imdbPromise;
     for (const item of imdbClassics) state.seen.add(item.id);
+    for (const item of imdbClassics) item._intensity = 160;
     const imdbMetas = forceAdultBadge(await buildMetas('movie', imdbClassics, key, origin, fetchImpl, '18'));
     const imdbMetaIds = new Set(imdbMetas.map(meta => meta.id));
     for (const item of imdbClassics) {
@@ -2741,7 +2806,8 @@ async function collectExplicitScenesPool(key, origin, fetchImpl) {
         releaseInfo: item.release_date ? item.release_date.slice(0, 4) : undefined,
         description: item.overview || undefined,
         _popularity: Number(item.popularity) || 0,
-        _voteCount: Number(item.vote_count) || 0
+        _voteCount: Number(item.vote_count) || 0,
+        _intensity: 160
       });
     }
     return imdbMetas;
@@ -2754,7 +2820,8 @@ async function getExplicitScenesCatalog(skip, key, origin, fetchImpl) {
   const state = await collectExplicitScenesPool(key, origin, fetchImpl);
   return progressivePage(state, skip,
     chunk => buildMetas('movie', chunk, key, origin, fetchImpl, '18', undefined,
-      (detail, item) => isExplicitScenes(detail, item, state.hard, state.excludedIds)).then(forceAdultBadge),
+      withIntensity((detail, item) => isExplicitScenes(detail, item, state.hard, state.excludedIds), state.hard,
+        { themeIds: state.explicitIds, weights: { theme: 22, explicit: 44, visual: 16, genre: 8, adult: 48, maxCert: 34 } })).then(forceAdultBadge),
     key, fetchImpl);
 }
 
@@ -2860,7 +2927,9 @@ async function getNicheCatalog(config, skip, key, origin, fetchImpl) {
   const state = await collectNichePool(config, key, fetchImpl);
   return progressivePage(state, skip,
     chunk => buildMetas('movie', chunk, key, origin, fetchImpl, '18', undefined,
-      (detail, item) => config.gate(detail, item, state)).then(forceAdultBadge),
+      withIntensity((detail, item) => config.gate(detail, item, state), state.hard,
+        { themeIds: state.themeIds, weights: config.intensityWeights
+          || { theme: 34, explicit: 32, visual: 14, genre: 18 } })).then(forceAdultBadge),
     key, fetchImpl);
 }
 
@@ -2906,6 +2975,7 @@ const EUROPEAN_EROTIC_CLASSICS = [
 
 const EUROPEAN_EROTIC_CONFIG = {
   id: 'european-erotic',
+  intensityWeights: { theme: 0, explicit: 38, visual: 15, genre: 22, adult: 44 },
   classics: EUROPEAN_EROTIC_CLASSICS.concat([
     ['Schulmädchen-Report: Was Eltern nicht für möglich halten', 1970, 'de'],
     ['Hausfrauen-Report', 1971, 'de'], ['Liebesgrüße aus der Lederhose', 1973, 'de'],
@@ -2989,6 +3059,7 @@ const AFFAIR_CLASSICS = [
 
 const AFFAIR_CONFIG = {
   id: 'affair-erotic',
+  intensityWeights: { theme: 36, explicit: 30, visual: 14, genre: 14 },
   classics: AFFAIR_CLASSICS.concat([
     ['Sex, Lies, and Videotape', 1989, 'en'], ['Henry & June', 1990, 'en'],
     ["L'Amant", 1992, 'fr'], ['Bitter Moon', 1992, 'fr'],
@@ -3107,6 +3178,7 @@ const CONTROVERSIAL_SEX_CLASSICS = [
 
 const CONTROVERSIAL_SEX_CONFIG = {
   id: 'controversial-sex',
+  intensityWeights: { theme: 42, explicit: 30, visual: 13, genre: 14, maxCert: 36 },
   classics: CONTROVERSIAL_SEX_CLASSICS.concat([
     ['The Devils', 1971, 'en'], ['WR: Misterije organizma', 1971, 'sr'],
     ['Sweet Movie', 1974, 'en'], ['Ai no bōrei', 1978, 'ja'],
