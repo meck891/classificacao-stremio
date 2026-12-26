@@ -119,7 +119,7 @@ test('manifesto, rotas e erro de configuração via HTTP', async () => {
   try {
     const man = await (await fetch(`${base}/manifest.json`)).json();
     assert.equal(man.id, manifest.id);
-    assert.equal(man.version, '4.49.0');
+    assert.equal(man.version, '4.49.1');
     // Página de 100 declarada (Nuvio TV parava em 20 na home).
     for (const c of man.catalogs) if ((c.extra || []).some(e => e.name === 'skip')) { assert.equal(c.pageSize, 100, c.id); assert.ok(c.id.endsWith('-p100'), c.id); }
     assert.equal(man.catalogs.length, 48);
@@ -369,7 +369,7 @@ test('thriller erótico: gate exige suspense e sinal duro, sem comédia erótica
       { id: 105, title: 'Suspense Moderno Sem Erotismo', poster_path: '/n.jpg', release_date: '2010-01-01', original_language: 'en', genre_ids: [53], adult: false }
     ] },
     '/movie/101': { external_ids: { imdb_id: 'tt0000101' }, original_language: 'en', genres: [{ id: 53 }, { id: 9648 }], release_dates: { results: [] } },
-    '/movie/102': { external_ids: { imdb_id: 'tt0000102' }, original_language: 'en', adult: true, genres: [{ id: 53 }], release_dates: { results: [] } },
+    '/movie/102': { external_ids: { imdb_id: 'tt0000102' }, original_language: 'en', adult: true, genres: [{ id: 53 }], keywords: { keywords: [{ id: 201, name: 'sexploitation' }, { id: 202, name: 'female nudity' }] }, release_dates: { results: [] } },
     '/movie/104': { external_ids: { imdb_id: 'tt0000104' }, original_language: 'en', adult: false, genres: [{ id: 53 }],
       keywords: { keywords: [{ id: 999, name: 'sex comedy' }] },
       release_dates: { results: [{ iso_3166_1: 'US', release_dates: [{ certification: 'R' }] }] } }
@@ -396,7 +396,7 @@ test('vampiros eróticos: gate exige vampiro e erotismo, sem vampiro comum nem t
     ] },
     '/movie/201': { external_ids: { imdb_id: 'tt0000201' }, original_language: 'en', genres: [{ id: 27 }], release_dates: { results: [] } },
     '/movie/202': { external_ids: { imdb_id: 'tt0000202' }, original_language: 'it', adult: true,
-      genres: [{ id: 27 }], keywords: { keywords: [{ id: 111, name: 'vampire' }] }, release_dates: { results: [] } },
+      genres: [{ id: 27 }], keywords: { keywords: [{ id: 111, name: 'vampire' }, { id: 201, name: 'sexploitation' }] }, release_dates: { results: [] } },
     '/movie/203': { external_ids: { imdb_id: 'tt0000203' }, original_language: 'en', adult: false,
       genres: [{ id: 10749 }], keywords: { keywords: [{ id: 111, name: 'vampire' }] },
       release_dates: { results: [{ iso_3166_1: 'US', release_dates: [{ certification: 'PG-13' }] }] } },

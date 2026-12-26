@@ -123,7 +123,7 @@ const PAGE_SIZE = 100;
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.49.0',
+  version: '4.49.1',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -851,9 +851,13 @@ function hasMaxAdultCert(detail) {
 // Conta os sinais e decide. genreIdsOverride permite a uma fileira
 // tirar do passe de gênero o que não é dela (ex.: erotic thriller não
 // faz sexploitation).
-function hardEroticSignal(detail, item, hard, genreIdsOverride) {
+function hardEroticSignal(detail, item, hard, genreIdsOverride, opts) {
   if (EROTIC_MAINSTREAM_EXCLUDE.has(eroticTitleKey(detail, item))) return false;
-  if (item?.adult === true || detail?.adult === true) return true;
+  const detailGenres = (detail?.genres || []).map(g => g.id);
+  if (detailGenres.includes(16) || (item?.genre_ids || []).includes(16)) return false;
+  // Fileira temática (thriller/vampiros/nichos): flag adult sozinha não
+  // prova o tema — pornô genérico com gênero espúrio no TMDB vazava.
+  if ((item?.adult === true || detail?.adult === true) && !opts?.noAdultAlone) return true;
   const ids = detailKeywordIds(detail);
   const genreIds = genreIdsOverride || hard.genreIds;
   if (ids.some(id => genreIds.has(id))) return true;
@@ -922,7 +926,6 @@ const EROTIC_CLASSICS = [
   'tt0120663', // De Olhos Bem Fechados (1999)
   'tt0077132', // O Império da Paixão (1978)
   'tt0114436', // Showgirls (1995) já acima, dedupe pelo id do meta
-  'tt0066921', // Laranja Mecânica (1971)
   'tt0367027', // Shortbus (2006)
   'tt0249380', // Baise-moi (2000)
   'tt0101026', // Ata-me (1990)
@@ -997,7 +1000,7 @@ async function getEroticClassics(key, origin, fetchImpl) {
       _dubbed: false,
       _ptAudio: item.original_language === 'pt',
       _genreIds: item.genre_ids || [],
-      _intensity: 120
+      _intensity: 70
     };
   }));
   eroticClassicsCache = found.filter(Boolean);
@@ -1130,11 +1133,22 @@ function makeProgressiveState(extra = {}) {
     classicsOffset: 0,
     collected: [],
     collectedIds: new Set(),
+    collectedNames: new Set(),
     scanOffset: 0,
     pendingInitialMetas: null,
     servedEnd: 0,
     lock: Promise.resolve()
   };
+}
+
+function addCollected(state, meta) {
+  if (state.collectedIds.has(meta.id)) return false;
+  const nameKey = `${String(meta.name || '').toLowerCase()}|${meta.releaseInfo || ''}`;
+  if (meta.releaseInfo && state.collectedNames.has(nameKey)) return false;
+  state.collectedIds.add(meta.id);
+  state.collectedNames.add(nameKey);
+  state.collected.push(meta);
+  return true;
 }
 
 function progressiveDone(state) {
@@ -1213,11 +1227,7 @@ function progressivePage(state, skip, buildChunk, key, fetchImpl) {
     if (state.pendingInitialMetas) {
       const initial = await state.pendingInitialMetas().catch(() => []);
       state.pendingInitialMetas = null;
-      for (const meta of initial || []) {
-        if (state.collectedIds.has(meta.id)) continue;
-        state.collectedIds.add(meta.id);
-        state.collected.push(meta);
-      }
+      for (const meta of initial || []) addCollected(state, meta);
     }
     const page = Math.floor((Number(skip) || 0) / PAGE_SIZE);
     const end = (page + 1) * PAGE_SIZE;
@@ -1226,7 +1236,7 @@ function progressivePage(state, skip, buildChunk, key, fetchImpl) {
     // conjunto maior que 100 — sem isso, ordenar só os primeiros 100
     // aprovados (fila por popularidade) mal mudava a abertura. O buffer
     // fica coletado pra página seguinte; nada se perde nem duplica.
-    const target = end + PAGE_SIZE;
+    const target = end + 40;
     let lastYield = null;
     while (state.collected.length < target) {
       if (state.scanOffset < state.queue.length) {
@@ -1257,11 +1267,7 @@ function progressivePage(state, skip, buildChunk, key, fetchImpl) {
         let yielded = 0;
         for (const metas of built) {
           yielded += metas.length;
-          for (const meta of metas) {
-            if (state.collectedIds.has(meta.id)) continue;
-            state.collectedIds.add(meta.id);
-            state.collected.push(meta);
-          }
+          for (const meta of metas) addCollected(state, meta);
         }
         lastYield = yielded / chunks.length;
       } else if (!progressiveDone(state)) {
@@ -1373,7 +1379,7 @@ async function collectEroticPool(type, key, origin, fetchImpl) {
       if (!item.poster_path) return false;
       const genres = Array.isArray(item.genre_ids) ? item.genre_ids : [];
       if (genres.includes(10751) || genres.includes(99)) return false;
-      if (type === 'movie' && genres.includes(16)) return false;
+      if (genres.includes(16)) return false;
       return true;
     }
   });
@@ -1429,11 +1435,7 @@ async function getEroticCatalog(type, skip, key, origin, fetchImpl) {
       if (results.length) state.fallbackNoNew = 0;
       for (const item of results) state.seen.add(item.id);
       const built = forceAdultBadge(await buildMetas(type, results, key, origin, fetchImpl, '18', undefined, gate));
-      for (const meta of built) {
-        if (state.collectedIds.has(meta.id)) continue;
-        state.collectedIds.add(meta.id);
-        state.collected.push(meta);
-      }
+      for (const meta of built) addCollected(state, meta);
     }
     return finalizeProgressivePage(state, page, end);
   };
@@ -2098,7 +2100,7 @@ function isEroticThriller(detail, item, hard) {
   // Suspense + sinal erótico DURO. Keyword média sozinha (erotic,
   // femme fatale, neo-noir) não passa mais: era o vazamento do
   // neo-noir famoso sem erotismo central.
-  return hardEroticSignal(detail, item, hard);
+  return hardEroticSignal(detail, item, hard, undefined, { noAdultAlone: true });
 }
 
 async function collectEroticThrillerPool(key, fetchImpl) {
@@ -2308,9 +2310,10 @@ function isEroticVampire(detail, item, vampireIds, hard) {
   const vampireByTitle = /(dracula|drácula|nosferatu|vampir|vampyr|karnstein|countess dracula|condesa drácula)/.test(titleText);
   const vampireSignal = vampireByTitle || keywords.some(id => vampireIds.has(id));
   if (!vampireSignal) return false;
+  if (/frankenstein/.test(titleText) && !keywords.some(id => vampireIds.has(id))) return false;
   // Vampiro + sinal erótico DURO: "erotic" solto e nudez pontual de
   // gótico mainstream não passam mais.
-  return hardEroticSignal(detail, item, hard);
+  return hardEroticSignal(detail, item, hard, undefined, { noAdultAlone: true });
 }
 
 async function collectEroticVampirePool(key, fetchImpl) {
@@ -2437,7 +2440,7 @@ async function collectEroticVampirePool(key, fetchImpl) {
       if (!item.poster_path) return false;
       if (request.search) return true;
       const genres = Array.isArray(item.genre_ids) ? item.genre_ids : [];
-      if (genres.includes(10751) || genres.includes(99)) return false;
+      if (genres.includes(10751) || genres.includes(99) || genres.includes(16)) return false;
       const year = Number((item.release_date || '0').slice(0, 4));
       return year >= 1931 && year <= 2026;
     }
@@ -2593,7 +2596,6 @@ const EXPLICIT_SCENES_FILTERED = EXPLICIT_SCENES_CLASSICS
 // Clássicos que a busca do TMDB não retorna (flag adult some da busca
 // mesmo com include_adult): resolvidos pelo ID do IMDb via /find.
 const EXPLICIT_IMDB_CLASSICS = [
-  'tt0066921', // Laranja Mecânica (1971)
   'tt0114436', // Showgirls (1995)
   'tt0070849', // Último Tango em Paris (1972)
   'tt0069089', // Pink Flamingos (1972)
@@ -2603,7 +2605,6 @@ const EXPLICIT_IMDB_CLASSICS = [
   'tt0066601', // Zabriskie Point (1970)
   'tt0249380', // Baise-moi (2000)
   'tt0099762', // Henry e June (1990)
-  'tt0101026', // Ata-me (1990)
   'tt0077132'  // O Império da Paixão (1978)
 ];
 
@@ -2795,7 +2796,7 @@ async function collectExplicitScenesPool(key, origin, fetchImpl) {
   state.pendingInitialMetas = async () => {
     const imdbClassics = await imdbPromise;
     for (const item of imdbClassics) state.seen.add(item.id);
-    for (const item of imdbClassics) item._intensity = 160;
+    for (const item of imdbClassics) item._intensity = 110;
     const imdbMetas = forceAdultBadge(await buildMetas('movie', imdbClassics, key, origin, fetchImpl, '18'));
     const imdbMetaIds = new Set(imdbMetas.map(meta => meta.id));
     for (const item of imdbClassics) {
@@ -2807,7 +2808,7 @@ async function collectExplicitScenesPool(key, origin, fetchImpl) {
         description: item.overview || undefined,
         _popularity: Number(item.popularity) || 0,
         _voteCount: Number(item.vote_count) || 0,
-        _intensity: 160
+        _intensity: 110
       });
     }
     return imdbMetas;
@@ -2872,7 +2873,7 @@ function nicheEroticSignal(detail, item, state) {
   if (EROTIC_MAINSTREAM_EXCLUDE.has(eroticTitleKey(detail, item))) return false;
   if (item?._nicheCurated) return true;
   // Mesmo gate duro das outras fileiras: tema/medium sozinho não passa.
-  return hardEroticSignal(detail, item, state.hard);
+  return hardEroticSignal(detail, item, state.hard, undefined, { noAdultAlone: true });
 }
 
 const nichePoolCaches = new Map();
