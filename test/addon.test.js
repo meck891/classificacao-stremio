@@ -119,7 +119,9 @@ test('manifesto, rotas e erro de configuração via HTTP', async () => {
   try {
     const man = await (await fetch(`${base}/manifest.json`)).json();
     assert.equal(man.id, manifest.id);
-    assert.equal(man.version, '4.47.3');
+    assert.equal(man.version, '4.48.0');
+    // Página de 100 declarada (Nuvio TV parava em 20 na home).
+    for (const c of man.catalogs) if ((c.extra || []).some(e => e.name === 'skip')) assert.equal(c.pageSize, 100, c.id);
     assert.equal(man.catalogs.length, 48);
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-cabe-no-tempo'));
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-dublado-familia-12-v3'));
@@ -191,7 +193,7 @@ test('catálogo erótico 18+ filtra por palavra-chave e selo 18', async () => {
   // Acervo deduplicado: o mesmo título vindo de várias fontes não repete,
   // e a página seguinte não traz o título de novo.
   assert.equal(new Set(metas.map(meta => meta.id)).size, metas.length);
-  const nextPage = await getCatalog('movie', 'classificacao-eroticos-18-v6', 20, 'chave', 'https://exemplo.app', fakeFetch(routes));
+  const nextPage = await getCatalog('movie', 'classificacao-eroticos-18-v6', 100, 'chave', 'https://exemplo.app', fakeFetch(routes));
   assert.equal(nextPage.length, 0);
 });
 
@@ -263,7 +265,7 @@ test('pornochanchadas: clássico curado e discover brasileiro com selo 18, sem d
   const metas = await getCatalog('movie', 'classificacao-pornochanchadas-erotic-18-v9', 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
   assert.deepEqual(metas.map(m => m.id).sort(), ['tt0000091', 'tt0000092']);
   assert.ok(metas.every(m => m.poster.includes('/poster/18/')));
-  const nextPage = await getCatalog('movie', 'classificacao-pornochanchadas-erotic-18-v9', 20, 'chave', 'https://exemplo.app', fakeFetch(routes));
+  const nextPage = await getCatalog('movie', 'classificacao-pornochanchadas-erotic-18-v9', 100, 'chave', 'https://exemplo.app', fakeFetch(routes));
   assert.equal(nextPage.length, 0);
 });
 
@@ -350,7 +352,7 @@ test('sexploitation internacional: gate duro barra comédia leve, mantém curado
   assert.ok(metas.every(m => m.poster.includes('/poster/18/')));
   assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-comedia-erotica-internacional-erotic-18-v14'
     && c.name === 'Filmes · Sexploitation Internacional 18+'));
-  const nextPage = await getCatalog('movie', 'classificacao-comedia-erotica-internacional-erotic-18-v14', 20, 'chave', 'https://exemplo.app', fakeFetch(routes));
+  const nextPage = await getCatalog('movie', 'classificacao-comedia-erotica-internacional-erotic-18-v14', 100, 'chave', 'https://exemplo.app', fakeFetch(routes));
   assert.equal(nextPage.length, 0);
 });
 
@@ -377,7 +379,7 @@ test('thriller erótico: gate exige suspense e sinal duro, sem comédia erótica
   assert.ok(metas.every(m => m.poster.includes('/poster/18/')));
   assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-thriller-erotico-erotic-18-v5'
     && c.name === 'Filmes · Thriller Erótico 18+'));
-  const nextPage = await getCatalog('movie', 'classificacao-thriller-erotico-erotic-18-v5', 20, 'chave', 'https://exemplo.app', fakeFetch(routes));
+  const nextPage = await getCatalog('movie', 'classificacao-thriller-erotico-erotic-18-v5', 100, 'chave', 'https://exemplo.app', fakeFetch(routes));
   assert.equal(nextPage.length, 0);
 });
 
@@ -406,7 +408,7 @@ test('vampiros eróticos: gate exige vampiro e erotismo, sem vampiro comum nem t
   assert.ok(metas.every(m => m.poster.includes('/poster/18/')));
   assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-vampiros-eroticos-erotic-18-v5'
     && c.name === 'Filmes · Vampiros Eróticos 18+'));
-  const nextPage = await getCatalog('movie', 'classificacao-vampiros-eroticos-erotic-18-v5', 20, 'chave', 'https://exemplo.app', fakeFetch(routes));
+  const nextPage = await getCatalog('movie', 'classificacao-vampiros-eroticos-erotic-18-v5', 100, 'chave', 'https://exemplo.app', fakeFetch(routes));
   assert.equal(nextPage.length, 0);
 });
 
@@ -443,7 +445,7 @@ test('cenas explícitas: curado e explícito autoral entram, sexploitation e lev
   assert.ok(metas.every(m => m.poster.includes('/poster/18/')));
   assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-cenas-explicitas-erotic-18-v12'
     && c.name === 'Filmes · Cenas Explícitas 18+'));
-  const nextPage = await getCatalog('movie', 'classificacao-cenas-explicitas-erotic-18-v12', 20, 'chave', 'https://exemplo.app', fakeFetch(routes));
+  const nextPage = await getCatalog('movie', 'classificacao-cenas-explicitas-erotic-18-v12', 100, 'chave', 'https://exemplo.app', fakeFetch(routes));
   assert.equal(nextPage.length, 0);
 });
 
@@ -542,9 +544,9 @@ test('novelas por emissora: mais populares primeiro, sem duplicar entre páginas
   }
   routes['/search/tv'] = { results: [{ id: 1024, name: 'Os Dez Mandamentos' }] };
   const page1 = await getCatalog('series', 'classificacao-novelas-record-v2', 0, 'chave', 'https://exemplo.app', fakeFetch(routes));
-  const page2 = await getCatalog('series', 'classificacao-novelas-record-v2', 20, 'chave', 'https://exemplo.app', fakeFetch(routes));
+  const page2 = await getCatalog('series', 'classificacao-novelas-record-v2', 100, 'chave', 'https://exemplo.app', fakeFetch(routes));
   assert.equal(page1[0].name, 'Novela 24'); // maior popularidade primeiro
-  assert.equal(page1.length, 20);
+  assert.equal(page1.length, 25); // página de 100: acervo inteiro de uma vez
   const ids = [...page1, ...page2].map(m => m.id);
   assert.equal(new Set(ids).size, ids.length);
 });

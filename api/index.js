@@ -113,9 +113,17 @@ const SAGAS = {
 // filmes de saga = cronológica; busca = relevância do TMDB. Ids das
 // fileiras cuja ordem mudou foram versionados (-v2) para furar o cache de
 // 12h; os ids antigos seguem respondendo como alias.
+// Página de 100 (v4.48.0, TV/Nuvio 2026-12-26): a home da TV mostrava só
+// 20 por fileira e parava — builds do Nuvio TV avançam skip em passos de
+// 100 e/ou tratam página curta como fim, e a página seguinte fria (skip=20)
+// estourava o timeout de ~30s do cliente sob carga, sem retry. Com 100 por
+// página + pageSize declarado, rolar na home não depende de segunda
+// requisição fria; skip=100/200 continua a paginação sem repetir nem pular.
+const PAGE_SIZE = 100;
+
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.47.3',
+  version: '4.48.0',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -176,6 +184,10 @@ const manifest = {
   background: 'https://classificacao-stremio.vercel.app/logo.svg',
   behaviorHints: { configurable: true, configurationRequired: false }
 };
+
+for (const catalog of manifest.catalogs) {
+  if ((catalog.extra || []).some(e => e.name === 'skip')) catalog.pageSize = PAGE_SIZE;
+}
 
 const LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
 <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
@@ -1082,7 +1094,7 @@ function finalizeProgressivePage(state, page, end) {
   const tail = state.collected.splice(from).sort(byPopularity);
   state.collected.push(...tail);
   state.servedEnd = Math.max(state.servedEnd, Math.min(end, state.collected.length));
-  return state.collected.slice(page * 20, end);
+  return state.collected.slice(page * PAGE_SIZE, end);
 }
 
 // Busca o próximo segmento: um bloco de clássicos curados (quando a fila
@@ -1129,8 +1141,8 @@ function progressivePage(state, skip, buildChunk, key, fetchImpl) {
         state.collected.push(meta);
       }
     }
-    const page = Math.floor((Number(skip) || 0) / 20);
-    const end = (page + 1) * 20;
+    const page = Math.floor((Number(skip) || 0) / PAGE_SIZE);
+    const end = (page + 1) * PAGE_SIZE;
     let lastYield = null;
     while (state.collected.length < end) {
       if (state.scanOffset < state.queue.length) {
@@ -1310,9 +1322,9 @@ async function getEroticCatalog(type, skip, key, origin, fetchImpl) {
   const metas = await progressivePage(state, skip,
     chunk => buildMetas(type, chunk, key, origin, fetchImpl, '18', undefined, gate).then(forceAdultBadge),
     key, fetchImpl);
-  const page = Math.floor((Number(skip) || 0) / 20);
-  const end = (page + 1) * 20;
-  if (metas.length >= 20 || !progressiveDone(state) || !state.coreKw || state.fallbackDone) return metas;
+  const page = Math.floor((Number(skip) || 0) / PAGE_SIZE);
+  const end = (page + 1) * PAGE_SIZE;
+  if (metas.length >= PAGE_SIZE || !progressiveDone(state) || !state.coreKw || state.fallbackDone) return metas;
   // Depois do acervo misturado, continua pelo catálogo completo forte,
   // pulando quem já apareceu, com o mesmo gate duro.
   const run = async () => {
@@ -3499,9 +3511,9 @@ async function collectSoapCandidates(networkKeys, key, fetchImpl) {
 }
 
 async function getSoapByNetwork(networkKeys, skip, key, origin, fetchImpl) {
-  const page = Math.floor((Number(skip) || 0) / 20) + 1;
+  const page = Math.floor((Number(skip) || 0) / PAGE_SIZE) + 1;
   const state = await collectSoapCandidates(networkKeys, key, fetchImpl);
-  const end = page * 20;
+  const end = page * PAGE_SIZE;
   // Detalhe só do bloco necessário pra encher a página (certificado/IMDb/
   // episódios). Sem ID de rede resolvido, o detalhe também filtra emissora.
   while (state.offset < state.candidates.length && state.metas.length < end) {
@@ -3542,14 +3554,14 @@ async function getSoapByNetwork(networkKeys, skip, key, origin, fetchImpl) {
   if (networkKeys.includes('globo') && page === 1) {
     // Malhação entra separada por ano dentro da fileira da Globo.
     const index = collected.findIndex(meta => meta.name.toLowerCase() === 'malhação');
-    if (index >= 0 && index < 20) {
+    if (index >= 0 && index < PAGE_SIZE) {
       const years = await getMalhacao(0, key, origin, fetchImpl);
       // Cap de 5 anos: com novelas por popularidade a Malhação subiu pro
       // topo e os ~30 anos dela tomariam a primeira página inteira.
       collected = [...collected.slice(0, index), ...years.slice(0, 5), ...collected.slice(index + 1)];
     }
   }
-  return collected.slice((page - 1) * 20, page * 20);
+  return collected.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 }
 
 let malhacaoCache = null;
@@ -3582,8 +3594,8 @@ async function getMalhacao(skip, key, origin, fetchImpl) {
         };
       });
   }
-  const page = Math.floor((Number(skip) || 0) / 20) + 1;
-  return malhacaoCache.slice((page - 1) * 20, page * 20);
+  const page = Math.floor((Number(skip) || 0) / PAGE_SIZE) + 1;
+  return malhacaoCache.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 }
 
 
@@ -3631,8 +3643,8 @@ async function getSaga(saga, key, origin, fetchImpl = fetch) {
 
 async function getCollections(skip, key, origin, fetchImpl = fetch) {
   const entries = Object.entries(SAGAS);
-  const page = Math.floor((Number(skip) || 0) / 20);
-  const slice = entries.slice(page * 20, page * 20 + 20);
+  const page = Math.floor((Number(skip) || 0) / PAGE_SIZE);
+  const slice = entries.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE);
   const metas = await Promise.all(slice.map(async ([id, saga]) => {
     const found = await jsonFetch(tmdbUrl('/search/collection', key, { query: saga.query, language: 'pt-BR' }), fetchImpl).catch(() => null);
     const collection = pickCollection(found?.results, saga);
@@ -4031,20 +4043,28 @@ async function resolvePinnedChunk(kind, entries, key, origin, fetchImpl, dubbedO
 async function getPinnedPage(cacheKey, kind, list, skip, key, origin, fetchImpl, dubbedOverride, detailFilter, annotate) {
   let state = pinnedProgress.get(cacheKey);
   if (!state) { state = { metas: [], ids: new Set(), offset: 0 }; pinnedProgress.set(cacheKey, state); }
-  const page = Math.floor((Number(skip) || 0) / 20);
-  const end = (page + 1) * 20;
+  const page = Math.floor((Number(skip) || 0) / PAGE_SIZE);
+  const end = (page + 1) * PAGE_SIZE;
   while (state.offset < list.length && state.metas.length < end) {
-    const chunk = list.slice(state.offset, state.offset + 24);
-    state.offset += chunk.length;
-    const metas = await resolvePinnedChunk(kind, chunk, key, origin, fetchImpl, dubbedOverride, detailFilter);
-    for (const meta of metas) {
+    // Blocos em paralelo (página de 100 em série estourava o timeout da
+    // TV); ordem da curadoria preservada ao juntar os resultados.
+    const chunks = [];
+    while (chunks.length < 6 && state.offset < list.length
+      && state.metas.length + chunks.length * 20 < end) {
+      const chunk = list.slice(state.offset, state.offset + 24);
+      state.offset += chunk.length;
+      chunks.push(chunk);
+    }
+    const resolved = await Promise.all(chunks.map(chunk =>
+      resolvePinnedChunk(kind, chunk, key, origin, fetchImpl, dubbedOverride, detailFilter)));
+    for (const metas of resolved) for (const meta of metas) {
       if (annotate) annotate(meta);
       if (state.ids.has(meta.id)) continue;
       state.ids.add(meta.id);
       state.metas.push(meta);
     }
   }
-  return state.metas.slice(page * 20, end);
+  return state.metas.slice(page * PAGE_SIZE, end);
 }
 
 async function getPinned(catalogId, skip, key, origin, fetchImpl = fetch) {
@@ -4322,8 +4342,8 @@ const GENRES = {
 
 async function getGenres(skip, key, origin, fetchImpl = fetch) {
   const entries = Object.entries(GENRES);
-  const page = Math.floor((Number(skip) || 0) / 20);
-  const slice = entries.slice(page * 20, page * 20 + 20);
+  const page = Math.floor((Number(skip) || 0) / PAGE_SIZE);
+  const slice = entries.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE);
   const metas = await Promise.all(slice.map(async ([slug, genre]) => {
     // Catálogo só precisa da capa: montar as 20 coletâneas inteiras
     // (até 160 detalhes cada) fazia a fileira fria passar de 60s no Render.
@@ -4462,7 +4482,7 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch,
       : topRatedBand || ageBand;
   if (!band) return null;
   const kind = type === 'movie' ? 'movie' : 'tv';
-  const page = Math.floor((Number(skip) || 0) / 20) + 1;
+  const page = Math.floor((Number(skip) || 0) / PAGE_SIZE) + 1;
   const params = {
     language: 'pt-BR',
     region: 'BR',
@@ -4618,8 +4638,8 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch,
     const allowed = exactBand
       ? new Set([exactBand.cert])
       : new Set(['L', '6', '10', '12', '14', '16'].filter(c => CERT_ORDER[c] <= cap));
-    const catalogPage = Math.floor((Number(skip) || 0) / 20);
-    const sourcePages = [1, 2, 3].map(offset => catalogPage * 3 + offset);
+    const catalogPage = Math.floor((Number(skip) || 0) / PAGE_SIZE);
+    const sourcePages = Array.from({ length: 15 }, (_, i) => catalogPage * 15 + i + 1);
     const pagesData = await Promise.all(sourcePages.map(p =>
       jsonFetch(tmdbUrl(`/discover/${kind}`, key, { ...params, page: String(p) }), fetchImpl).catch(() => null)));
     const seenSource = new Set();
@@ -4635,22 +4655,29 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch,
     // a latência de cada lote (fileira fria de 29s no Render free).
     const seenIds = new Set();
     const metas = [];
-    for (let i = 0; i < results.length && metas.length < 20; i += 40) {
-      const chunk = await buildMetas(type, results.slice(i, i + 40), key, origin, fetchImpl, '',
-        isDubbedFamily ? true : undefined,
-        detail => allowed.has(certificate(detail, type)));
-      for (const meta of chunk) {
+    // Lotes de 80 em paralelo (2x40): página de 100 sequencial estourava
+    // o timeout do cliente; o teto global de upstream limita a rajada.
+    for (let i = 0; i < results.length && metas.length < PAGE_SIZE; i += 80) {
+      const chunks = await Promise.all([0, 40].map(off =>
+        buildMetas(type, results.slice(i + off, i + off + 40), key, origin, fetchImpl, '',
+          isDubbedFamily ? true : undefined,
+          detail => allowed.has(certificate(detail, type)))));
+      for (const chunk of chunks) for (const meta of chunk) {
         if (!seenIds.has(meta.id)) { seenIds.add(meta.id); metas.push(meta); }
       }
     }
-    return metas.slice(0, 20);
+    return metas.slice(0, PAGE_SIZE);
   }
-  const discover = await jsonFetch(tmdbUrl(`/discover/${kind}`, key, params), fetchImpl);
+  // Página do catálogo = 100 = 5 páginas do TMDB (20 cada), em paralelo.
+  const discoverPages = await Promise.all([0, 1, 2, 3, 4].map(off =>
+    jsonFetch(tmdbUrl(`/discover/${kind}`, key, { ...params, page: String((page - 1) * 5 + off + 1) }), fetchImpl).catch(() => null)));
   const todayIso = new Date().toISOString().slice(0, 10);
-  const results = (discover.results || []).filter(item => item.poster_path
+  const seenDiscover = new Set();
+  const results = discoverPages.flatMap(d => d?.results || []).filter(item => item.poster_path
+    && !seenDiscover.has(item.id) && seenDiscover.add(item.id)
     && (!isNewInBrazil || (item.release_date || '') <= todayIso));
   const metas = await buildMetas(type, results, key, origin, fetchImpl, band.cert, (isDubbed || isAnimeDubbed) ? true : undefined);
-  return metas;
+  return metas.slice(0, PAGE_SIZE);
 }
 
 function send(res, status, value) {
@@ -4750,7 +4777,7 @@ function countAccess(path, req) {
 // Catálogo muda devagar (popularidade): 12h de CDN. Meta: 3 dias (onde
 // assistir pode mudar). Manifesto: 1h, para versão nova aparecer logo.
 const CACHE_MANIFEST = 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400';
-const CACHE_CATALOG = 'public, max-age=3600, s-maxage=43200, stale-while-revalidate=604800';
+const CACHE_CATALOG = 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=604800';
 const CACHE_META = 'public, max-age=3600, s-maxage=259200, stale-while-revalidate=604800';
 const CACHE_IMAGE = 'public, max-age=2592000, s-maxage=2592000, immutable';
 
@@ -4874,22 +4901,22 @@ async function catalogBody(type, catalogId, skip, origin, cfg = parseConfig(''))
     // título a título), sem duplicar. Começa do zero em rolagem rasa
     // para a paginação não repetir nem pular; em rolagem profunda parte
     // da página pedida e preenche para frente (teto de 8 páginas).
-    const need = skipNum + 20;
+    const need = skipNum + PAGE_SIZE;
     const startSkip = skipNum <= 100 ? 0 : skipNum;
     const collected = [];
     const seen = new Set();
     for (let page = 0; page < 8 && collected.length < need - startSkip; page++) {
-      const metas = await getCatalog(type, catalogId, String(startSkip + page * 20), process.env.TMDB_API_KEY, origin, fetch, cfg);
+      const metas = await getCatalog(type, catalogId, String(startSkip + page * PAGE_SIZE), process.env.TMDB_API_KEY, origin, fetch, cfg);
       if (!metas) return page === 0 ? null : { metas: [] };
       if (!metas.length) break;
       for (const meta of metas) {
         if (seen.has(meta.id) || !metaPassesConfig(meta, cfg)) continue;
         seen.add(meta.id); collected.push(meta);
       }
-      if (metas.length < 20) break;
+      if (metas.length < PAGE_SIZE) break;
     }
     const sorted = sortMetas(collected, cfg.sort);
-    return { metas: sorted.slice(skipNum - startSkip, skipNum - startSkip + 20).map(cleanMeta) };
+    return { metas: sorted.slice(skipNum - startSkip, skipNum - startSkip + PAGE_SIZE).map(cleanMeta) };
   }, body => Boolean(body && body.metas.length), HEAVY_CATALOG.test(catalogId));
 }
 
@@ -5069,7 +5096,11 @@ if (require.main === module) {
       if (hour >= 6 && hour < 23) fetch(`${selfUrl}/manifest.json`, { signal: AbortSignal.timeout(30000) }).catch(() => {});
     }, 10 * 60 * 1000).unref?.();
 
-    const warmList = manifest.catalogs.filter(c => !(c.extra || []).some(e => e.name === 'search'));
+    const warmRows = manifest.catalogs.filter(c => !(c.extra || []).some(e => e.name === 'search'));
+    // Primeira página de todas, depois a segunda (skip=100): rolar na TV
+    // encontra a página seguinte já no cache da origem.
+    const warmList = [...warmRows.map(c => ({ ...c, warmSkip: undefined })),
+      ...warmRows.map(c => ({ ...c, warmSkip: String(PAGE_SIZE) }))];
     let warmIndex = 0;
     let warming = false;
     const warmTimer = setInterval(async () => {
@@ -5079,7 +5110,7 @@ if (require.main === module) {
       if (hour < 6 || hour >= 23) return;
       const target = warmList[warmIndex++ % warmList.length];
       warming = true;
-      try { await catalogBody(target.type, target.id, undefined, selfUrl.replace(/\/$/, '')); }
+      try { await catalogBody(target.type, target.id, target.warmSkip, selfUrl.replace(/\/$/, '')); }
       catch { /* próximo passo tenta outra fileira */ }
       finally { warming = false; }
     }, 25 * 1000);
