@@ -123,7 +123,7 @@ const PAGE_SIZE = 100;
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.50.4',
+  version: '4.50.5',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -153,7 +153,7 @@ const manifest = {
     { type: 'movie', id: 'classificacao-comedia-erotica-internacional-erotic-18-v19', name: 'Filmes · Sexploitation Internacional 18+', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-europeu-erotic-18-v10', name: 'Filmes · Cinema Erótico Europeu 18+', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-pornochanchadas-erotic-18-v14', name: 'Filmes · Pornochanchadas 18+ (BR)', extra: [{ name: 'skip' }] },
-    { type: 'movie', id: 'classificacao-vampiros-eroticos-erotic-18-v10', name: 'Filmes · Vampiros Eróticos 18+', extra: [{ name: 'skip' }] },
+    { type: 'movie', id: 'classificacao-vampiros-eroticos-erotic-18-v11', name: 'Filmes · Vampiros Eróticos 18+', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-ptbr', name: 'Filmes · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'series', id: 'classificacao-dublado-ptbr', name: 'Séries · Dublado PT-BR', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-dublado-familia-12-v3', name: 'Filmes · Dublado para Família (até 12 anos)', extra: [{ name: 'skip' }] },
@@ -827,7 +827,7 @@ const EROTIC_MAINSTREAM_EXCLUDE = new Set([
   '8mm', 'secretary', 'nymphomaniac: vol. i', 'nymphomaniac: vol. ii',
   'la pianiste', 'sin city: a dame to kill for', 'knock knock',
   'the boy next door', 'gabriela', 'gabriela, cravo e canela', 'dona flor e seus dois maridos',
-  'faces of death'
+  'faces of death', 'love at first bite', 'docteur jekyll et les femmes'
 ]);
 
 function eroticTitleKey(detail, item) {
@@ -5258,7 +5258,7 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch,
   if (catalogId === 'classificacao-pornochanchadas-erotic-18-v14' || catalogId === 'classificacao-pornochanchadas-erotic-18-v13' || catalogId === 'classificacao-pornochanchadas-erotic-18-v12' || catalogId === 'classificacao-pornochanchadas-erotic-18-v11' || catalogId === 'classificacao-pornochanchadas-erotic-18-v10' || catalogId === 'classificacao-pornochanchadas-erotic-18-v9') return getPornochanchadaCatalog(skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v19' || catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v18' || catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v17' || catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v16' || catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v15' || catalogId === 'classificacao-comedia-erotica-internacional-erotic-18-v14') return getIntlSexComedyCatalog(skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-thriller-erotico-erotic-18-v10' || catalogId === 'classificacao-thriller-erotico-erotic-18-v9' || catalogId === 'classificacao-thriller-erotico-erotic-18-v8' || catalogId === 'classificacao-thriller-erotico-erotic-18-v7' || catalogId === 'classificacao-thriller-erotico-erotic-18-v6' || catalogId === 'classificacao-thriller-erotico-erotic-18-v5') return getEroticThrillerCatalog(skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-vampiros-eroticos-erotic-18-v10' || catalogId === 'classificacao-vampiros-eroticos-erotic-18-v9' || catalogId === 'classificacao-vampiros-eroticos-erotic-18-v8' || catalogId === 'classificacao-vampiros-eroticos-erotic-18-v7' || catalogId === 'classificacao-vampiros-eroticos-erotic-18-v6' || catalogId === 'classificacao-vampiros-eroticos-erotic-18-v5') return getEroticVampireCatalog(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-vampiros-eroticos-erotic-18-v11' || catalogId === 'classificacao-vampiros-eroticos-erotic-18-v10' || catalogId === 'classificacao-vampiros-eroticos-erotic-18-v9' || catalogId === 'classificacao-vampiros-eroticos-erotic-18-v8' || catalogId === 'classificacao-vampiros-eroticos-erotic-18-v7' || catalogId === 'classificacao-vampiros-eroticos-erotic-18-v6' || catalogId === 'classificacao-vampiros-eroticos-erotic-18-v5') return getEroticVampireCatalog(skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-cenas-explicitas-erotic-18-v17' || catalogId === 'classificacao-cenas-explicitas-erotic-18-v16' || catalogId === 'classificacao-cenas-explicitas-erotic-18-v15' || catalogId === 'classificacao-cenas-explicitas-erotic-18-v14' || catalogId === 'classificacao-cenas-explicitas-erotic-18-v13' || catalogId === 'classificacao-cenas-explicitas-erotic-18-v12') return getExplicitScenesCatalog(skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-europeu-erotic-18-v10' || catalogId === 'classificacao-europeu-erotic-18-v9' || catalogId === 'classificacao-europeu-erotic-18-v8' || catalogId === 'classificacao-europeu-erotic-18-v7' || catalogId === 'classificacao-europeu-erotic-18-v6' || catalogId === 'classificacao-europeu-erotic-18-v5') return getNicheCatalog(EUROPEAN_EROTIC_CONFIG, skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-amantes-erotic-18-v10' || catalogId === 'classificacao-amantes-erotic-18-v9' || catalogId === 'classificacao-amantes-erotic-18-v8' || catalogId === 'classificacao-amantes-erotic-18-v7' || catalogId === 'classificacao-amantes-erotic-18-v6' || catalogId === 'classificacao-amantes-erotic-18-v5') return getNicheCatalog(AFFAIR_CONFIG, skip, key, origin, fetchImpl);
