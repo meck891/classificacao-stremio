@@ -119,7 +119,7 @@ test('manifesto, rotas e erro de configuração via HTTP', async () => {
   try {
     const man = await (await fetch(`${base}/manifest.json`)).json();
     assert.equal(man.id, manifest.id);
-    assert.equal(man.version, '4.50.6');
+    assert.equal(man.version, '4.51.0');
     // Página de 100 declarada (Nuvio TV parava em 20 na home).
     for (const c of man.catalogs) if ((c.extra || []).some(e => e.name === 'skip')) { assert.equal(c.pageSize, 100, c.id); assert.ok(c.id.endsWith('-p100'), c.id); }
     assert.equal(man.catalogs.length, 48);
@@ -677,4 +677,39 @@ test('Sessão da Tarde/Cinema em Casa reorganizados, sem fileira de domínio pú
   assert.ok(!handler.manifestPublic.catalogs.some(c => c.id.includes('dominio-publico')));
   assert.equal(manifest.catalogs.length, 48);
   assert.equal(handler.manifestPublic.catalogs.length, 38);
+});
+
+test('busca esperta: ano, erro de digitação, relevância e adulto só na completa', async () => {
+  const detail = id => ({ external_ids: { imdb_id: `tt00000${id}` },
+    release_dates: { results: [{ iso_3166_1: 'BR', release_dates: [{ certification: '12' }] }] },
+    translations: { translations: [] }, 'watch/providers': { results: {} } });
+  const seen = [];
+  const fetchSearch = async url => {
+    const u = new URL(String(url));
+    seen.push(u);
+    const reply = value => ({ ok: true, status: 200, json: async () => value });
+    if (u.pathname.endsWith('/search/movie')) {
+      const query = u.searchParams.get('query');
+      // "matrx" direto não acha; a variante truncada "matr" acha Matrix.
+      if (query === 'matr') return reply({ results: [
+        { id: 11, title: 'Matrix', original_title: 'The Matrix', poster_path: '/m.jpg', release_date: '1999-03-31', popularity: 90, vote_count: 20000 },
+        { id: 12, title: 'Matriz do Mal', poster_path: '/x.jpg', release_date: '2020-01-01', popularity: 5, vote_count: 10 },
+        { id: 13, title: 'Adulto Secreto', poster_path: '/a.jpg', release_date: '1999-01-01', adult: true, popularity: 99, vote_count: 99999 }
+      ] });
+      return reply({ results: [] });
+    }
+    if (u.pathname.endsWith('/search/person') || u.pathname.endsWith('/search/collection')) return reply({ results: [] });
+    const m = u.pathname.match(/\/movie\/(\d+)$/);
+    if (m) return reply(detail(m[1]));
+    return { ok: false, status: 404, json: async () => ({}) };
+  };
+  const { parseConfig } = handler;
+  const metas = await getSearch('movie', 'matrx 1999', 'chave', 'https://x.test', fetchSearch, parseConfig(''), false);
+  assert.equal(metas[0].name, 'Matrix', 'erro de digitação + ano acha e relevância põe na frente');
+  assert.ok(seen.some(u => u.searchParams.get('query') === 'matrx' && u.searchParams.get('year') === '1999'),
+    'ano sai do título e vira parâmetro year');
+  assert.ok(seen.some(u => u.searchParams.get('include_adult') === 'true'), 'completa busca adulto');
+  const pub = await getSearch('movie', 'matrx 1999', 'chave', 'https://x.test', fetchSearch, parseConfig(''), true);
+  assert.ok(!pub.some(m => m.name === 'Adulto Secreto'), 'pública nunca mostra adulto');
+  assert.ok(seen.some(u => u.searchParams.get('include_adult') === 'false'), 'pública pede sem adulto');
 });

@@ -123,7 +123,7 @@ const PAGE_SIZE = 100;
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.50.6',
+  version: '4.51.0',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -4155,12 +4155,73 @@ function normalizeText(value) {
   return String(value || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
-// Busca inteligente (v4.45.0): além do título em PT-BR (o TMDB também casa
-// título original/alternativo), entende título em inglês, ator/diretor
-// (filmografia), saga/coleção (filmes da saga) e ID colado (tt1234567,
-// tmdb:123 ou link do themoviedb.org). Acerto exato de pessoa/saga vem
-// primeiro; senão título primeiro e filmografia completa o restante.
-async function getSearch(type, query, key, origin, fetchImpl = fetch, cfg = parseConfig('')) {
+// Busca inteligente: título PT-BR + original/inglês, ator/diretor
+// (filmografia), saga/coleção e ID colado (tt1234567, tmdb:123, link
+// themoviedb.org). v4.51.0: ano na consulta ("Matrix 1999"), tolerância a
+// acento (TMDB + normalização) e erro de digitação (variantes só quando
+// vem pouco resultado), ordenação por relevância do título com
+// popularidade/votos como desempate, adulto só na versão completa.
+function editDistance(a, b) {
+  if (Math.abs(a.length - b.length) > 3) return 99;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+function parseSearchYear(q) {
+  const m = q.match(/^(.*?)[\s(]+((?:19|20)\d{2})\)?\s*$/);
+  if (m && normalizeText(m[1]).length >= 2) return { title: m[1].trim(), year: m[2] };
+  return { title: q, year: '' };
+}
+
+function typoVariants(title) {
+  const words = normalizeText(title).split(' ').filter(Boolean);
+  const variants = new Set();
+  const add = ws => { const v = ws.join(' '); if (v && v !== normalizeText(title)) variants.add(v); };
+  words.forEach((w, i) => {
+    if (w.length < 4) return;
+    const swap = [...words];
+    for (const cut of [w.length - 1, w.length - 2, 4]) {
+      if (cut >= 3) { swap[i] = w.slice(0, cut); add(swap); }
+    }
+    for (let j = 0; j < w.length - 1; j++) {
+      swap[i] = w.slice(0, j) + w[j + 1] + w[j] + w.slice(j + 2); add(swap);
+    }
+    swap[i] = w.replace(/(.)\1+/g, '$1'); add(swap);
+  });
+  if (words.length > 1) add([words.join('')]);
+  return [...variants].slice(0, 8);
+}
+
+function titleScore(item, nq, year) {
+  const titles = [item.title, item.name, item.original_title, item.original_name, ...(item._altTitles || [])]
+    .filter(Boolean).map(normalizeText);
+  let score = 0;
+  for (const t of titles) {
+    if (t === nq) score = Math.max(score, 1000);
+    else if (t.startsWith(nq + ' ') || t.startsWith(nq + ':')) score = Math.max(score, 800);
+    else if (t.startsWith(nq)) score = Math.max(score, 700);
+    else if (nq.split(' ').every(w => t.split(' ').includes(w))) score = Math.max(score, 600);
+    else {
+      const overlap = nq.split(' ').filter(w => t.includes(w)).length / Math.max(1, nq.split(' ').length);
+      const dist = editDistance(nq, t);
+      score = Math.max(score, overlap * 400 + (dist <= 2 ? 300 - dist * 80 : 0));
+    }
+  }
+  const date = item.release_date || item.first_air_date || '';
+  if (year && date.startsWith(year)) score += 250;
+  score += Math.min(60, Math.log10(1 + (item.vote_count || 0)) * 15);
+  score += Math.min(40, Math.log10(1 + (item.popularity || 0)) * 20);
+  return score;
+}
+
+async function getSearch(type, query, key, origin, fetchImpl = fetch, cfg = parseConfig(''), isPublic = false) {
   if (!key) throw new Error('TMDB_API_KEY não configurada');
   const kind = type === 'movie' ? 'movie' : 'tv';
   const q = String(query || '').trim();
@@ -4182,25 +4243,51 @@ async function getSearch(type, query, key, origin, fetchImpl = fetch, cfg = pars
         || await jsonFetch(tmdbUrl(`/${kind === 'movie' ? 'tv' : 'movie'}/${tmdbId}`, key, { language: 'pt-BR' }), fetchImpl).catch(() => null);
       if (detail) item = { ...detail, _kind: detail.title ? 'movie' : 'tv' };
     }
-    if (!item?.poster_path) return [];
+    if (!item?.poster_path || (isPublic && item.adult)) return [];
     return finish(await buildMetas(item._kind === 'movie' ? 'movie' : 'series', [item], key, origin, fetchImpl));
   }
 
+  const { title: titleQuery, year } = parseSearchYear(q);
+  const adult = isPublic ? 'false' : 'true';
+  const yearParam = year ? (kind === 'movie' ? { year } : { first_air_date_year: year }) : {};
+  const searchTitle = (query, language) => jsonFetch(tmdbUrl(`/search/${kind}`, key, {
+    query, language, ...(language === 'pt-BR' ? { region: 'BR' } : {}),
+    include_adult: adult, page: '1', ...yearParam
+  }), fetchImpl).catch(() => null);
+
   const [titlePt, titleEn, people, collections] = await Promise.all([
-    jsonFetch(tmdbUrl(`/search/${kind}`, key, { query: q, language: 'pt-BR', region: 'BR', include_adult: 'false', page: '1' }), fetchImpl).catch(() => null),
-    jsonFetch(tmdbUrl(`/search/${kind}`, key, { query: q, language: 'en-US', include_adult: 'false', page: '1' }), fetchImpl).catch(() => null),
-    jsonFetch(tmdbUrl('/search/person', key, { query: q, language: 'pt-BR', page: '1' }), fetchImpl).catch(() => null),
+    searchTitle(titleQuery, 'pt-BR'),
+    searchTitle(titleQuery, 'en-US'),
+    jsonFetch(tmdbUrl('/search/person', key, { query: titleQuery, language: 'pt-BR', page: '1' }), fetchImpl).catch(() => null),
     type === 'movie'
-      ? jsonFetch(tmdbUrl('/search/collection', key, { query: q, language: 'pt-BR', page: '1' }), fetchImpl).catch(() => null)
+      ? jsonFetch(tmdbUrl('/search/collection', key, { query: titleQuery, language: 'pt-BR', page: '1' }), fetchImpl).catch(() => null)
       : Promise.resolve(null)
   ]);
-  const nq = normalizeText(q);
-  const titleItems = [];
-  const seenTitle = new Set();
-  for (const item of [...(titlePt?.results || []), ...(titleEn?.results || [])]) {
-    if (!item.poster_path || seenTitle.has(item.id)) continue;
-    seenTitle.add(item.id); titleItems.push(item);
+  const nq = normalizeText(titleQuery);
+  const byId = new Map();
+  const mergeItems = results => {
+    for (const item of results || []) {
+      if (!item.poster_path || (isPublic && item.adult)) continue;
+      const prev = byId.get(item.id);
+      if (!prev) { byId.set(item.id, { ...item, _altTitles: [] }); continue; }
+      prev._altTitles.push(item.title || item.name || '');
+      prev.popularity = Math.max(prev.popularity || 0, item.popularity || 0);
+      prev.vote_count = Math.max(prev.vote_count || 0, item.vote_count || 0);
+    }
+  };
+  mergeItems(titlePt?.results);
+  mergeItems(titleEn?.results);
+
+  // Erro de digitação: só gasta chamadas extras quando a busca direta
+  // rendeu pouco. Variantes truncadas/trocadas casam o título certo no
+  // TMDB e a relevância (distância de edição) põe ele na frente.
+  if (byId.size < 3 && nq.length >= 4) {
+    const variantResults = await Promise.all(
+      typoVariants(titleQuery).map(v => searchTitle(v, 'pt-BR')));
+    for (const r of variantResults) mergeItems(r?.results);
   }
+  const titleItems = [...byId.values()]
+    .sort((a, b) => titleScore(b, nq, year) - titleScore(a, nq, year));
   const exactTitle = titleItems.some(item =>
     [item.title, item.name, item.original_title, item.original_name].some(t => normalizeText(t) === nq));
   const person = (people?.results || []).filter(p => p.popularity > 1)
@@ -4222,18 +4309,21 @@ async function getSearch(type, query, key, origin, fetchImpl = fetch, cfg = pars
   const seenMeta = new Set();
   for (const group of groups) {
     if (metas.length >= 20) break;
+    // Só monta detalhe (chamada TMDB por título) do que pode entrar na
+    // página: 24 candidatos bastam mesmo com filtro de configuração.
+    const room = 24 - metas.length;
     let items = [];
-    if (group === 'title') items = titleItems.slice(0, 20);
+    if (group === 'title') items = titleItems.slice(0, room);
     else if (group === 'person') {
       const credits = await jsonFetch(tmdbUrl(`/person/${person.id}/combined_credits`, key, { language: 'pt-BR' }), fetchImpl).catch(() => null);
       const all = [...(credits?.cast || []), ...(credits?.crew || []).filter(c => c.job === 'Director')];
       const seen = new Set();
-      items = all.filter(item => item.media_type === kind && item.poster_path && !seen.has(item.id) && seen.add(item.id))
-        .sort((a, b) => (b.vote_count || 0) - (a.vote_count || 0)).slice(0, 20);
+      items = all.filter(item => item.media_type === kind && item.poster_path && !(isPublic && item.adult) && !seen.has(item.id) && seen.add(item.id))
+        .sort((a, b) => (b.vote_count || 0) - (a.vote_count || 0)).slice(0, room);
     } else if (group === 'collection') {
       const detail = await jsonFetch(tmdbUrl(`/collection/${collection.id}`, key, { language: 'pt-BR' }), fetchImpl).catch(() => null);
-      items = (detail?.parts || []).filter(item => item.poster_path)
-        .sort((a, b) => String(a.release_date || '').localeCompare(String(b.release_date || '')));
+      items = (detail?.parts || []).filter(item => item.poster_path && !(isPublic && item.adult))
+        .sort((a, b) => String(a.release_date || '').localeCompare(String(b.release_date || ''))).slice(0, room);
     }
     if (!items.length) continue;
     for (const meta of await buildMetas(type, items, key, origin, fetchImpl)) {
@@ -5608,7 +5698,7 @@ const responseCache = new Map();
 const responseInFlight = new Map();
 const RESPONSE_CACHE_MAX = 400;
 const CATALOG_CACHE_TTL = 3 * 60 * 60 * 1000;
-const SEARCH_CACHE_TTL = 10 * 60 * 1000;
+const SEARCH_CACHE_TTL = 60 * 60 * 1000;
 const META_CACHE_TTL = 6 * 60 * 60 * 1000;
 
 // Fila global de construção: a home pede dezenas de fileiras de uma vez;
@@ -5832,8 +5922,8 @@ async function handler(req, res) {
       const origin = `${proto}://${req.headers.host || 'localhost'}`;
       const isSearch = catalogMatch[3] === 'search';
       const body = isSearch
-        ? await cachedResponse(`${origin}${cfg.raw ? `/c/${cfg.raw}` : ''}${path.toLowerCase()}`, SEARCH_CACHE_TTL, async () => {
-            const metas = await getSearch(catalogMatch[1], decodeURIComponent(catalogMatch[4]), process.env.TMDB_API_KEY, origin, fetch, cfg);
+        ? await cachedResponse(`${origin}${isPublic ? '/publico' : ''}${cfg.raw ? `/c/${cfg.raw}` : ''}${path.toLowerCase()}`, SEARCH_CACHE_TTL, async () => {
+            const metas = await getSearch(catalogMatch[1], decodeURIComponent(catalogMatch[4]), process.env.TMDB_API_KEY, origin, fetch, cfg, isPublic);
             if (!metas) return null;
             return { metas: metas.map(cleanMeta) };
           }, b => Boolean(b && b.metas.length))
