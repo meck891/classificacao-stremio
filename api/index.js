@@ -4195,8 +4195,14 @@ function typoVariants(title) {
     }
     swap[i] = w.replace(/(.)\1+/g, '$1'); add(swap);
   });
-  if (words.length > 1) add([words.join('')]);
-  return [...variants].slice(0, 8);
+  if (words.length > 1) {
+    add([words.join('')]);
+    // Palavra longa sozinha truncada: "breking bad" -> "brekin" acha
+    // Breaking Bad, enquanto os dois tokens juntos não casam nada.
+    for (const w of words) if (w.length >= 5) { variants.add(w.slice(0, w.length - 1)); variants.add(w); }
+    words.forEach((w, i) => add(words.filter((_, j) => j !== i)));
+  }
+  return [...variants].slice(0, 10);
 }
 
 function titleScore(item, nq, year) {
@@ -4216,8 +4222,8 @@ function titleScore(item, nq, year) {
   }
   const date = item.release_date || item.first_air_date || '';
   if (year && date.startsWith(year)) score += 250;
-  score += Math.min(60, Math.log10(1 + (item.vote_count || 0)) * 15);
-  score += Math.min(40, Math.log10(1 + (item.popularity || 0)) * 20);
+  score += Math.min(160, Math.log10(1 + (item.vote_count || 0)) * 40);
+  score += Math.min(120, Math.log10(1 + (item.popularity || 0)) * 60);
   return score;
 }
 
@@ -4299,11 +4305,16 @@ async function getSearch(type, query, key, origin, fetchImpl = fetch, cfg = pars
     || normalizeText(collection.name).startsWith(`${nq} `));
 
   const groups = [];
+  // Com ano na consulta o usuário quer aquele título/ano, não a saga
+  // inteira nem a filmografia: só título.
+  if (year) groups.push('title');
+  else {
   if (exactCollection && !exactTitle) groups.push('collection');
   if (exactPerson && !exactTitle) groups.push('person');
   groups.push('title');
   if (!groups.includes('person') && person) groups.push('person');
   if (!groups.includes('collection') && collection && exactCollection) groups.push('collection');
+  }
 
   const metas = [];
   const seenMeta = new Set();
