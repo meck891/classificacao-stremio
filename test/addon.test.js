@@ -119,7 +119,7 @@ test('manifesto, rotas e erro de configuração via HTTP', async () => {
   try {
     const man = await (await fetch(`${base}/manifest.json`)).json();
     assert.equal(man.id, manifest.id);
-    assert.equal(man.version, '4.52.0');
+    assert.equal(man.version, '4.52.1');
     // Página de 100 declarada (Nuvio TV parava em 20 na home).
     for (const c of man.catalogs) if ((c.extra || []).some(e => e.name === 'skip')) { assert.equal(c.pageSize, 100, c.id); assert.ok(c.id.endsWith('-p100'), c.id); }
     assert.equal(man.catalogs.length, 48);
@@ -753,4 +753,12 @@ test('coleções: top da semana primeiro, saga automática descoberta, pública 
   // Sem fileira nova: continua 48 completa / 38 pública.
   assert.equal(manifest.catalogs.length, 48);
   assert.equal(handler.manifestPublic.catalogs.length, 38);
+});
+
+test('saga automática não duplica curada nem sai com dois-pontos', () => {
+  assert.equal(handler.isCuratedSagaName('Vingadores:'), true);
+  assert.equal(handler.isCuratedSagaName('Batman: A Queda do Morcego'), true);
+  assert.equal(handler.isCuratedSagaName('Jogos Vorazes: Coleção da Nova Trilogia'), true);
+  assert.equal(handler.isCuratedSagaName('Duna Coleção'), false);
+  assert.equal(handler.cleanSagaName('Duna:'), 'Duna');
 });

@@ -123,7 +123,7 @@ const PAGE_SIZE = 100;
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.52.0',
+  version: '4.52.1',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -4581,6 +4581,21 @@ let autoSagasInFlight = null;
 function sagaNameKey(name) {
   return normalizeText(String(name || '').replace(/\b(coleção|collection|saga)\b/gi, ''));
 }
+function cleanSagaName(name) {
+  return String(name || '').replace(/\s*(coleção|collection)\s*$/i, '').replace(/[:\s]+$/, '').trim();
+}
+// Coleção automática que é variação de saga curada ("Vingadores:",
+// "Batman: A Queda do Morcego", "Jogos Vorazes: Nova Trilogia") não
+// duplica o card curado: compara também o trecho antes de ":"/"(".
+function isCuratedSagaName(name) {
+  const full = sagaNameKey(name);
+  const head = sagaNameKey(String(name || '').split(/[:()]/)[0]);
+  return Object.values(SAGAS).some(saga => {
+    const keys = [sagaNameKey(saga.name), sagaNameKey(saga.query),
+      sagaNameKey(saga.name.split(/[:()]/)[0]), sagaNameKey(saga.query.split(/[:()]/)[0])];
+    return keys.includes(full) || (head.length >= 4 && keys.includes(head));
+  });
+}
 async function discoverAutoSagas(key, fetchImpl = fetch) {
   if (autoSagasCache && Date.now() - autoSagasCache.at < SAGA_CACHE_TTL) return autoSagasCache.list;
   if (autoSagasInFlight) return autoSagasInFlight;
@@ -4598,15 +4613,14 @@ async function discoverAutoSagas(key, fetchImpl = fetch) {
     }
     const details = await Promise.all(movies.map(m =>
       jsonFetch(tmdbUrl(`/movie/${m.id}`, key, { language: 'pt-BR' }), fetchImpl).catch(() => null)));
-    const curated = new Set(Object.values(SAGAS).flatMap(saga => [sagaNameKey(saga.name), sagaNameKey(saga.query)]));
     const byCollection = new Map();
     details.forEach((detail, i) => {
       const col = detail?.belongs_to_collection;
-      if (!col?.id || curated.has(sagaNameKey(col.name))) return;
+      if (!col?.id || isCuratedSagaName(col.name)) return;
       const prev = byCollection.get(col.id);
       byCollection.set(col.id, {
         id: col.id,
-        name: String(col.name || '').replace(/\s*(coleção|collection)\s*$/i, '').trim() || col.name,
+        name: cleanSagaName(col.name) || col.name,
         poster_path: col.poster_path, backdrop_path: col.backdrop_path,
         score: Math.max(prev?.score || 0, Number(movies[i].popularity) || 0) + (prev ? 10 : 0)
       });
@@ -4742,8 +4756,9 @@ async function getTopWeekMeta(key, origin, fetchImpl = fetch, isPublic = false) 
     // Começo frio (deploy zerou a contagem): completa com as tendências
     // da semana no TMDB até a contagem real encher — dito na descrição.
     const trending = await jsonFetch(tmdbUrl('/trending/all/week', key, { language: 'pt-BR' }), fetchImpl).catch(() => null);
-    const movies = (trending?.results || []).filter(r => r.media_type === 'movie' && !r.adult);
-    const shows = (trending?.results || []).filter(r => r.media_type === 'tv');
+    const today = new Date().toISOString().slice(0, 10);
+    const movies = (trending?.results || []).filter(r => r.media_type === 'movie' && !r.adult && (!r.release_date || r.release_date <= today));
+    const shows = (trending?.results || []).filter(r => r.media_type === 'tv' && (!r.first_air_date || r.first_air_date <= today));
     const [movieMetas, showMetas] = await Promise.all([
       buildMetas('movie', movies, key, origin, fetchImpl),
       buildMetas('series', shows, key, origin, fetchImpl)
@@ -4780,7 +4795,7 @@ async function getCollectionMeta(slug, key, origin, fetchImpl = fetch, isPublic 
   if (autoMatch) {
     const { detail, films } = await collectionFilms(autoMatch[1], key, origin, fetchImpl);
     if (!films.length) return null;
-    const name = String(detail?.name || 'Franquia').replace(/\s*(coleção|collection)\s*$/i, '').trim();
+    const name = cleanSagaName(detail?.name || 'Franquia');
     return {
       id: `colecao3:${slug}`,
       type: 'series',
@@ -6196,6 +6211,8 @@ module.exports.getCollections = getCollections;
 module.exports.getCollectionMeta = getCollectionMeta;
 module.exports.recordTopOpen = recordTopOpen;
 module.exports.topWeekList = topWeekList;
+module.exports.isCuratedSagaName = isCuratedSagaName;
+module.exports.cleanSagaName = cleanSagaName;
 module.exports.manifest = manifest;
 module.exports.manifestPublic = manifestPublic;
 module.exports.accessStats = accessStats;
