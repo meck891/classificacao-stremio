@@ -132,3 +132,10 @@ test('origem 503 sem cópia: tenta de novo e serve quando ela volta', async () =
   assert.equal(r.status, 200);
   assert.equal(calls, 2);
 });
+
+test('abertura de título avisa a origem pro Top da Semana, pública separada', async () => {
+  await handle(req('/meta/movie/tt0133093.json'), ctx()); await settle();
+  assert.ok(originCalls.some(u => u.includes('/open/movie/tt0133093')), originCalls.join(','));
+  await handle(req('/publico/meta/series/tt0903747.json'), ctx()); await settle();
+  assert.ok(originCalls.some(u => u.includes('/open/series/tt0903747?public=1')), originCalls.join(','));
+});

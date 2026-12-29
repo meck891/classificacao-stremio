@@ -114,6 +114,15 @@ function storeCopy(response, rule) {
 async function handle(request, ctx) {
   const url = new URL(request.url);
 
+  // Top da Semana: abertura de título conta mesmo quando a meta vem do
+  // cache da borda — ping leve pra origem, sem atrasar a resposta.
+  const openMatch = url.pathname.match(/^\/(publico\/)?(?:c\/[^/]+\/)?meta\/(movie|series)\/(tt\d+)\.json$/);
+  if (openMatch && request.method === 'GET') {
+    ctx.waitUntil(fetch(`${ORIGIN}/open/${openMatch[2]}/${openMatch[3]}${openMatch[1] ? '?public=1' : ''}`, {
+      headers: originHeaders(request)
+    }).catch(() => {}));
+  }
+
   if (request.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: corsHeaders(new Headers()) });
   }

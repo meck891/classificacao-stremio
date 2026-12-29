@@ -123,7 +123,7 @@ const PAGE_SIZE = 100;
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.52.1',
+  version: '4.52.2',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -1115,18 +1115,30 @@ function slimDetail(detail) {
   };
 }
 
+const detailInFlight = new Map();
 async function fetchDetail(kind, id, append, key, fetchImpl) {
   const withKeywords = append.includes('keywords');
   const cacheKey = `${kind}:${id}${withKeywords ? ':kw' : ''}`;
   const cached = cacheTouch(detailCache, cacheKey);
   if (cached && Date.now() - cached.at < DETAIL_CACHE_TTL) return cached.value;
-  const raw = await jsonFetch(tmdbUrl(`/${kind}/${id}`, key, { append_to_response: append }), fetchImpl).catch(() => null);
-  const value = slimDetail(raw);
-  if (value) {
-    if (detailCache.size >= DETAIL_CACHE_MAX) { let n=1500; for (const k of detailCache.keys()) { detailCache.delete(k); if (--n<=0) break; } }
-    detailCache.set(cacheKey, { at: Date.now(), value });
+  // Dedupe (v4.52.2): o mesmo título aparece em várias fileiras que a
+  // home constrói em paralelo — sem isto, cada build pedia o mesmo
+  // detalhe ao TMDB ao mesmo tempo e saturava a instância fria.
+  if (fetchImpl === fetch && detailInFlight.has(cacheKey)) return detailInFlight.get(cacheKey);
+  const request = (async () => {
+    const raw = await jsonFetch(tmdbUrl(`/${kind}/${id}`, key, { append_to_response: append }), fetchImpl).catch(() => null);
+    const value = slimDetail(raw);
+    if (value) {
+      if (detailCache.size >= DETAIL_CACHE_MAX) { let n=1500; for (const k of detailCache.keys()) { detailCache.delete(k); if (--n<=0) break; } }
+      detailCache.set(cacheKey, { at: Date.now(), value });
+    }
+    return value;
+  })();
+  if (fetchImpl === fetch) {
+    detailInFlight.set(cacheKey, request);
+    request.finally(() => detailInFlight.delete(cacheKey)).catch(() => {});
   }
-  return value;
+  return request;
 }
 
 async function buildMetas(type, results, key, origin, fetchImpl, fallbackCert = '', dubbedOverride, detailFilter) {
@@ -4661,7 +4673,7 @@ function recordTopOpen(type, id, meta, isPublic, req) {
   const prev = today.get(key);
   today.set(key, {
     type, id, count: (prev?.count || 0) + 1,
-    name: meta.name || prev?.name || id,
+    name: (meta.name && meta.name !== id) ? meta.name : (prev?.name || id),
     poster: meta.poster || prev?.poster,
     background: meta.background || prev?.background,
     releaseInfo: meta.releaseInfo || prev?.releaseInfo,
@@ -4749,8 +4761,24 @@ function collectionVideos(films) {
   }));
 }
 
+async function resolveTopItems(top, key, fetchImpl) {
+  return Promise.all(top.map(async item => {
+    if (item.poster && item.name !== item.id) return item;
+    const find = await jsonFetch(tmdbUrl(`/find/${item.id}`, key, { external_source: 'imdb_id', language: 'pt-BR' }), fetchImpl).catch(() => null);
+    const found = (item.type === 'movie' ? find?.movie_results : find?.tv_results)?.[0];
+    if (!found) return item;
+    return {
+      ...item,
+      name: found.title || found.name || item.name,
+      poster: found.poster_path ? `https://image.tmdb.org/t/p/w500${found.poster_path}` : item.poster,
+      background: found.backdrop_path ? `https://image.tmdb.org/t/p/w1280${found.backdrop_path}` : item.background,
+      releaseInfo: (found.release_date || found.first_air_date || '').slice(0, 4) || item.releaseInfo
+    };
+  }));
+}
+
 async function getTopWeekMeta(key, origin, fetchImpl = fetch, isPublic = false) {
-  let top = topWeekList(isPublic);
+  let top = await resolveTopItems(topWeekList(isPublic), key, fetchImpl);
   let seeded = false;
   if (top.length < 10) {
     // Começo frio (deploy zerou a contagem): completa com as tendências
@@ -6061,6 +6089,15 @@ async function handler(req, res) {
   if (req.method === 'OPTIONS') return send(res, 204, null);
   if (req.method !== 'GET') return send(res, 405, { error: 'Método não permitido' });
   const rawPath = new URL(req.url, 'http://localhost').pathname;
+  // Ping leve da borda (v4.52.2): meta servida pelo cache da Cloudflare
+  // não chega à origem, então a borda avisa a abertura pro Top da Semana
+  // sem atrasar a resposta. Só id/tipo/contagem; sem IP nem identidade.
+  const openMatch = rawPath.match(/^\/open\/(movie|series)\/(tt\d+)$/);
+  if (openMatch) {
+    const isPublicOpen = new URL(req.url, 'http://localhost').searchParams.get('public') === '1';
+    recordTopOpen(openMatch[1], openMatch[2], { name: openMatch[2] }, isPublicOpen, req);
+    return send(res, 204, null);
+  }
   if (rawPath === '/stats.json') { res.setHeader('Cache-Control', 'no-store'); return send(res, 200, { ...accessStats, topWeek: topWeekList(false).slice(0, 10).map(({ type, id, name, count }) => ({ type, id, name, count })) }); }
   countAccess(rawPath, req);
   // Prefixos: /publico (sem eróticas) e /c/<config> (configuração sem
@@ -6258,7 +6295,7 @@ if (require.main === module) {
       try { await catalogBody(target.type, target.id, target.warmSkip, selfUrl.replace(/\/$/, '')); }
       catch { /* próximo passo tenta outra fileira */ }
       finally { warming = false; }
-    }, 25 * 1000);
+    }, 8 * 1000);
     warmTimer.unref?.();
   }
 }
