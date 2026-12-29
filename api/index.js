@@ -4182,27 +4182,31 @@ function parseSearchYear(q) {
 
 function typoVariants(title) {
   const words = normalizeText(title).split(' ').filter(Boolean);
-  const variants = new Set();
-  const add = ws => { const v = ws.join(' '); if (v && v !== normalizeText(title)) variants.add(v); };
+  const variants = [];
+  const add = v => { if (v && v !== normalizeText(title) && !variants.includes(v)) variants.push(v); };
+  // Prefixo da palavra longa sozinho primeiro: "breking bad" -> "brea"
+  // acha Breaking Bad; os dois tokens com erro juntos não casam nada.
+  words.forEach((w, i) => {
+    if (w.length < 4) return;
+    add(w.slice(0, 4));
+    const swap = [...words]; swap[i] = w.slice(0, 4); add(swap.join(' '));
+    add(w.slice(0, w.length - 1));
+    swap[i] = w.slice(0, w.length - 1); add(swap.join(' '));
+    swap[i] = w.slice(0, w.length - 2); add(swap.join(' '));
+  });
+  if (words.length > 1) {
+    add(words.join(''));
+    words.forEach((w, i) => add(words.filter((_, j) => j !== i).join(' ')));
+  }
   words.forEach((w, i) => {
     if (w.length < 4) return;
     const swap = [...words];
-    for (const cut of [w.length - 1, w.length - 2, 4]) {
-      if (cut >= 3) { swap[i] = w.slice(0, cut); add(swap); }
-    }
     for (let j = 0; j < w.length - 1; j++) {
-      swap[i] = w.slice(0, j) + w[j + 1] + w[j] + w.slice(j + 2); add(swap);
+      swap[i] = w.slice(0, j) + w[j + 1] + w[j] + w.slice(j + 2); add(swap.join(' '));
     }
-    swap[i] = w.replace(/(.)\1+/g, '$1'); add(swap);
+    swap[i] = w.replace(/(.)\1+/g, '$1'); add(swap.join(' '));
   });
-  if (words.length > 1) {
-    add([words.join('')]);
-    // Palavra longa sozinha truncada: "breking bad" -> "brekin" acha
-    // Breaking Bad, enquanto os dois tokens juntos não casam nada.
-    for (const w of words) if (w.length >= 5) { variants.add(w.slice(0, w.length - 1)); variants.add(w); }
-    words.forEach((w, i) => add(words.filter((_, j) => j !== i)));
-  }
-  return [...variants].slice(0, 10);
+  return variants.slice(0, 10);
 }
 
 function titleScore(item, nq, year) {
@@ -4287,7 +4291,7 @@ async function getSearch(type, query, key, origin, fetchImpl = fetch, cfg = pars
   // Erro de digitação: só gasta chamadas extras quando a busca direta
   // rendeu pouco. Variantes truncadas/trocadas casam o título certo no
   // TMDB e a relevância (distância de edição) põe ele na frente.
-  if (byId.size < 3 && nq.length >= 4) {
+  if (nq.length >= 4 && ![...byId.values()].some(item => titleScore(item, nq, year) >= 550)) {
     const variantResults = await Promise.all(
       typoVariants(titleQuery).map(v => searchTitle(v, 'pt-BR')));
     for (const r of variantResults) mergeItems(r?.results);
