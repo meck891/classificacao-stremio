@@ -123,7 +123,7 @@ const PAGE_SIZE = 100;
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.52.2',
+  version: '4.52.3',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -6215,7 +6215,8 @@ async function handler(req, res) {
       return meta ? { meta } : null;
     }, undefined, Boolean(collectionMatch || genreMatch));
     if (!body) return send(res, 404, { error: 'Título não encontrado no TMDB' });
-    if (match) recordTopOpen(match[1], match[2], body.meta, isPublic, req);
+    // Abertura conta só pelo ping /open da borda (senão meta que
+    // chega à origem contaria 2x: ping + handler).
     res.setHeader('Cache-Control', isTopWeek ? 'public, max-age=0, must-revalidate' : CACHE_META);
     return send(res, 200, body);
   } catch (error) {
