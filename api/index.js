@@ -123,7 +123,7 @@ const PAGE_SIZE = 100;
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.52.4',
+  version: '4.52.5',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -4646,6 +4646,9 @@ async function discoverAutoSagas(key, fetchImpl = fetch) {
     details.forEach((detail, i) => {
       const col = detail?.belongs_to_collection;
       if (!col?.id || isCuratedSagaName(col.name)) return;
+      // Intrusas confirmadas ao vivo 29/12 (TMDB traz parte extra/futura
+      // com data que passa no filtro): fora pelo nome.
+      if (/recep|ramayana|era uma vez.*hollywood/i.test(normalizeText(col.name))) return;
       const prev = byCollection.get(col.id);
       byCollection.set(col.id, {
         id: col.id,
