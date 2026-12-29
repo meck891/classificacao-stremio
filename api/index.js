@@ -123,7 +123,7 @@ const PAGE_SIZE = 100;
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.51.0',
+  version: '4.52.0',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -319,7 +319,7 @@ const JSON_CACHE_MAX = 400;
 
 function jsonCacheTtl(url) {
   if (url.includes('v3-cinemeta.strem.io')) return 24 * 60 * 60 * 1000;
-  if (/\/(discover|search)\//.test(url)) return 6 * 60 * 60 * 1000;
+  if (/\/(discover|search|trending)\//.test(url)) return 6 * 60 * 60 * 1000;
   if (/\/(find|collection|keyword)(\/|\?)/.test(url) || url.includes('/search/keyword')) return 7 * 24 * 60 * 60 * 1000;
   // Detalhe de título já fica no detailCache enxuto; duplicar no
   // jsonCache estourava a memória da instância free.
@@ -339,14 +339,21 @@ function releaseUpstreamSlot() {
   if (next) next(); else upstreamActive--;
 }
 
-async function jsonFetch(url, fetchImpl = fetch) {
+async function jsonFetch(url, fetchImpl = fetch, forceRefresh = false) {
   const ttl = fetchImpl === fetch ? jsonCacheTtl(String(url)) : 0;
   const cacheKey = ttl ? String(url).replace(/([?&])api_key=[^&]+/, '$1') : '';
   if (ttl) {
     const cached = cacheTouch(jsonCache, cacheKey);
-    if (cached && Date.now() - cached.at < ttl) return cached.value;
+    if (!forceRefresh && cached && Date.now() - cached.at < ttl) return cached.value;
     const pending = jsonInFlight.get(cacheKey);
-    if (pending) return pending;
+    if (pending && !cached) return pending;
+    // SWR (v4.52.0): cópia vencida mas recente serve na hora e revalida
+    // em segundo plano — fileira não espera o TMDB só porque o cache
+    // de 6h virou. Janela velha = 4x o TTL; depois disso, espera.
+    if (!forceRefresh && cached && Date.now() - cached.at < ttl * 4) {
+      if (!pending) jsonFetch(url, fetchImpl, true).catch(() => {});
+      return cached.value;
+    }
   }
   const request = (async () => {
     // Limite global de chamadas simultâneas ao TMDB/Cinemeta: sem CDN na
@@ -585,7 +592,8 @@ async function getMeta(type, id, key, fetchImpl = fetch) {
     type,
     name: data.title || data.name || base.name || id,
     description,
-    genres: data.genres?.map(g => g.name).filter(Boolean) || base.genres || []
+    genres: data.genres?.map(g => g.name).filter(Boolean) || base.genres || [],
+    certification: cert || undefined
   };
   if (data.poster_path) meta.poster = `https://image.tmdb.org/t/p/w342${data.poster_path}`;
   if (data.backdrop_path) meta.background = `https://image.tmdb.org/t/p/w1280${data.backdrop_path}`;
@@ -1097,6 +1105,7 @@ function slimDetail(detail) {
     vote_average: detail.vote_average,
     popularity: detail.popularity,
     origin_country: detail.origin_country,
+    belongs_to_collection: detail.belongs_to_collection || null,
     keywords: detail.keywords,
     release_dates: detail.release_dates,
     content_ratings: detail.content_ratings,
@@ -1109,7 +1118,7 @@ function slimDetail(detail) {
 async function fetchDetail(kind, id, append, key, fetchImpl) {
   const withKeywords = append.includes('keywords');
   const cacheKey = `${kind}:${id}${withKeywords ? ':kw' : ''}`;
-  const cached = detailCache.get(cacheKey);
+  const cached = cacheTouch(detailCache, cacheKey);
   if (cached && Date.now() - cached.at < DETAIL_CACHE_TTL) return cached.value;
   const raw = await jsonFetch(tmdbUrl(`/${kind}/${id}`, key, { append_to_response: append }), fetchImpl).catch(() => null);
   const value = slimDetail(raw);
@@ -4540,28 +4549,127 @@ function pickCollection(results, saga) {
 }
 
 const sagaCache = new Map();
+const SAGA_CACHE_TTL = 24 * 60 * 60 * 1000;
 
-async function getSaga(saga, key, origin, fetchImpl = fetch) {
-  if (!sagaCache.has(saga.query)) {
-    const found = await jsonFetch(tmdbUrl('/search/collection', key, { query: saga.query, language: 'pt-BR' }), fetchImpl).catch(() => null);
-    const collection = pickCollection(found?.results, saga);
-    if (!collection) return [];
-    const detail = await jsonFetch(tmdbUrl(`/collection/${collection.id}`, key, { language: 'pt-BR' }), fetchImpl).catch(() => null);
-    const parts = (detail?.parts || [])
-      .filter(part => part.poster_path && part.release_date)
-      .sort((a, b) => a.release_date.localeCompare(b.release_date));
-    const films = await buildMetas('movie', parts, key, origin, fetchImpl);
-    if (films.length) sagaCache.set(saga.query, films);
-    return films;
-  }
-  return sagaCache.get(saga.query);
+async function collectionFilms(collectionId, key, origin, fetchImpl) {
+  const detail = await jsonFetch(tmdbUrl(`/collection/${collectionId}`, key, { language: 'pt-BR' }), fetchImpl).catch(() => null);
+  const parts = (detail?.parts || [])
+    .filter(part => part.poster_path && part.release_date && !part.adult)
+    .sort((a, b) => a.release_date.localeCompare(b.release_date));
+  return { detail, films: await buildMetas('movie', parts, key, origin, fetchImpl) };
 }
 
-async function getCollections(skip, key, origin, fetchImpl = fetch) {
-  const entries = Object.entries(SAGAS);
-  const page = Math.floor((Number(skip) || 0) / PAGE_SIZE);
-  const slice = entries.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE);
-  const metas = await Promise.all(slice.map(async ([id, saga]) => {
+async function getSaga(saga, key, origin, fetchImpl = fetch) {
+  const cached = sagaCache.get(saga.query);
+  if (cached && Date.now() - cached.at < SAGA_CACHE_TTL) return cached.films;
+  const found = await jsonFetch(tmdbUrl('/search/collection', key, { query: saga.query, language: 'pt-BR' }), fetchImpl).catch(() => null);
+  const collection = pickCollection(found?.results, saga);
+  if (!collection) return cached?.films || [];
+  const { films } = await collectionFilms(collection.id, key, origin, fetchImpl);
+  if (films.length) sagaCache.set(saga.query, { at: Date.now(), films });
+  return films.length ? films : (cached?.films || []);
+}
+
+// Sagas automáticas (v4.52.0, pick 7 do Gerson): além das curadas, a
+// fileira Coleções descobre franquias sozinha — filmes populares/famosos
+// do TMDB apontam a coleção a que pertencem (belongs_to_collection);
+// coleção com 2+ filmes e fora da curadoria vira card novo, abrindo em
+// ordem de lançamento. Sem fileira nova na home. Descoberta cacheada
+// 24h em memória (detalhes e coleções já têm cache próprio no jsonFetch).
+let autoSagasCache = null;
+let autoSagasInFlight = null;
+function sagaNameKey(name) {
+  return normalizeText(String(name || '').replace(/\b(coleção|collection|saga)\b/gi, ''));
+}
+async function discoverAutoSagas(key, fetchImpl = fetch) {
+  if (autoSagasCache && Date.now() - autoSagasCache.at < SAGA_CACHE_TTL) return autoSagasCache.list;
+  if (autoSagasInFlight) return autoSagasInFlight;
+  autoSagasInFlight = (async () => {
+    const pages = await Promise.all([
+      jsonFetch(tmdbUrl('/movie/popular', key, { language: 'pt-BR', page: '1' }), fetchImpl).catch(() => null),
+      jsonFetch(tmdbUrl('/movie/popular', key, { language: 'pt-BR', page: '2' }), fetchImpl).catch(() => null),
+      jsonFetch(tmdbUrl('/movie/top_rated', key, { language: 'pt-BR', page: '1' }), fetchImpl).catch(() => null)
+    ]);
+    const movies = [];
+    const seenMovie = new Set();
+    for (const page of pages) for (const m of page?.results || []) {
+      if (m.adult || seenMovie.has(m.id)) continue;
+      seenMovie.add(m.id); movies.push(m);
+    }
+    const details = await Promise.all(movies.map(m =>
+      jsonFetch(tmdbUrl(`/movie/${m.id}`, key, { language: 'pt-BR' }), fetchImpl).catch(() => null)));
+    const curated = new Set(Object.values(SAGAS).flatMap(saga => [sagaNameKey(saga.name), sagaNameKey(saga.query)]));
+    const byCollection = new Map();
+    details.forEach((detail, i) => {
+      const col = detail?.belongs_to_collection;
+      if (!col?.id || curated.has(sagaNameKey(col.name))) return;
+      const prev = byCollection.get(col.id);
+      byCollection.set(col.id, {
+        id: col.id,
+        name: String(col.name || '').replace(/\s*(coleção|collection)\s*$/i, '').trim() || col.name,
+        poster_path: col.poster_path, backdrop_path: col.backdrop_path,
+        score: Math.max(prev?.score || 0, Number(movies[i].popularity) || 0) + (prev ? 10 : 0)
+      });
+    });
+    const candidates = [...byCollection.values()].sort((a, b) => b.score - a.score).slice(0, 48);
+    // Só franquia de verdade: 2+ filmes lançados com pôster.
+    const checked = await Promise.all(candidates.map(async col => {
+      const detail = await jsonFetch(tmdbUrl(`/collection/${col.id}`, key, { language: 'pt-BR' }), fetchImpl).catch(() => null);
+      const parts = (detail?.parts || []).filter(part => part.poster_path && part.release_date && !part.adult);
+      return parts.length >= 2 ? { ...col, count: parts.length } : null;
+    }));
+    const list = checked.filter(Boolean).slice(0, 40);
+    if (list.length) autoSagasCache = { at: Date.now(), list };
+    return list.length ? list : (autoSagasCache?.list || []);
+  })().finally(() => { autoSagasInFlight = null; });
+  return autoSagasInFlight;
+}
+
+// Top da Semana (v4.52.0, pick 10 do Gerson): títulos mais abertos pelos
+// usuários do addon nos últimos 7 dias, como primeiro card da fileira
+// Coleções (sem fileira nova). Conta só aberturas que chegam à origem
+// (cache da borda subconta, igual ao /stats.json), sem IP nem identidade:
+// só id, nome, pôster e contagem por dia, em memória (zera em deploy).
+// Aberturas da versão pública e da completa são separadas: título adulto
+// aberto na completa nunca aparece no Top da pública.
+const topOpens = { full: new Map(), public: new Map() };
+function recordTopOpen(type, id, meta, isPublic, req) {
+  if (!meta || !/^tt\d+$/.test(id)) return;
+  if (req && BOT_UA.test(String(req.headers['user-agent'] || ''))) return;
+  const day = statsDay();
+  const bucket = topOpens[isPublic ? 'public' : 'full'];
+  for (const old of bucket.keys()) {
+    if ((Date.parse(day) - Date.parse(old)) / 86400000 > 7) bucket.delete(old);
+  }
+  let today = bucket.get(day);
+  if (!today) { today = new Map(); bucket.set(day, today); }
+  const key = `${type}:${id}`;
+  const prev = today.get(key);
+  today.set(key, {
+    type, id, count: (prev?.count || 0) + 1,
+    name: meta.name || prev?.name || id,
+    poster: meta.poster || prev?.poster,
+    background: meta.background || prev?.background,
+    releaseInfo: meta.releaseInfo || prev?.releaseInfo,
+    certification: meta.certification || prev?.certification
+  });
+  if (today.size > 5000) today.delete(today.keys().next().value);
+}
+function topWeekList(isPublic) {
+  const totals = new Map();
+  for (const today of topOpens[isPublic ? 'public' : 'full'].values()) {
+    for (const item of today.values()) {
+      const prev = totals.get(`${item.type}:${item.id}`);
+      totals.set(`${item.type}:${item.id}`, { ...item, count: (prev?.count || 0) + item.count });
+    }
+  }
+  return [...totals.values()].sort((a, b) => b.count - a.count).slice(0, 30);
+}
+
+let curatedCardsCache = null;
+async function curatedSagaCards(key, fetchImpl) {
+  if (curatedCardsCache && Date.now() - curatedCardsCache.at < SAGA_CACHE_TTL) return curatedCardsCache.cards;
+  const cards = await Promise.all(Object.entries(SAGAS).map(async ([id, saga]) => {
     const found = await jsonFetch(tmdbUrl('/search/collection', key, { query: saga.query, language: 'pt-BR' }), fetchImpl).catch(() => null);
     const collection = pickCollection(found?.results, saga);
     return {
@@ -4571,10 +4679,43 @@ async function getCollections(skip, key, origin, fetchImpl = fetch) {
       poster: collection?.poster_path ? `https://image.tmdb.org/t/p/w500${collection.poster_path}` : undefined,
       posterShape: 'poster',
       background: collection?.backdrop_path ? `https://image.tmdb.org/t/p/w1280${collection.backdrop_path}` : undefined,
-      description: `Todos os filmes da saga ${saga.name}, em ordem de lançamento. Abra para ver a coletânea completa.`
+      description: `Todos os filmes da saga ${saga.name}, em ordem de lançamento. Abra para ver a coletânea completa.`,
+      _cert: 'L', _ptAudio: true, _rating: 10, _genreIds: []
     };
   }));
-  return metas;
+  if (cards.some(c => c.poster)) curatedCardsCache = { at: Date.now(), cards };
+  return cards;
+}
+
+async function getCollections(skip, key, origin, fetchImpl = fetch, isPublic = false) {
+  const [curated, auto] = await Promise.all([
+    curatedSagaCards(key, fetchImpl),
+    discoverAutoSagas(key, fetchImpl).catch(() => [])
+  ]);
+  const top = topWeekList(isPublic);
+  const topCard = {
+    id: 'colecao3:top-semana',
+    type: 'series',
+    name: '🏆 Top da Semana (mais abertos)',
+    poster: top[0]?.poster?.replace(/\/w342\//, '/w500/') || curated[0]?.poster,
+    posterShape: 'poster',
+    background: top[0]?.background || curated[0]?.background,
+    description: 'Os filmes e séries mais abertos pelos usuários deste addon nos últimos 7 dias, do mais aberto para o menos. Atualiza conforme o pessoal assiste.',
+    _cert: 'L', _ptAudio: true, _rating: 10, _genreIds: []
+  };
+  const autoCards = auto.map(col => ({
+    id: `colecao3:auto-${col.id}`,
+    type: 'series',
+    name: `Saga ${col.name}`,
+    poster: col.poster_path ? `https://image.tmdb.org/t/p/w500${col.poster_path}` : undefined,
+    posterShape: 'poster',
+    background: col.backdrop_path ? `https://image.tmdb.org/t/p/w1280${col.backdrop_path}` : undefined,
+    description: `Franquia completa de ${col.name}: ${col.count} filmes em ordem de lançamento. Coletânea automática do addon.`,
+    _cert: 'L', _ptAudio: true, _rating: 10, _genreIds: []
+  }));
+  const all = [topCard, ...curated, ...autoCards];
+  const start = Number(skip) || 0;
+  return all.slice(start, start + PAGE_SIZE);
 }
 
 
@@ -4594,7 +4735,63 @@ function collectionVideos(films) {
   }));
 }
 
-async function getCollectionMeta(slug, key, origin, fetchImpl = fetch) {
+async function getTopWeekMeta(key, origin, fetchImpl = fetch, isPublic = false) {
+  let top = topWeekList(isPublic);
+  let seeded = false;
+  if (top.length < 10) {
+    // Começo frio (deploy zerou a contagem): completa com as tendências
+    // da semana no TMDB até a contagem real encher — dito na descrição.
+    const trending = await jsonFetch(tmdbUrl('/trending/all/week', key, { language: 'pt-BR' }), fetchImpl).catch(() => null);
+    const movies = (trending?.results || []).filter(r => r.media_type === 'movie' && !r.adult);
+    const shows = (trending?.results || []).filter(r => r.media_type === 'tv');
+    const [movieMetas, showMetas] = await Promise.all([
+      buildMetas('movie', movies, key, origin, fetchImpl),
+      buildMetas('series', shows, key, origin, fetchImpl)
+    ]);
+    const known = new Set(top.map(t => t.id));
+    const fill = [...movieMetas, ...showMetas].filter(m => !known.has(m.id))
+      .map(m => ({ type: m.type, id: m.id, name: m.name, poster: m.poster, background: m.background, releaseInfo: m.releaseInfo, count: 0 }));
+    if (fill.length) { seeded = true; top = [...top, ...fill].slice(0, 30); }
+  }
+  return {
+    id: 'colecao3:top-semana',
+    type: 'series',
+    name: '🏆 Top da Semana (mais abertos)',
+    poster: top[0]?.poster?.replace(/\/w342\//, '/w500/'),
+    posterShape: 'poster',
+    background: top[0]?.background,
+    description: seeded
+      ? 'Filmes e séries mais abertos pelos usuários deste addon nos últimos 7 dias. Enquanto a contagem da semana enche, o restante da lista vem das tendências da semana.'
+      : 'Filmes e séries mais abertos pelos usuários deste addon nos últimos 7 dias, do mais aberto para o menos.',
+    videos: top.map((item, index) => ({
+      id: item.id,
+      title: `${index + 1}. ${item.name}${item.releaseInfo ? ` (${item.releaseInfo})` : ''}${item.count ? ` — ${item.count} abertura${item.count > 1 ? 's' : ''}` : ''}`,
+      season: 1,
+      episode: index + 1,
+      thumbnail: collectionThumbnail(item),
+      available: true
+    }))
+  };
+}
+
+async function getCollectionMeta(slug, key, origin, fetchImpl = fetch, isPublic = false) {
+  if (slug === 'top-semana') return getTopWeekMeta(key, origin, fetchImpl, isPublic);
+  const autoMatch = slug.match(/^auto-(\d+)$/);
+  if (autoMatch) {
+    const { detail, films } = await collectionFilms(autoMatch[1], key, origin, fetchImpl);
+    if (!films.length) return null;
+    const name = String(detail?.name || 'Franquia').replace(/\s*(coleção|collection)\s*$/i, '').trim();
+    return {
+      id: `colecao3:${slug}`,
+      type: 'series',
+      name: `Saga ${name}`,
+      poster: detail?.poster_path ? `https://image.tmdb.org/t/p/w500${detail.poster_path}` : films[0]?.poster?.replace(/\/w(?:185|342)\//, '/w500/'),
+      posterShape: 'poster',
+      background: detail?.backdrop_path ? `https://image.tmdb.org/t/p/w1280${detail.backdrop_path}` : films[0]?.background?.replace('/w780/', '/w1280/'),
+      description: `Coletânea completa da saga ${name}: ${films.length} filmes em ordem de lançamento, com selo de classificação indicativa no pôster.`,
+      videos: collectionVideos(films)
+    };
+  }
   const entry = Object.entries(SAGAS).find(([id]) => id.replace('classificacao-saga-', '') === slug);
   if (!entry) return null;
   const [, saga] = entry;
@@ -5342,7 +5539,7 @@ async function getGenreMeta(slug, key, origin, fetchImpl = fetch) {
   };
 }
 
-async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch, cfg = parseConfig('')) {
+async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch, cfg = parseConfig(''), isPublic = false) {
   if (!key) throw new Error('TMDB_API_KEY não configurada');
   const GROUPED = {
     'classificacao-filmes-idade': Object.fromEntries(CATALOG_BANDS.map(b => [b.name, `classificacao-${b.id}`])),
@@ -5356,7 +5553,7 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch,
     return getCatalog(type, target, '0', key, origin, fetchImpl, cfg);
   }
   if (SOAP_NETWORKS[catalogId]) return getSoapByNetwork(SOAP_NETWORKS[catalogId], skip, key, origin, fetchImpl);
-  if (catalogId === 'classificacao-colecoes-v3' || catalogId === 'classificacao-colecoes-v2' || catalogId === 'classificacao-colecoes') return getCollections(skip, key, origin, fetchImpl);
+  if (catalogId === 'classificacao-colecoes-v3' || catalogId === 'classificacao-colecoes-v2' || catalogId === 'classificacao-colecoes') return getCollections(skip, key, origin, fetchImpl, isPublic);
   if (catalogId === 'classificacao-generos-v4' || catalogId === 'classificacao-generos-v3' || catalogId === 'classificacao-generos-v2') return getGenres(skip, key, origin, fetchImpl);
   if (PINNED_CATALOGS[catalogId]) return getPinned(catalogId, skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-novelas-estrangeiras-dubladas') return getForeignSoaps(skip, key, origin, fetchImpl);
@@ -5806,15 +6003,17 @@ async function cachedImage(key, builder) {
   return pending;
 }
 
-async function catalogBody(type, catalogId, skip, origin, cfg = parseConfig('')) {
+async function catalogBody(type, catalogId, skip, origin, cfg = parseConfig(''), isPublic = false) {
   catalogId = String(catalogId).replace(/-p100$/, '');
   const skipNum = Number(skip) || 0;
   const path = `/catalog/${type}/${catalogId}${skipNum > 0 ? `/skip=${skipNum}` : ''}.json`;
-  const cacheKey = `${origin}${cfg.raw ? `/c/${cfg.raw}` : ''}${path}`;
+  // Só Coleções difere pública×completa (Top da Semana separado);
+  // o resto compartilha o cache pra não construir a fileira 2x.
+  const cacheKey = `${origin}${isPublic && catalogId.includes('colecoes') ? '/publico' : ''}${cfg.raw ? `/c/${cfg.raw}` : ''}${path}`;
   return cachedResponse(cacheKey, CATALOG_CACHE_TTL, async () => {
     if (cfg.maxAge !== null && cfg.maxAge < 18 && catalogId.includes('erotic')) return { metas: [] };
     if (!cfg.active) {
-      const metas = await getCatalog(type, catalogId, skip, process.env.TMDB_API_KEY, origin);
+      const metas = await getCatalog(type, catalogId, skip, process.env.TMDB_API_KEY, origin, fetch, cfg, isPublic);
       if (!metas) return null;
       const seen = new Set();
       return { metas: metas.filter(m => !seen.has(m.id) && seen.add(m.id)).map(cleanMeta) };
@@ -5829,7 +6028,7 @@ async function catalogBody(type, catalogId, skip, origin, cfg = parseConfig(''))
     const collected = [];
     const seen = new Set();
     for (let page = 0; page < 8 && collected.length < need - startSkip; page++) {
-      const metas = await getCatalog(type, catalogId, String(startSkip + page * PAGE_SIZE), process.env.TMDB_API_KEY, origin, fetch, cfg);
+      const metas = await getCatalog(type, catalogId, String(startSkip + page * PAGE_SIZE), process.env.TMDB_API_KEY, origin, fetch, cfg, isPublic);
       if (!metas) return page === 0 ? null : { metas: [] };
       if (!metas.length) break;
       for (const meta of metas) {
@@ -5847,7 +6046,7 @@ async function handler(req, res) {
   if (req.method === 'OPTIONS') return send(res, 204, null);
   if (req.method !== 'GET') return send(res, 405, { error: 'Método não permitido' });
   const rawPath = new URL(req.url, 'http://localhost').pathname;
-  if (rawPath === '/stats.json') { res.setHeader('Cache-Control', 'no-store'); return send(res, 200, accessStats); }
+  if (rawPath === '/stats.json') { res.setHeader('Cache-Control', 'no-store'); return send(res, 200, { ...accessStats, topWeek: topWeekList(false).slice(0, 10).map(({ type, id, name, count }) => ({ type, id, name, count })) }); }
   countAccess(rawPath, req);
   // Prefixos: /publico (sem eróticas) e /c/<config> (configuração sem
   // cadastro, pode vir depois de /publico). A configuração nunca libera
@@ -5942,7 +6141,7 @@ async function handler(req, res) {
             if (!metas) return null;
             return { metas: metas.map(cleanMeta) };
           }, b => Boolean(b && b.metas.length))
-        : await catalogBody(catalogMatch[1], catalogMatch[2], catalogMatch[3] === 'skip' ? catalogMatch[4] : undefined, origin, cfg);
+        : await catalogBody(catalogMatch[1], catalogMatch[2], catalogMatch[3] === 'skip' ? catalogMatch[4] : undefined, origin, cfg, isPublic);
       if (!body) return send(res, 404, { error: 'Catálogo não encontrado' });
       res.setHeader('Cache-Control', CACHE_CATALOG);
       return send(res, 200, body);
@@ -5954,16 +6153,18 @@ async function handler(req, res) {
   try {
     const proto = req.headers['x-forwarded-proto'] || 'https';
     const origin = `${proto}://${req.headers.host || 'localhost'}`;
-    const body = await cachedResponse(`${origin}${path}`, META_CACHE_TTL, async () => {
+    const isTopWeek = collectionMatch?.[1] === 'top-semana';
+    const body = await cachedResponse(`${origin}${isPublic ? '/publico' : ''}${path}`, isTopWeek ? 10 * 60 * 1000 : META_CACHE_TTL, async () => {
       const meta = collectionMatch
-        ? await getCollectionMeta(collectionMatch[1], process.env.TMDB_API_KEY, origin)
+        ? await getCollectionMeta(collectionMatch[1], process.env.TMDB_API_KEY, origin, fetch, isPublic)
         : genreMatch
           ? await getGenreMeta(genreMatch[1], process.env.TMDB_API_KEY, origin)
           : await getMeta(match[1], match[2], process.env.TMDB_API_KEY);
       return meta ? { meta } : null;
     }, undefined, Boolean(collectionMatch || genreMatch));
     if (!body) return send(res, 404, { error: 'Título não encontrado no TMDB' });
-    res.setHeader('Cache-Control', CACHE_META);
+    if (match) recordTopOpen(match[1], match[2], body.meta, isPublic, req);
+    res.setHeader('Cache-Control', isTopWeek ? 'public, max-age=0, must-revalidate' : CACHE_META);
     return send(res, 200, body);
   } catch (error) {
     // Never log request URLs: TMDB credentials are in the query string.
@@ -5991,6 +6192,10 @@ module.exports.compositeThumbnail = compositeThumbnail;
 module.exports.collectionThumbnail = collectionThumbnail;
 module.exports.collectionVideos = collectionVideos;
 module.exports.pickCollection = pickCollection;
+module.exports.getCollections = getCollections;
+module.exports.getCollectionMeta = getCollectionMeta;
+module.exports.recordTopOpen = recordTopOpen;
+module.exports.topWeekList = topWeekList;
 module.exports.manifest = manifest;
 module.exports.manifestPublic = manifestPublic;
 module.exports.accessStats = accessStats;

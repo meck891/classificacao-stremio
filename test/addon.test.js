@@ -119,7 +119,7 @@ test('manifesto, rotas e erro de configuração via HTTP', async () => {
   try {
     const man = await (await fetch(`${base}/manifest.json`)).json();
     assert.equal(man.id, manifest.id);
-    assert.equal(man.version, '4.51.0');
+    assert.equal(man.version, '4.52.0');
     // Página de 100 declarada (Nuvio TV parava em 20 na home).
     for (const c of man.catalogs) if ((c.extra || []).some(e => e.name === 'skip')) { assert.equal(c.pageSize, 100, c.id); assert.ok(c.id.endsWith('-p100'), c.id); }
     assert.equal(man.catalogs.length, 48);
@@ -712,4 +712,45 @@ test('busca esperta: ano, erro de digitação, relevância e adulto só na compl
   const pub = await getSearch('movie', 'matrx 1999', 'chave', 'https://x.test', fetchSearch, parseConfig(''), true);
   assert.ok(!pub.some(m => m.name === 'Adulto Secreto'), 'pública nunca mostra adulto');
   assert.ok(seen.some(u => u.searchParams.get('include_adult') === 'false'), 'pública pede sem adulto');
+});
+
+
+test('coleções: top da semana primeiro, saga automática descoberta, pública separada', async () => {
+  const part = (id, title, date) => ({ id, title, release_date: date, poster_path: `/p${id}.jpg`, backdrop_path: `/b${id}.jpg`, overview: 'x', popularity: 10, vote_count: 100, vote_average: 7 });
+  const routes = {
+    '/search/collection': { results: [{ id: 555, name: 'Saga Curada Coleção', poster_path: '/cur.jpg', backdrop_path: '/curb.jpg' }] },
+    '/movie/popular': { results: [part(1, 'Franquia Um', '2020-01-01'), part(2, 'Franquia Dois', '2022-01-01')] },
+    '/movie/top_rated': { results: [] },
+    '/movie/1': { id: 1, belongs_to_collection: { id: 777, name: 'Franquia Teste Coleção', poster_path: '/col.jpg', backdrop_path: '/colb.jpg' } },
+    '/movie/2': { id: 2, belongs_to_collection: { id: 777, name: 'Franquia Teste Coleção', poster_path: '/col.jpg', backdrop_path: '/colb.jpg' } },
+    '/collection/777': { id: 777, name: 'Franquia Teste Coleção', poster_path: '/col.jpg', backdrop_path: '/colb.jpg',
+      parts: [part(2, 'Franquia Dois', '2022-01-01'), part(1, 'Franquia Um', '2020-01-01')] },
+    '/trending/all/week': { results: [] }
+  };
+  // buildMetas pede detalhe com append: /movie/1 e /movie/2 precisam de imdb.
+  routes['/movie/1'] = { ...routes['/movie/1'], external_ids: { imdb_id: 'tt1000001' }, release_dates: { results: [] }, translations: { translations: [] }, 'watch/providers': { results: {} } };
+  routes['/movie/2'] = { ...routes['/movie/2'], external_ids: { imdb_id: 'tt1000002' }, release_dates: { results: [] }, translations: { translations: [] }, 'watch/providers': { results: {} } };
+
+  handler.recordTopOpen('movie', 'tt2000001', { name: 'Aberto na Completa', poster: 'https://img/p.jpg' }, false, null);
+  handler.recordTopOpen('movie', 'tt2000001', { name: 'Aberto na Completa', poster: 'https://img/p.jpg' }, false, null);
+  handler.recordTopOpen('series', 'tt2000002', { name: 'Aberta na Pública', poster: 'https://img/q.jpg' }, true, null);
+
+  const cards = await handler.getCollections(0, 'chave', 'https://exemplo.app', fakeFetch(routes), false);
+  assert.equal(cards[0].id, 'colecao3:top-semana');
+  assert.ok(cards.some(c => c.id === 'colecao3:auto-777'), 'saga automática descoberta');
+  assert.ok(cards.length > 50, 'curadas + top + automática');
+
+  const auto = await handler.getCollectionMeta('auto-777', 'chave', 'https://exemplo.app', fakeFetch(routes), false);
+  assert.equal(auto.name, 'Saga Franquia Teste');
+  assert.deepEqual(auto.videos.map(v => v.id), ['tt1000001', 'tt1000002'], 'ordem de lançamento');
+
+  const topFull = await handler.getCollectionMeta('top-semana', 'chave', 'https://exemplo.app', fakeFetch(routes), false);
+  assert.match(topFull.videos[0].title, /Aberto na Completa.*2 aberturas/);
+  const topPublic = await handler.getCollectionMeta('top-semana', 'chave', 'https://exemplo.app', fakeFetch(routes), true);
+  assert.ok(topPublic.videos.every(v => v.id !== 'tt2000001'), 'pública não vaza abertura da completa');
+  assert.match(topPublic.videos[0].title, /Aberta na Pública/);
+
+  // Sem fileira nova: continua 48 completa / 38 pública.
+  assert.equal(manifest.catalogs.length, 48);
+  assert.equal(handler.manifestPublic.catalogs.length, 38);
 });

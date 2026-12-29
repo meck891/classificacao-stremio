@@ -30,6 +30,9 @@ const RULES = [
     // segundo plano, então correção de página/formato chega no mesmo dia
     // sem esperar meio dia; a origem segura o build no cache dela (3h).
     fresh: 3600, stale: 604800, client: 'public, max-age=0, must-revalidate' },
+  // Top da Semana muda conforme o pessoal abre: fresco só 10min.
+  { test: p => p.includes('colecao3%3Atop-semana') || p.includes('colecao3:top-semana'),
+    fresh: 600, stale: 86400, client: 'public, max-age=0, must-revalidate' },
   { test: p => p.includes('/meta/'),
     fresh: 259200, stale: 604800, client: 'public, max-age=3600, s-maxage=259200, stale-while-revalidate=604800' },
   { test: p => p.startsWith('/poster/') || p.startsWith('/thumb/') || p.startsWith('/thumb2/') || p === '/logo.svg',
