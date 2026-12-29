@@ -34,6 +34,11 @@ const RULES = [
     fresh: 0, stale: 86400, bypass: true, client: 'public, max-age=0, must-revalidate' },
   { test: p => p.includes('/search='),
     fresh: 3600, stale: 86400, client: 'public, max-age=0, must-revalidate' },
+  // Coleções muda com Top da Semana e sagas automáticas, e correção
+  // nela precisa chegar rápido (29/12: cópia de antes da correção de
+  // duplicadas ficou servindo na borda): fresco só 10min, igual ao Top.
+  { test: p => p.includes('/catalog/') && p.includes('colecoes'),
+    fresh: 600, stale: 604800, client: 'public, max-age=0, must-revalidate' },
   { test: p => p.includes('/catalog/'),
     // Fresco 1h (era 12h): cópia antiga serve na hora e revalida em
     // segundo plano, então correção de página/formato chega no mesmo dia

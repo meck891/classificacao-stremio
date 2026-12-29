@@ -123,7 +123,7 @@ const PAGE_SIZE = 100;
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.52.3',
+  version: '4.52.4',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -4594,7 +4594,24 @@ function sagaNameKey(name) {
   return normalizeText(String(name || '').replace(/\b(coleção|collection|saga)\b/gi, ''));
 }
 function cleanSagaName(name) {
-  return String(name || '').replace(/\s*(coleção|collection)\s*$/i, '').replace(/[:\s]+$/, '').trim();
+  return String(name || '')
+    .replace(/^\s*(coleção|collection)\s*:\s*/i, '')
+    .replace(/\s*(coleção|collection)\s*$/i, '')
+    .replace(/[:\s]+$/, '').trim();
+}
+// Porta de qualidade da saga automática (conferência ao vivo 29/12):
+// sem ela entraram franquia turca sem público no Brasil (Recep İvedik),
+// saga ainda não lançada (Ramayana, parte 2 só em 2028) e coletânea de
+// filme único com continuação futura (Era Uma Vez... Em Hollywood).
+// Só vira card franquia com 2+ filmes JÁ lançados e público de verdade
+// no TMDB (total de votos e um filme conhecido), que é o que separa
+// Duna/Jumanji/Demon Slayer dessas intrusas.
+function autoSagaPasses(parts, today = new Date().toISOString().slice(0, 10)) {
+  const released = (parts || []).filter(part =>
+    part.poster_path && part.release_date && part.release_date <= today && !part.adult);
+  if (released.length < 2) return false;
+  const votes = released.map(part => Number(part.vote_count) || 0);
+  return votes.reduce((sum, v) => sum + v, 0) >= 2000 && Math.max(...votes) >= 1000;
 }
 // Coleção automática que é variação de saga curada ("Vingadores:",
 // "Batman: A Queda do Morcego", "Jogos Vorazes: Nova Trilogia") não
@@ -4638,11 +4655,14 @@ async function discoverAutoSagas(key, fetchImpl = fetch) {
       });
     });
     const candidates = [...byCollection.values()].sort((a, b) => b.score - a.score).slice(0, 48);
-    // Só franquia de verdade: 2+ filmes lançados com pôster.
+    // Só franquia de verdade: 2+ filmes já lançados, com pôster e
+    // público (autoSagaPasses); a contagem do card é dos lançados.
+    const today = new Date().toISOString().slice(0, 10);
     const checked = await Promise.all(candidates.map(async col => {
       const detail = await jsonFetch(tmdbUrl(`/collection/${col.id}`, key, { language: 'pt-BR' }), fetchImpl).catch(() => null);
-      const parts = (detail?.parts || []).filter(part => part.poster_path && part.release_date && !part.adult);
-      return parts.length >= 2 ? { ...col, count: parts.length } : null;
+      const parts = (detail?.parts || []).filter(part =>
+        part.poster_path && part.release_date && part.release_date <= today && !part.adult);
+      return autoSagaPasses(detail?.parts, today) ? { ...col, count: parts.length } : null;
     }));
     const list = checked.filter(Boolean).slice(0, 40);
     if (list.length) autoSagasCache = { at: Date.now(), list };
@@ -6251,6 +6271,7 @@ module.exports.recordTopOpen = recordTopOpen;
 module.exports.topWeekList = topWeekList;
 module.exports.isCuratedSagaName = isCuratedSagaName;
 module.exports.cleanSagaName = cleanSagaName;
+module.exports.autoSagaPasses = autoSagaPasses;
 module.exports.manifest = manifest;
 module.exports.manifestPublic = manifestPublic;
 module.exports.accessStats = accessStats;

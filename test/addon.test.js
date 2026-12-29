@@ -119,7 +119,7 @@ test('manifesto, rotas e erro de configuração via HTTP', async () => {
   try {
     const man = await (await fetch(`${base}/manifest.json`)).json();
     assert.equal(man.id, manifest.id);
-    assert.equal(man.version, '4.52.3');
+    assert.equal(man.version, '4.52.4');
     // Página de 100 declarada (Nuvio TV parava em 20 na home).
     for (const c of man.catalogs) if ((c.extra || []).some(e => e.name === 'skip')) { assert.equal(c.pageSize, 100, c.id); assert.ok(c.id.endsWith('-p100'), c.id); }
     assert.equal(man.catalogs.length, 48);
@@ -716,7 +716,7 @@ test('busca esperta: ano, erro de digitação, relevância e adulto só na compl
 
 
 test('coleções: top da semana primeiro, saga automática descoberta, pública separada', async () => {
-  const part = (id, title, date) => ({ id, title, release_date: date, poster_path: `/p${id}.jpg`, backdrop_path: `/b${id}.jpg`, overview: 'x', popularity: 10, vote_count: 100, vote_average: 7 });
+  const part = (id, title, date) => ({ id, title, release_date: date, poster_path: `/p${id}.jpg`, backdrop_path: `/b${id}.jpg`, overview: 'x', popularity: 10, vote_count: 3000, vote_average: 7 });
   const routes = {
     '/search/collection': { results: [{ id: 555, name: 'Saga Curada Coleção', poster_path: '/cur.jpg', backdrop_path: '/curb.jpg' }] },
     '/movie/popular': { results: [part(1, 'Franquia Um', '2020-01-01'), part(2, 'Franquia Dois', '2022-01-01')] },
@@ -761,4 +761,14 @@ test('saga automática não duplica curada nem sai com dois-pontos', () => {
   assert.equal(handler.isCuratedSagaName('Jogos Vorazes: Coleção da Nova Trilogia'), true);
   assert.equal(handler.isCuratedSagaName('Duna Coleção'), false);
   assert.equal(handler.cleanSagaName('Duna:'), 'Duna');
+  assert.equal(handler.cleanSagaName('Coleção: Ramayana'), 'Ramayana');
+});
+
+test('saga automática só entra lançada e com público', () => {
+  const p = (date, votes) => ({ poster_path: '/p.jpg', release_date: date, vote_count: votes });
+  const today = '2026-12-29';
+  assert.equal(handler.autoSagaPasses([p('2021-01-01', 5000), p('2024-01-01', 4000)], today), true, 'franquia conhecida lançada');
+  assert.equal(handler.autoSagaPasses([p('2026-11-01', 300), p('2028-01-01', 50)], today), false, 'parte futura não conta (Ramayana)');
+  assert.equal(handler.autoSagaPasses([p('2019-01-01', 9000), p('2027-01-01', 10)], today), false, 'filme único + continuação futura');
+  assert.equal(handler.autoSagaPasses([p('2010-01-01', 200), p('2012-01-01', 150), p('2014-01-01', 100)], today), false, 'sem público no TMDB (Recep İvedik)');
 });

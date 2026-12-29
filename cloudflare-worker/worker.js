@@ -25,6 +25,10 @@ const RULES = [
     fresh: 0, stale: 86400, bypass: true, client: 'public, max-age=0, must-revalidate' },
   { test: p => p.includes('/search='),
     fresh: 3600, stale: 86400, client: 'public, max-age=0, must-revalidate' },
+  // Coleções: fresco só 10min (Top da Semana + sagas automáticas;
+  // correção precisa chegar rápido, igual à regra do Pages).
+  { test: p => p.includes('/catalog/') && p.includes('colecoes'),
+    fresh: 600, stale: 604800, client: 'public, max-age=0, must-revalidate' },
   { test: p => p.includes('/catalog/'),
     // Fresco 1h (era 12h): cópia antiga serve na hora e revalida em
     // segundo plano, então correção de página/formato chega no mesmo dia
