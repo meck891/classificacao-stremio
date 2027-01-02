@@ -119,7 +119,7 @@ test('manifesto, rotas e erro de configuração via HTTP', async () => {
   try {
     const man = await (await fetch(`${base}/manifest.json`)).json();
     assert.equal(man.id, manifest.id);
-    assert.equal(man.version, '4.53.0');
+    assert.equal(man.version, '4.54.0');
     // Página de 100 declarada (Nuvio TV parava em 20 na home).
     for (const c of man.catalogs) if ((c.extra || []).some(e => e.name === 'skip')) { assert.equal(c.pageSize, 100, c.id); assert.ok(c.id.endsWith('-p100'), c.id); }
     assert.equal(man.catalogs.length, 50);
@@ -305,7 +305,7 @@ test('vale a pena deriva só de nota, duração e faixa', () => {
 test('sinal DUB exige streaming BR + tradução PT-BR e não marca filme brasileiro', () => {
   const base = {
     original_language: 'en',
-    translations: { translations: [{ iso_639_1: 'pt', iso_3166_1: 'BR' }] },
+    translations: { translations: [{ iso_639_1: 'pt', iso_3166_1: 'BR', data: { title: 'Filme', overview: 'Sinopse' } }] },
     'watch/providers': { results: { BR: { flatrate: [{ provider_name: 'Netflix' }] } } }
   };
   assert.equal(handler.dubbedSignal(base), true);
@@ -313,6 +313,13 @@ test('sinal DUB exige streaming BR + tradução PT-BR e não marca filme brasile
   assert.equal(handler.dubbedSignal({ ...base, translations: { translations: [] } }), false);
   assert.equal(handler.dubbedSignal({ ...base, 'watch/providers': { results: { BR: { rent: [{}] } } } }), false);
   assert.equal(handler.dubbedSignal(null), false);
+  // v4.54.0: entrada PT-BR vazia não prova versão brasileira.
+  assert.equal(handler.dubbedSignal({ ...base, translations: { translations: [{ iso_639_1: 'pt', iso_3166_1: 'BR', data: {} }] } }), false);
+  // Grátis/com anúncios no Brasil conta como streaming; aluguel não.
+  assert.equal(handler.dubbedSignal({ ...base, 'watch/providers': { results: { BR: { ads: [{ provider_name: 'Pluto TV' }] } } } }), true);
+  assert.match(handler.dubbedLine(base), /sinal forte/);
+  assert.match(handler.dubbedLine({ original_language: 'pt' }), /original em português/);
+  assert.match(handler.dubbedLine({ original_language: 'en' }), /sem confirmação/);
   assert.doesNotMatch(handler.dubBadgeSvg(116, 38), /<text/);
 });
 
@@ -819,4 +826,52 @@ test('TV Globinho e Bom Dia e Companhia: acervo grande, sem duplicação, nas du
     assert.ok(handler.manifestPublic.catalogs.some(c => c.id === id), `pública ${id}`);
   }
   assert.ok(handler.manifestPublic.catalogs.every(c => !c.id.includes('erotic')));
+});
+
+
+test('nota dos pais estima violência, linguagem e sexo sem inventar cena', () => {
+  assert.match(handler.parentsGuide('L', [], []), /Violência ○○○○○ 0\/5 · Linguagem ○○○○○ 0\/5 · Sexo\/nudez ○○○○○ 0\/5/);
+  assert.match(handler.parentsGuide('16', ['gore (sangue e mutilação)', 'palavrões', 'cena de sexo'], []),
+    /Violência ●●●●● 5\/5 · Linguagem ●●●●○ 4\/5 · Sexo\/nudez ●●●●○ 4\/5/);
+  assert.match(handler.parentsGuide('', ['nudez'], []), /sem faixa BR.*Sexo\/nudez ●●●○○ 3\/5/);
+  assert.match(handler.classificationBlock('12', [], ['violência'], 'tt1'), /Nota dos pais \(estimativa/);
+});
+
+test('sai em breve lê data digital futura no Brasil e próximo episódio', () => {
+  const movie = { release_dates: { results: [{ iso_3166_1: 'BR', release_dates: [
+    { type: 3, release_date: '2027-03-01' }, { type: 4, release_date: '2027-02-10' }] }] } };
+  assert.match(handler.upcomingBR(movie, 'movie', '2027-01-02'), /lançamento digital\/streaming em 10\/02\/2027/);
+  assert.equal(handler.upcomingBR(movie, 'movie', '2027-03-02'), '');
+  assert.match(handler.upcomingBR({ next_episode_to_air: { air_date: '2027-01-09' } }, 'series', '2027-01-02'),
+    /próximo episódio em 09\/01\/2027/);
+});
+
+test('coleções ganham aleatório e sai em breve sem fileira nova', async () => {
+  const item = (id, title) => ({ id, title, name: title, release_date: '2020-01-01', first_air_date: '2020-01-01',
+    poster_path: `/p${id}.jpg`, backdrop_path: `/b${id}.jpg`, popularity: 10, vote_count: 1000, vote_average: 7 });
+  const routes = {
+    '/search/collection': { results: [{ id: 555, name: 'Saga Curada Coleção', poster_path: '/cur.jpg', backdrop_path: '/curb.jpg' }] },
+    '/movie/popular': { results: [item(1, 'Popular Um')] },
+    '/movie/top_rated': { results: [item(2, 'Bem Avaliado')] },
+    '/tv/popular': { results: [item(3, 'Série Popular')] },
+    '/trending/all/week': { results: [{ ...item(4, 'Tendência'), media_type: 'movie' }, { ...item(5, 'Adulto Fora'), media_type: 'movie', adult: true }] },
+    '/discover/movie': { results: [{ ...item(6, 'Estreia Digital'), release_date: '2999-01-01' }] },
+    '/discover/tv': { results: [] }
+  };
+  for (const id of [1, 2, 3, 4, 5, 6]) {
+    routes[`/movie/${id}`] = { external_ids: { imdb_id: `tt300000${id}` }, release_dates: { results: [] }, translations: { translations: [] }, 'watch/providers': { results: {} } };
+    routes[`/tv/${id}`] = { external_ids: { imdb_id: `tt300000${id}` }, content_ratings: { results: [] }, translations: { translations: [] }, 'watch/providers': { results: {} } };
+  }
+  const cards = await handler.getCollections(0, 'chave', 'https://exemplo.app', fakeFetch(routes), true);
+  assert.equal(cards[0].id, 'colecao3:top-semana');
+  assert.equal(cards[1].id, 'colecao3:aleatorio');
+  assert.equal(cards[2].id, 'colecao3:sai-em-breve');
+  assert.equal(manifest.catalogs.length, 50, 'sem fileira nova na home');
+  assert.equal(handler.manifestPublic.catalogs.length, 40);
+
+  const random = await handler.getCollectionMeta('aleatorio', 'chave', 'https://exemplo.app', fakeFetch(routes), true);
+  assert.ok(random.videos.length >= 3);
+  assert.ok(random.videos.every(v => !/Adulto Fora/.test(v.title)), 'aleatório sem adulto');
+  const upcoming = await handler.getCollectionMeta('sai-em-breve', 'chave', 'https://exemplo.app', fakeFetch(routes), true);
+  assert.match(upcoming.videos[0].title, /01\/01\/2999 — Estreia Digital/);
 });

@@ -123,9 +123,9 @@ const PAGE_SIZE = 100;
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.53.0',
+  version: '4.54.0',
   name: 'Classificação Indicativa Brasil',
-  description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
+  description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, nota dos pais (violência, linguagem e sexo), sinal de dublagem PT-BR mais preciso, card aleatório me-surpreenda e sai-em-breve no streaming dentro de Coleções, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
   types: ['movie', 'series'],
   idPrefixes: ['tt', 'colecao:', 'genero:', 'colecao2:', 'genero2:', 'colecao3:', 'genero3:'],
@@ -540,6 +540,62 @@ function worthItVerdict(data, type, cert) {
   return `🤔 Vale a pena? ${verdict.charAt(0).toUpperCase() + verdict.slice(1)} (pela ${notes.join(', ')}).`;
 }
 
+
+// Nota dos pais (v4.54.0, pick 5 do Gerson): violência, linguagem e
+// sexo/nudez em 0-5, estimados da faixa BR oficial + temas TMDB +
+// descritores oficiais quando existem. NÃO é cena a cena (isso só o
+// Guia para Pais do IMDb, linkado logo abaixo) — dito na própria linha
+// para ninguém tomar a estimativa como medição.
+function parentsGuide(cert, themes = [], descriptors = []) {
+  const base = { L: [0, 0, 0], 6: [1, 0, 0], 10: [1, 1, 0], 12: [2, 2, 1], 14: [3, 3, 2], 16: [4, 4, 3], 18: [5, 5, 5] }[cert] || [0, 0, 0];
+  let [violence, language, sex] = base;
+  const bump = (kind, level) => {
+    if (kind === 'v') violence = Math.max(violence, level);
+    if (kind === 'l') language = Math.max(language, level);
+    if (kind === 's') sex = Math.max(sex, level);
+  };
+  for (const theme of themes) {
+    if (['violência', 'assassinato', 'mortes violentas', 'sangue', 'crime'].includes(theme)) bump('v', 3);
+    if (['violência brutal', 'violência gráfica', 'tortura', 'violência doméstica'].includes(theme)) bump('v', 4);
+    if (['gore (sangue e mutilação)', 'estupro/violência sexual', 'violência sexual', 'abuso infantil'].includes(theme)) { bump('v', 5); if (theme !== 'gore (sangue e mutilação)') bump('s', 5); }
+    if (theme === 'palavrões') bump('l', 3);
+    if (theme === 'linguagem forte') bump('l', 4);
+    if (['nudez', 'nudez feminina', 'nudez masculina', 'erotismo', 'prostituição'].includes(theme)) bump('s', 3);
+    if (['sexo', 'cena de sexo', 'conteúdo sexual'].includes(theme)) bump('s', 4);
+  }
+  const desc = descriptors.join(' ').toLowerCase();
+  if (/violência extrema|violência forte/.test(desc)) bump('v', 5);
+  else if (/violência/.test(desc)) bump('v', 3);
+  if (/linguagem/.test(desc)) bump('l', 3);
+  if (/sexo|conteúdo sexual|nudez/.test(desc)) bump('s', 4);
+  const dots = n => '●'.repeat(n) + '○'.repeat(5 - n);
+  const semFaixa = cert ? '' : ' (sem faixa BR: só pelos temas)';
+  return `👪 Nota dos pais (estimativa pela faixa BR + temas TMDB, não é cena a cena)${semFaixa}: Violência ${dots(violence)} ${violence}/5 · Linguagem ${dots(language)} ${language}/5 · Sexo/nudez ${dots(sex)} ${sex}/5.`;
+}
+
+function formatDateBR(iso) {
+  const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
+}
+
+// Sai em breve (v4.54.0, pick 7): data futura de lançamento digital/TV
+// no Brasil (release_dates BR tipo 4=digital, 6=TV) ou próximo episódio
+// de série. Só afirma o que a fonte traz; sem data futura, sem linha.
+function upcomingBR(data, type, today = new Date().toISOString().slice(0, 10)) {
+  if (type === 'movie') {
+    const entries = data.release_dates?.results?.find(x => x.iso_3166_1 === 'BR')?.release_dates || [];
+    const future = entries
+      .filter(e => [4, 6].includes(e.type) && String(e.release_date || '').slice(0, 10) > today)
+      .sort((a, b) => String(a.release_date).localeCompare(String(b.release_date)))[0];
+    if (future) return `📅 Sai em breve no Brasil: ${future.type === 4 ? 'lançamento digital/streaming' : 'estreia na TV'} em ${formatDateBR(future.release_date)} (data do TMDB, pode mudar).`;
+    return '';
+  }
+  const next = data.next_episode_to_air?.air_date;
+  if (next && next > today) return `📅 Sai em breve: próximo episódio em ${formatDateBR(next)} (data do TMDB, pode mudar).`;
+  if (data.first_air_date && data.first_air_date > today) return `📅 Sai em breve: estreia em ${formatDateBR(data.first_air_date)} (data do TMDB, pode mudar).`;
+  return '';
+}
+
 function classificationBlock(cert, descriptors, themes, imdbId, world = [], extras = {}) {
   const lines = [];
   const band = BAND_INFO[cert];
@@ -559,6 +615,9 @@ function classificationBlock(cert, descriptors, themes, imdbId, world = [], extr
     lines.push(`Temas de conteúdo (etiquetas da comunidade TMDB, não é o motivo oficial): ${themes.join(', ')}.`);
   }
   lines.push(familyVerdict(cert, themes));
+  lines.push(parentsGuide(cert, themes, descriptors));
+  if (extras.dubbed) lines.push(extras.dubbed);
+  if (extras.upcoming) lines.push(extras.upcoming);
   if (extras.worthIt) lines.push(extras.worthIt);
   if (extras.facts) lines.push(extras.facts);
   for (const line of extras.providers || []) lines.push(line);
@@ -572,7 +631,7 @@ async function getMeta(type, id, key, fetchImpl = fetch) {
   const tmdbId = (type === 'movie' ? find.movie_results : find.tv_results)?.[0]?.id;
   if (!tmdbId) return null;
   const kind = type === 'movie' ? 'movie' : 'tv';
-  const append = type === 'movie' ? 'release_dates,keywords,watch/providers' : 'content_ratings,keywords,watch/providers';
+  const append = type === 'movie' ? 'release_dates,keywords,watch/providers,translations' : 'content_ratings,keywords,watch/providers,translations';
   const [data, cinemeta] = await Promise.all([
     jsonFetch(tmdbUrl(`/${kind}/${tmdbId}`, key, { language: 'pt-BR', append_to_response: append }), fetchImpl),
     jsonFetch(`https://v3-cinemeta.strem.io/meta/${type}/${id}.json`, fetchImpl).catch(() => null)
@@ -585,7 +644,9 @@ async function getMeta(type, id, key, fetchImpl = fetch) {
   const block = classificationBlock(cert, officialDescriptors(data, type), contentThemes(data), id, worldRatings(data, type), {
     worthIt: worthItVerdict(data, type, cert),
     facts: quickFacts(data, type),
-    providers: watchProvidersBR(data)
+    providers: watchProvidersBR(data),
+    dubbed: dubbedLine(data),
+    upcoming: upcomingBR(data, type)
   });
   const description = [block, data.overview || base.description || ''].filter(Boolean).join('\n\n');
   const meta = {
@@ -687,12 +748,27 @@ async function compositePoster(imageBuffer, cert, dubbed = false) {
 // Sinal de dublagem já usado nas fileiras Dublado: streaming (flatrate) no
 // Brasil + tradução PT-BR cadastrada no TMDB. Título brasileiro (idioma
 // original pt) não ganha DUB: o áudio dele já é o original.
+// v4.54.0 (pick 4, selo mais preciso): tradução PT-BR precisa ter
+// conteúdo de verdade (título/sinopse/tagline cadastrados — entrada
+// vazia no TMDB não prova versão brasileira) E o título precisa estar
+// em streaming no Brasil (assinatura, grátis ou com anúncios; aluguel/
+// compra sozinhos não contam, porque nem sempre trazem dublagem).
+// Teto honesto: o TMDB não lista faixas de áudio, então continua sendo
+// sinal forte, não garantia — dito na linha de dublagem do meta.
 function dubbedSignal(detail) {
   if (!detail || detail.original_language === 'pt') return false;
-  const hasTranslation = (detail.translations?.translations || [])
-    .some(t => t.iso_639_1 === 'pt' && t.iso_3166_1 === 'BR');
-  const hasStreamingBR = (detail['watch/providers']?.results?.BR?.flatrate || []).length > 0;
+  const hasTranslation = (detail.translations?.translations || []).some(t =>
+    t.iso_639_1 === 'pt' && t.iso_3166_1 === 'BR'
+    && (t._hasData || t.data?.title || t.data?.name || t.data?.overview || t.data?.tagline));
+  const br = detail['watch/providers']?.results?.BR || {};
+  const hasStreamingBR = [...(br.flatrate || []), ...(br.free || []), ...(br.ads || [])].length > 0;
   return hasTranslation && hasStreamingBR;
+}
+
+function dubbedLine(detail) {
+  if (detail?.original_language === 'pt') return '🔊 Áudio: original em português — por isso não leva o selo DUB.';
+  if (dubbedSignal(detail)) return '🔊 Dublagem PT-BR: sinal forte (streaming no Brasil + versão PT-BR cadastrada no TMDB). O TMDB não lista faixas de áudio, então confira no player.';
+  return '🔊 Dublagem PT-BR: sem confirmação no TMDB (streaming no Brasil e versão PT-BR não aparecem juntos para este título).';
 }
 
 function posterUrl(origin, cert, dubbed, posterPath) {
@@ -1112,8 +1188,15 @@ function slimDetail(detail) {
     release_dates: detail.release_dates,
     content_ratings: detail.content_ratings,
     translations: { translations: (detail.translations?.translations || [])
-      .filter(t => t.iso_639_1 === 'pt').map(t => ({ iso_639_1: t.iso_639_1, iso_3166_1: t.iso_3166_1 })) },
-    'watch/providers': { results: { BR: { flatrate: detail['watch/providers']?.results?.BR?.flatrate || [] } } }
+      .filter(t => t.iso_639_1 === 'pt').map(t => ({
+        iso_639_1: t.iso_639_1, iso_3166_1: t.iso_3166_1,
+        _hasData: Boolean(t.data?.title || t.data?.name || t.data?.overview || t.data?.tagline)
+      })) },
+    'watch/providers': { results: { BR: {
+      flatrate: detail['watch/providers']?.results?.BR?.flatrate || [],
+      free: detail['watch/providers']?.results?.BR?.free || [],
+      ads: detail['watch/providers']?.results?.BR?.ads || []
+    } } }
   };
 }
 
@@ -4764,7 +4847,25 @@ async function getCollections(skip, key, origin, fetchImpl = fetch, isPublic = f
     description: `Franquia completa de ${col.name}: ${col.count} filmes em ordem de lançamento. Coletânea automática do addon.`,
     _cert: 'L', _ptAudio: true, _rating: 10, _genreIds: []
   }));
-  const all = [topCard, ...curated, ...autoCards];
+  // Picks 6 e 7 (v4.54.0) dentro de Coleções, sem fileira nova na home:
+  // aleatório 'me surpreenda' e sai em breve no streaming Brasil.
+  const randomCard = {
+    id: 'colecao3:aleatorio', type: 'series',
+    name: '🎲 Aleatório (me surpreenda)',
+    poster: curated[1]?.poster || topCard.poster, posterShape: 'poster',
+    background: curated[1]?.background || topCard.background,
+    description: 'Não sabe o que assistir? Abra e receba 30 filmes e séries embaralhados na hora, dos mais populares e bem avaliados. Cada abertura embaralha de novo. Sem conteúdo adulto.',
+    _cert: 'L', _ptAudio: true, _rating: 10, _genreIds: []
+  };
+  const upcomingCard = {
+    id: 'colecao3:sai-em-breve', type: 'series',
+    name: '📅 Sai em Breve (streaming Brasil)',
+    poster: curated[2]?.poster || topCard.poster, posterShape: 'poster',
+    background: curated[2]?.background || topCard.background,
+    description: 'Filmes com lançamento digital/streaming marcado no Brasil nos próximos 60 dias e séries estreando, com a data em cada título. Datas do TMDB, podem mudar.',
+    _cert: 'L', _ptAudio: true, _rating: 10, _genreIds: []
+  };
+  const all = [topCard, randomCard, upcomingCard, ...curated, ...autoCards];
   const start = Number(skip) || 0;
   return all.slice(start, start + PAGE_SIZE);
 }
@@ -4842,8 +4943,98 @@ async function getTopWeekMeta(key, origin, fetchImpl = fetch, isPublic = false) 
   };
 }
 
+
+// Aleatório (pick 6): pool popular/bem avaliado/tendência, sem adulto
+// nas duas versões, embaralhado a cada abertura (handler não cacheia).
+async function getRandomMeta(key, origin, fetchImpl = fetch) {
+  const pages = await Promise.all([
+    jsonFetch(tmdbUrl('/trending/all/week', key, { language: 'pt-BR' }), fetchImpl).catch(() => null),
+    jsonFetch(tmdbUrl('/movie/popular', key, { language: 'pt-BR', page: '1' }), fetchImpl).catch(() => null),
+    jsonFetch(tmdbUrl('/movie/top_rated', key, { language: 'pt-BR', page: '1' }), fetchImpl).catch(() => null),
+    jsonFetch(tmdbUrl('/tv/popular', key, { language: 'pt-BR', page: '1' }), fetchImpl).catch(() => null)
+  ]);
+  const today = new Date().toISOString().slice(0, 10);
+  const pool = [];
+  const seen = new Set();
+  const add = (item, type) => {
+    const date = item.release_date || item.first_air_date || '';
+    if (!item.poster_path || item.adult || (date && date > today) || seen.has(`${type}:${item.id}`)) return;
+    seen.add(`${type}:${item.id}`); pool.push({ item, type });
+  };
+  for (const r of pages[0]?.results || []) if (r.media_type === 'movie' || r.media_type === 'tv') add(r, r.media_type === 'movie' ? 'movie' : 'series');
+  for (const r of pages[1]?.results || []) add(r, 'movie');
+  for (const r of pages[2]?.results || []) add(r, 'movie');
+  for (const r of pages[3]?.results || []) add(r, 'series');
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  const picked = pool.slice(0, 30);
+  const [movieMetas, seriesMetas] = await Promise.all([
+    buildMetas('movie', picked.filter(p => p.type === 'movie').map(p => p.item), key, origin, fetchImpl),
+    buildMetas('series', picked.filter(p => p.type === 'series').map(p => p.item), key, origin, fetchImpl)
+  ]);
+  const byName = new Map([...movieMetas, ...seriesMetas].map(m => [`${m.type}:${m.name}`, m]));
+  const ordered = picked.map(p => byName.get(`${p.type}:${p.item.title || p.item.name}`)).filter(Boolean);
+  if (!ordered.length) return null;
+  return {
+    id: 'colecao3:aleatorio', type: 'series',
+    name: '🎲 Aleatório (me surpreenda)',
+    poster: ordered[0].poster?.replace(/\/w185\//, '/w500/'), posterShape: 'poster',
+    background: ordered[0].background,
+    description: '30 filmes e séries embaralhados na hora, dos mais populares e bem avaliados. Feche e abra de novo para embaralhar outra vez. Sem conteúdo adulto.',
+    videos: ordered.map((m, index) => ({
+      id: m.id, title: `🎲 ${m.name}${m.releaseInfo ? ` (${m.releaseInfo})` : ''}`,
+      season: 1, episode: index + 1, thumbnail: collectionThumbnail(m), available: true
+    }))
+  };
+}
+
+// Sai em breve (pick 7): lançamento digital (tipo 4) no Brasil nos
+// próximos 60 dias + séries estreando no período, data no título.
+async function getUpcomingMeta(key, origin, fetchImpl = fetch) {
+  const today = new Date();
+  const iso = d => d.toISOString().slice(0, 10);
+  const until = new Date(today.getTime() + 60 * 24 * 60 * 60 * 1000);
+  const [movies, shows] = await Promise.all([
+    jsonFetch(tmdbUrl('/discover/movie', key, {
+      language: 'pt-BR', region: 'BR', watch_region: 'BR',
+      with_release_type: '4', 'primary_release_date.gte': iso(today),
+      'primary_release_date.lte': iso(until), sort_by: 'popularity.desc', 'vote_count.gte': '5'
+    }), fetchImpl).catch(() => null),
+    jsonFetch(tmdbUrl('/discover/tv', key, {
+      language: 'pt-BR', watch_region: 'BR',
+      'first_air_date.gte': iso(today), 'first_air_date.lte': iso(until),
+      sort_by: 'popularity.desc'
+    }), fetchImpl).catch(() => null)
+  ]);
+  const movieItems = (movies?.results || []).filter(r => r.poster_path && !r.adult).slice(0, 20);
+  const showItems = (shows?.results || []).filter(r => r.poster_path).slice(0, 10);
+  const [movieMetas, seriesMetas] = await Promise.all([
+    buildMetas('movie', movieItems, key, origin, fetchImpl),
+    buildMetas('series', showItems, key, origin, fetchImpl)
+  ]);
+  const dateOf = m => m._date || '9999';
+  const all = [...movieMetas, ...seriesMetas].sort((a, b) => dateOf(a).localeCompare(dateOf(b)));
+  if (!all.length) return null;
+  return {
+    id: 'colecao3:sai-em-breve', type: 'series',
+    name: '📅 Sai em Breve (streaming Brasil)',
+    poster: all[0].poster?.replace(/\/w185\//, '/w500/'), posterShape: 'poster',
+    background: all[0].background,
+    description: 'Lançamentos digitais/streaming marcados no Brasil nos próximos 60 dias e séries estreando, do mais perto para o mais longe. Datas do TMDB, podem mudar sem aviso.',
+    videos: all.map((m, index) => ({
+      id: m.id,
+      title: `📅 ${formatDateBR(m._date)} — ${m.name}${m.releaseInfo ? ` (${m.releaseInfo})` : ''}`,
+      season: 1, episode: index + 1, thumbnail: collectionThumbnail(m), available: true
+    }))
+  };
+}
+
 async function getCollectionMeta(slug, key, origin, fetchImpl = fetch, isPublic = false) {
   if (slug === 'top-semana') return getTopWeekMeta(key, origin, fetchImpl, isPublic);
+  if (slug === 'aleatorio') return getRandomMeta(key, origin, fetchImpl);
+  if (slug === 'sai-em-breve') return getUpcomingMeta(key, origin, fetchImpl);
   const autoMatch = slug.match(/^auto-(\d+)$/);
   if (autoMatch) {
     const { detail, films } = await collectionFilms(autoMatch[1], key, origin, fetchImpl);
@@ -6527,18 +6718,20 @@ async function handler(req, res) {
     const proto = req.headers['x-forwarded-proto'] || 'https';
     const origin = `${proto}://${req.headers.host || 'localhost'}`;
     const isTopWeek = collectionMatch?.[1] === 'top-semana';
-    const body = await cachedResponse(`${origin}${isPublic ? '/publico' : ''}${path}`, isTopWeek ? 10 * 60 * 1000 : META_CACHE_TTL, async () => {
+    const isRandom = collectionMatch?.[1] === 'aleatorio';
+    const isUpcoming = collectionMatch?.[1] === 'sai-em-breve';
+    const body = await cachedResponse(`${origin}${isPublic ? '/publico' : ''}${path}`, isRandom ? 0 : isTopWeek ? 10 * 60 * 1000 : isUpcoming ? 60 * 60 * 1000 : META_CACHE_TTL, async () => {
       const meta = collectionMatch
         ? await getCollectionMeta(collectionMatch[1], process.env.TMDB_API_KEY, origin, fetch, isPublic)
         : genreMatch
           ? await getGenreMeta(genreMatch[1], process.env.TMDB_API_KEY, origin)
           : await getMeta(match[1], match[2], process.env.TMDB_API_KEY);
       return meta ? { meta } : null;
-    }, undefined, Boolean(collectionMatch || genreMatch));
+    }, isRandom ? () => false : undefined, Boolean(collectionMatch || genreMatch));
     if (!body) return send(res, 404, { error: 'Título não encontrado no TMDB' });
     // Abertura conta só pelo ping /open da borda (senão meta que
     // chega à origem contaria 2x: ping + handler).
-    res.setHeader('Cache-Control', isTopWeek ? 'public, max-age=0, must-revalidate' : CACHE_META);
+    res.setHeader('Cache-Control', (isTopWeek || isRandom || isUpcoming) ? 'public, max-age=0, must-revalidate' : CACHE_META);
     return send(res, 200, body);
   } catch (error) {
     // Never log request URLs: TMDB credentials are in the query string.
@@ -6556,6 +6749,11 @@ module.exports.worldRatings = worldRatings;
 module.exports.familyVerdict = familyVerdict;
 module.exports.worthItVerdict = worthItVerdict;
 module.exports.dubbedSignal = dubbedSignal;
+module.exports.dubbedLine = dubbedLine;
+module.exports.parentsGuide = parentsGuide;
+module.exports.upcomingBR = upcomingBR;
+module.exports.getRandomMeta = getRandomMeta;
+module.exports.getUpcomingMeta = getUpcomingMeta;
 module.exports.dubBadgeSvg = dubBadgeSvg;
 module.exports.watchProvidersBR = watchProvidersBR;
 module.exports.getCatalog = getCatalog;

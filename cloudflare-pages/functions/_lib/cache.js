@@ -47,6 +47,12 @@ const RULES = [
   // Top da Semana muda conforme o pessoal abre: fresco só 10min.
   { test: p => p.includes('colecao3%3Atop-semana') || p.includes('colecao3:top-semana'),
     fresh: 600, stale: 86400, client: 'public, max-age=0, must-revalidate' },
+  // Aleatório embaralha a cada abertura: sem cache na borda.
+  { test: p => p.includes('colecao3%3Aaleatorio') || p.includes('colecao3:aleatorio'),
+    fresh: 0, stale: 86400, bypass: true, client: 'public, max-age=0, must-revalidate' },
+  // Sai em breve muda com o calendário: fresco só 1h.
+  { test: p => p.includes('colecao3%3Asai-em-breve') || p.includes('colecao3:sai-em-breve'),
+    fresh: 3600, stale: 86400, client: 'public, max-age=0, must-revalidate' },
   { test: p => p.includes('/meta/'),
     fresh: 259200, stale: 604800, client: 'public, max-age=3600, s-maxage=259200, stale-while-revalidate=604800' },
   { test: p => p.startsWith('/poster/') || p.startsWith('/thumb/') || p.startsWith('/thumb2/') || p === '/logo.svg',
