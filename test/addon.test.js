@@ -119,10 +119,10 @@ test('manifesto, rotas e erro de configuração via HTTP', async () => {
   try {
     const man = await (await fetch(`${base}/manifest.json`)).json();
     assert.equal(man.id, manifest.id);
-    assert.equal(man.version, '4.52.5');
+    assert.equal(man.version, '4.53.0');
     // Página de 100 declarada (Nuvio TV parava em 20 na home).
     for (const c of man.catalogs) if ((c.extra || []).some(e => e.name === 'skip')) { assert.equal(c.pageSize, 100, c.id); assert.ok(c.id.endsWith('-p100'), c.id); }
-    assert.equal(man.catalogs.length, 48);
+    assert.equal(man.catalogs.length, 50);
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-cabe-no-tempo-p100'));
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-dublado-familia-12-v3-p100'));
     assert.ok(man.catalogs.some(c => c.id === 'classificacao-estreias-brasil-v3-p100'));
@@ -230,7 +230,7 @@ test('catálogo dublado e séries eróticas respondem', async () => {
 test('versão pública não lista fileiras eróticas', () => {
   const pub = handler.manifestPublic;
   assert.equal(pub.id, 'community.classificacao.detalhada.publico');
-  assert.equal(pub.catalogs.length, 38);
+  assert.equal(pub.catalogs.length, 40);
   assert.ok(pub.catalogs.length < manifest.catalogs.length);
   assert.ok(pub.catalogs.every(c => !c.id.includes('erotic')));
   assert.ok(pub.catalogs.every(c => c.id !== 'classificacao-pornochanchadas-erotic-18-v14'));
@@ -675,8 +675,8 @@ test('Sessão da Tarde/Cinema em Casa reorganizados, sem fileira de domínio pú
   assert.ok(manifest.catalogs.some(c => c.id === 'classificacao-cinema-em-casa-v4-p100'));
   assert.ok(!manifest.catalogs.some(c => c.id.includes('dominio-publico')));
   assert.ok(!handler.manifestPublic.catalogs.some(c => c.id.includes('dominio-publico')));
-  assert.equal(manifest.catalogs.length, 48);
-  assert.equal(handler.manifestPublic.catalogs.length, 38);
+  assert.equal(manifest.catalogs.length, 50);
+  assert.equal(handler.manifestPublic.catalogs.length, 40);
 });
 
 test('busca esperta: ano, erro de digitação, relevância e adulto só na completa', async () => {
@@ -750,9 +750,8 @@ test('coleções: top da semana primeiro, saga automática descoberta, pública 
   assert.ok(topPublic.videos.every(v => v.id !== 'tt2000001'), 'pública não vaza abertura da completa');
   assert.match(topPublic.videos[0].title, /Aberta na Pública/);
 
-  // Sem fileira nova: continua 48 completa / 38 pública.
-  assert.equal(manifest.catalogs.length, 48);
-  assert.equal(handler.manifestPublic.catalogs.length, 38);
+  assert.equal(manifest.catalogs.length, 50);
+  assert.equal(handler.manifestPublic.catalogs.length, 40);
 });
 
 test('saga automática não duplica curada nem sai com dois-pontos', () => {
@@ -771,4 +770,53 @@ test('saga automática só entra lançada e com público', () => {
   assert.equal(handler.autoSagaPasses([p('2026-11-01', 300), p('2028-01-01', 50)], today), false, 'parte futura não conta (Ramayana)');
   assert.equal(handler.autoSagaPasses([p('2019-01-01', 9000), p('2027-01-01', 10)], today), false, 'filme único + continuação futura');
   assert.equal(handler.autoSagaPasses([p('2010-01-01', 200), p('2012-01-01', 150), p('2014-01-01', 100)], today), false, 'sem público no TMDB (Recep İvedik)');
+});
+
+
+test('clique por fileira: atribui à interação deliberada, separa variantes, sem IP', async () => {
+  const server = http.createServer(handler);
+  await new Promise(r => server.listen(0, r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const today = handler.statsDay();
+  const ua = { 'user-agent': 'Stremio/4.4 (teste)' };
+  try {
+    const before = await (await fetch(`${base}/stats.json`)).json();
+    const bPub = before.rowClicks.public[today]?.rows['series:classificacao-tv-globinho']?.opens || 0;
+    const bUnknown = before.rowClicks.full[today]?.unknownOpens || 0;
+    // Pública: rolou TV Globinho e abriu título -> atribui à fileira.
+    await fetch(`${base}/row/series/classificacao-tv-globinho-p100?kind=skip&public=1`,
+      { headers: { ...ua, 'x-client-ip': '198.51.100.21' } });
+    await fetch(`${base}/open/series/tt0214341?public=1`,
+      { headers: { ...ua, 'x-client-ip': '198.51.100.21' } });
+    // Repetido em <60s não conta de novo.
+    await fetch(`${base}/open/series/tt0214341?public=1`,
+      { headers: { ...ua, 'x-client-ip': '198.51.100.21' } });
+    // Completa sem interação deliberada -> unknown, nunca inventa fileira.
+    await fetch(`${base}/open/movie/tt0133093`,
+      { headers: { ...ua, 'x-client-ip': '198.51.100.22' } });
+    // Erótica na pública não conta nem arma sessão.
+    await fetch(`${base}/row/movie/classificacao-eroticos-18-v12?kind=skip&public=1`,
+      { headers: { ...ua, 'x-client-ip': '198.51.100.23' } });
+    await fetch(`${base}/open/movie/tt0000009?public=1`,
+      { headers: { ...ua, 'x-client-ip': '198.51.100.23' } });
+    const stats = await (await fetch(`${base}/stats.json`)).json();
+    assert.equal(stats.rowClicks.public[today].rows['series:classificacao-tv-globinho'].opens, bPub + 1);
+    assert.equal(stats.rowClicks.full[today].unknownOpens, bUnknown + 1);
+    assert.ok(!JSON.stringify(stats.rowClicks.public).includes('erotic'));
+    assert.ok(Array.isArray(stats.topWeekPublic));
+    assert.ok(stats.variants.public.days[today] !== undefined || stats.variants.full.days[today] !== undefined);
+    assert.doesNotMatch(JSON.stringify(stats), /198\.51\.100|Stremio\/4\.4/);
+  } finally {
+    server.close();
+  }
+});
+
+test('TV Globinho e Bom Dia e Companhia: acervo grande, sem duplicação, nas duas versões', () => {
+  assert.ok(handler.curatedCounts.tvGlobinho >= 150, handler.curatedCounts.tvGlobinho);
+  assert.ok(handler.curatedCounts.bomDiaECompanhia >= 250, handler.curatedCounts.bomDiaECompanhia);
+  for (const id of ['classificacao-tv-globinho-p100', 'classificacao-bom-dia-e-companhia-p100']) {
+    assert.ok(manifest.catalogs.some(c => c.type === 'series' && c.id === id), id);
+    assert.ok(handler.manifestPublic.catalogs.some(c => c.id === id), `pública ${id}`);
+  }
+  assert.ok(handler.manifestPublic.catalogs.every(c => !c.id.includes('erotic')));
 });

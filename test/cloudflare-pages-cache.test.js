@@ -139,3 +139,17 @@ test('abertura de título avisa a origem pro Top da Semana, pública separada', 
   await handle(req('/publico/meta/series/tt0903747.json'), ctx()); await settle();
   assert.ok(originCalls.some(u => u.includes('/open/series/tt0903747?public=1')), originCalls.join(','));
 });
+
+
+test('clique por fileira: só interação deliberada pinga, home não', async () => {
+  await handle(req('/catalog/series/classificacao-tv-globinho-p100.json'), ctx()); await settle();
+  assert.ok(!originCalls.some(u => u.includes('/row/')), originCalls.join(','));
+  await handle(req('/publico/catalog/series/classificacao-tv-globinho-p100/skip=100.json'), ctx()); await settle();
+  assert.ok(originCalls.some(u => u.includes('/row/series/classificacao-tv-globinho-p100?kind=skip&public=1')), originCalls.join(','));
+  await handle(req('/catalog/movie/classificacao-busca/search=matrix.json'), ctx()); await settle();
+  assert.ok(originCalls.some(u => u.includes('/row/movie/classificacao-busca?kind=search')), originCalls.join(','));
+  await handle(req('/meta/series/genero3%3Aslasher.json'), ctx()); await settle();
+  assert.ok(originCalls.some(u => u.includes('/row/series/classificacao-generos-v4?kind=coletanea')), originCalls.join(','));
+  await handle(req('/publico/meta/series/colecao3%3Atop-semana.json'), ctx()); await settle();
+  assert.ok(originCalls.some(u => u.includes('/row/series/classificacao-colecoes-v3?kind=coletanea&public=1')), originCalls.join(','));
+});

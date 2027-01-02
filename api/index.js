@@ -123,7 +123,7 @@ const PAGE_SIZE = 100;
 
 const manifest = {
   id: 'community.classificacao.detalhada.v3',
-  version: '4.52.5',
+  version: '4.53.0',
   name: 'Classificação Indicativa Brasil',
   description: 'Catálogo com classificação indicativa brasileira e de outros países, veredito família, vale a pena, onde assistir no Brasil, fileiras por idade e dublado PT-BR com selo duplo de idade e DUB no pôster, filmes curtinhos que cabem no seu tempo, estreias no Brasil, busca com classificação, explicação detalhada da faixa, temas de conteúdo traduzidos e link do guia de cenas. Este addon é apenas um catálogo: não contém, não hospeda e não transmite filmes ou séries.',
   resources: ['meta', 'catalog'],
@@ -179,6 +179,8 @@ const manifest = {
     { type: 'movie', id: 'classificacao-classicos-80-v2', name: 'Filmes · Clássicos Anos 80', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-classicos-90-v2', name: 'Filmes · Clássicos Anos 90', extra: [{ name: 'skip' }] },
     { type: 'movie', id: 'classificacao-classicos-2000-v2', name: 'Filmes · Clássicos Anos 2000', extra: [{ name: 'skip' }] },
+    { type: 'series', id: 'classificacao-tv-globinho', name: 'Séries · TV Globinho (desenhos)', extra: [{ name: 'skip' }] },
+    { type: 'series', id: 'classificacao-bom-dia-e-companhia', name: 'Séries · Bom Dia e Companhia (desenhos)', extra: [{ name: 'skip' }] },
   ],
   logo: 'https://classificacao-stremio.vercel.app/logo.svg',
   background: 'https://classificacao-stremio.vercel.app/logo.svg',
@@ -5187,6 +5189,141 @@ const CINEMA_EM_CASA = [
   ["The Game Plan", 2007]
 ];
 
+// Desenhos da TV Globinho (Globo, 2000-2015) e do Bom Dia e Companhia
+// (SBT, 1993-2022), curadoria manual por título e ano, maior acervo
+// possível sem duplicar dentro da fileira nem entre as duas: desenho
+// compartilhado fica na emissora onde virou ícone (Dragon Ball/Digimon/
+// Yu-Gi-Oh na Globinho; Naruto/One Piece/Ben 10/X-Men Evolution/Liga da
+// Justiça no Bom Dia). Ícones primeiro, depois blocos por origem/era.
+// Selo de idade e DUB no pôster como nas outras fileiras (passavam
+// dublados na TV aberta).
+const TV_GLOBINHO = [
+  ["Dragon Ball Z", 1989], ["Digimon Adventure", 1999], ["Yu-Gi-Oh!", 2000], ["Totally Spies!", 2001],
+  ["SpongeBob SquarePants", 1999], ["Pokémon", 1997], ["Beyblade", 2001], ["Jackie Chan Adventures", 2000],
+  ["Kim Possible", 2002], ["The Fairly OddParents", 2001], ["Danny Phantom", 2004], ["The Adventures of Jimmy Neutron, Boy Genius", 2002],
+  ["Dungeons & Dragons", 1983], ["X-Men", 1992], ["Spider-Man", 1994], ["Sakura Card Captors", 1998],
+  ["Hamtaro", 2000], ["Bakugan Battle Brawlers", 2007], ["Dragon Ball", 1986], ["Dragon Ball GT", 1996],
+  ["Digimon Adventure 02", 2000], ["Digimon Tamers", 2001], ["Digimon Frontier", 2002], ["Digimon Data Squad", 2006],
+  ["Yu-Gi-Oh! GX", 2004], ["Zatch Bell!", 2003], ["Shaman King", 2001], ["Medabots", 1999],
+  ["MegaMan NT Warrior", 2002], ["InuYasha", 2000], ["Rurouni Kenshin", 1996], ["Astro Boy", 2003],
+  ["Doraemon", 1979], ["Sonic X", 2003], ["Kirby: Right Back at Ya!", 2001], ["Viewtiful Joe", 2004],
+  ["F-Zero: GP Legend", 2003], ["Beyblade V-Force", 2002], ["Beyblade G-Revolution", 2003], ["Battle B-Daman", 2004],
+  ["Idaten Jump", 2005], ["Scan2Go", 2010], ["Monsuno", 2012], ["Redakai: Conquer the Kairu", 2011],
+  ["Hot Wheels Battle Force 5", 2009], ["Max Steel", 2000], ["Action Man", 2000], ["Mummies Alive!", 1997],
+  ["The Mummy", 2001], ["Ultimate Book of Spells", 2001], ["Galidor: Defenders of the Outer Dimension", 2002], ["Martin Mystery", 2003],
+  ["Team Galaxy", 2006], ["The Amazing Spiez!", 2009], ["W.I.T.C.H.", 2004], ["Winx Club", 2004],
+  ["A.T.O.M. – Alpha Teens on Machines", 2005], ["Monster Buster Club", 2008], ["RollBots", 2009], ["Huntik: Secrets & Seekers", 2009],
+  ["Chaotic", 2006], ["Dinosaur King", 2007], ["Mix Master", 2005], ["Tai Chi Chasers", 2007],
+  ["Avatar: The Last Airbender", 2005], ["The Legend of Korra", 2012], ["American Dragon: Jake Long", 2005], ["Lilo & Stitch: The Series", 2003],
+  ["The Proud Family", 2001], ["Recess", 1997], ["Pepper Ann", 1997], ["Teacher's Pet", 2000],
+  ["Fillmore!", 2002], ["The Weekenders", 2000], ["Lloyd in Space", 2001], ["House of Mouse", 2001],
+  ["Mickey Mouse Works", 1999], ["The New Adventures of Winnie the Pooh", 1988], ["DuckTales", 1987], ["Chip 'n' Dale: Rescue Rangers", 1989],
+  ["TaleSpin", 1990], ["Darkwing Duck", 1991], ["Goof Troop", 1992], ["Bonkers", 1993],
+  ["Aladdin", 1994], ["Timon & Pumbaa", 1995], ["101 Dalmatians: The Series", 1997], ["Hercules", 1998],
+  ["Buzz Lightyear of Star Command", 2000], ["The Legend of Tarzan", 2001], ["Dave the Barbarian", 2004], ["Brandy & Mr. Whiskers", 2004],
+  ["The Buzz on Maggie", 2005], ["The Emperor's New School", 2006], ["The Replacements", 2006], ["Phineas and Ferb", 2007],
+  ["Kick Buttowski: Suburban Daredevil", 2010], ["Fish Hooks", 2010], ["Gravity Falls", 2012], ["The Adventures of Jimmy Neutron", 2002],
+  ["Rabbids Invasion", 2013], ["Sanjay and Craig", 2013], ["Breadwinners", 2014], ["Harvey Beaks", 2015],
+  ["The Simpsons", 1989], ["Futurama", 1999], ["King of the Hill", 1997], ["Bob's Burgers", 2011],
+  ["The Cleveland Show", 2009], ["Spider-Man: The New Animated Series", 2003], ["Street Sharks", 1994], ["SWAT Kats: The Radical Squadron", 1993],
+  ["The Adventures of Sam & Max: Freelance Police", 1997], ["Men in Black: The Series", 1997], ["Godzilla: The Series", 1998], ["Roswell Conspiracies: Aliens, Myths and Legends", 1999],
+  ["Big Guy and Rusty the Boy Robot", 1999], ["Roughnecks: Starship Troopers Chronicles", 1999], ["Sítio do Picapau Amarelo", 2012], ["O Show da Luna!", 2014],
+  ["Mundo Bita", 2011], ["Galinha Pintadinha", 2006], ["Little Lulu", 1995], ["The New Adventures of Madeline", 1995],
+  ["Madeline", 1993], ["Babar", 1989], ["The Adventures of Tintin", 1991], ["Where on Earth Is Carmen Sandiego?", 1994],
+  ["The Magic School Bus", 1994], ["Arthur", 1996], ["Cyberchase", 2002], ["Fetch! with Ruff Ruffman", 2006],
+  ["WordGirl", 2007], ["Martha Speaks", 2008], ["The Cat in the Hat Knows a Lot About That!", 2010], ["Wild Kratts", 2011],
+  ["Peg + Cat", 2013], ["Dora the Explorer", 2000], ["Blue's Clues", 1996], ["Little Bill", 1999],
+  ["Oswald", 2001], ["Max & Ruby", 2002], ["The Backyardigans", 2004], ["Wonder Pets!", 2006],
+  ["Ni Hao, Kai-Lan", 2007], ["Team Umizoomi", 2010], ["Bubble Guppies", 2011], ["PAW Patrol", 2013],
+  ["Blaze and the Monster Machines", 2014], ["Shimmer and Shine", 2015], ["Peppa Pig", 2004], ["Pocoyo", 2005],
+  ["Mickey Mouse Clubhouse", 2006], ["Jake and the Never Land Pirates", 2011], ["Sofia the First", 2013], ["Doc McStuffins", 2012],
+  ["Sheriff Callie's Wild West", 2014], ["Miles from Tomorrowland", 2015], ["The Lion Guard", 2016], ["Elena of Avalor", 2016],
+  ["Vampirina", 2017], ["Puppy Dog Pals", 2017]
+];
+
+const BOM_DIA_E_COMPANHIA = [
+  ["Naruto", 2002], ["One Piece", 1999], ["Ben 10", 2005], ["X-Men: Evolution", 2000],
+  ["Justice League", 2001], ["Tom and Jerry", 1940], ["Scooby-Doo, Where Are You!", 1969], ["The Flintstones", 1960],
+  ["Woody Woodpecker", 1957], ["Popeye the Sailor", 1960], ["ThunderCats", 1985], ["The Powerpuff Girls", 1998],
+  ["Kung Fu Panda: Legends of Awesomeness", 2011], ["Static Shock", 2000], ["Teen Titans", 2003], ["The New Woody Woodpecker Show", 1999],
+  ["Looney Tunes", 1930], ["Merrie Melodies", 1931], ["Tiny Toon Adventures", 1990], ["Animaniacs", 1993],
+  ["Pinky and the Brain", 1995], ["Freakazoid!", 1995], ["Taz-Mania", 1991], ["The Sylvester & Tweety Mysteries", 1995],
+  ["Baby Looney Tunes", 2002], ["Duck Dodgers", 2003], ["Loonatics Unleashed", 2005], ["The Looney Tunes Show", 2011],
+  ["Tom and Jerry Kids", 1990], ["Droopy, Master Detective", 1993], ["The Tom and Jerry Show", 2014], ["A Pup Named Scooby-Doo", 1988],
+  ["What's New, Scooby-Doo?", 2002], ["Shaggy & Scooby-Doo Get a Clue!", 2006], ["Scooby-Doo! Mystery Incorporated", 2010], ["Be Cool, Scooby-Doo!", 2015],
+  ["The New Scooby-Doo Movies", 1972], ["The Scooby-Doo Show", 1976], ["Scooby-Doo and Scrappy-Doo", 1979], ["The 13 Ghosts of Scooby-Doo", 1985],
+  ["Wacky Races", 1968], ["The Perils of Penelope Pitstop", 1969], ["Dastardly and Muttley in Their Flying Machines", 1969], ["Jabberjaw", 1976],
+  ["Captain Caveman and the Teen Angels", 1977], ["Dynomutt, Dog Wonder", 1976], ["Hong Kong Phooey", 1974], ["Inch High, Private Eye", 1973],
+  ["Speed Buggy", 1973], ["Josie and the Pussycats", 1970], ["The Funky Phantom", 1971], ["The Amazing Chan and the Chan Clan", 1972],
+  ["Goober and the Ghost Chasers", 1973], ["Clue Club", 1976], ["The Blue Falcon and Dynomutt", 1976], ["Laff-A-Lympics", 1977],
+  ["Yogi's Gang", 1973], ["Yogi's Space Race", 1978], ["The Yogi Bear Show", 1961], ["The Huckleberry Hound Show", 1958],
+  ["The Quick Draw McGraw Show", 1959], ["Top Cat", 1961], ["The Jetsons", 1962], ["Jonny Quest", 1964],
+  ["Space Ghost", 1966], ["Birdman and the Galaxy Trio", 1967], ["The Herculoids", 1967], ["Shazzan", 1967],
+  ["Moby Dick and the Mighty Mightor", 1967], ["The Impossibles", 1966], ["Frankenstein Jr. and The Impossibles", 1966], ["Super Friends", 1973],
+  ["Challenge of the Super Friends", 1978], ["The World's Greatest Super Friends", 1979], ["Super Friends: The Legendary Super Powers Show", 1984], ["The Super Powers Team: Galactic Guardians", 1985],
+  ["The Plastic Man Comedy/Adventure Show", 1979], ["The New Adventures of Batman", 1977], ["The New Adventures of Superman", 1966], ["The Adventures of Superboy", 1966],
+  ["Aquaman", 1967], ["The Batman/Superman Hour", 1968], ["Tarzan, Lord of the Jungle", 1976], ["Flash Gordon", 1979],
+  ["The Lone Ranger", 1980], ["The Zorro", 1981], ["Blackstar", 1981], ["Thundarr the Barbarian", 1980],
+  ["Space Stars", 1981], ["The Gary Coleman Show", 1982], ["The Dukes", 1983], ["The Biskitts", 1983],
+  ["The Monchhichis", 1983], ["The Shirt Tales", 1982], ["Pac-Man", 1982], ["Saturday Supercade", 1983],
+  ["Pole Position", 1984], ["Turbo Teen", 1984], ["The Get Along Gang", 1984], ["Kidd Video", 1984],
+  ["Hulk Hogan's Rock 'n' Wrestling", 1985], ["Paw Paws", 1985], ["The Glo Friends", 1986], ["MoonDreamers", 1986],
+  ["Potato Head Kids", 1986], ["The Flintstone Kids", 1986], ["Foofur", 1986], ["Pound Puppies", 1986],
+  ["The New Adventures of Jonny Quest", 1986], ["Sky Commanders", 1987], ["Spiral Zone", 1987], ["BraveStarr", 1987],
+  ["Denver, the Last Dinosaur", 1988], ["The Completely Mental Misadventures of Ed Grimley", 1988], ["Fantastic Max", 1988], ["Dink, the Little Dinosaur", 1989],
+  ["The Karate Kid", 1989], ["Camp Candy", 1989], ["Captain N: The Game Master", 1989], ["The Super Mario Bros. Super Show!", 1989],
+  ["The Legend of Zelda", 1989], ["The Adventures of Super Mario Bros. 3", 1990], ["Super Mario World", 1991], ["Adventures of Sonic the Hedgehog", 1993],
+  ["Sonic the Hedgehog", 1993], ["Sonic Underground", 1999], ["Donkey Kong Country", 1997], ["Mega Man", 1994],
+  ["Earthworm Jim", 1995], ["The Mask: Animated Series", 1995], ["Ace Ventura: Pet Detective", 1995], ["Mortal Kombat: Defenders of the Realm", 1996],
+  ["Street Fighter", 1995], ["Double Dragon", 1993], ["Battletoads", 1992], ["Biker Mice from Mars", 1993],
+  ["Exosquad", 1993], ["Gargoyles", 1994], ["Mighty Max", 1993], ["Conan the Adventurer", 1992],
+  ["Cadillacs and Dinosaurs", 1993], ["Wild C.A.T.s", 1994], ["The Tick", 1994], ["Teenage Mutant Ninja Turtles", 1987],
+  ["Teenage Mutant Ninja Turtles", 2003], ["Transformers", 1984], ["Transformers: Generation 2", 1993], ["Beast Wars: Transformers", 1996],
+  ["Beast Machines: Transformers", 1999], ["Transformers: Robots in Disguise", 2001], ["Transformers: Armada", 2002], ["Transformers: Energon", 2004],
+  ["Transformers: Cybertron", 2005], ["Transformers: Animated", 2007], ["Transformers: Prime", 2010], ["G.I. Joe: A Real American Hero", 1985],
+  ["G.I. Joe: Sigma 6", 2005], ["He-Man and the Masters of the Universe", 1983], ["The New Adventures of He-Man", 1990], ["He-Man and the Masters of the Universe", 2002],
+  ["She-Ra: Princess of Power", 1985], ["ThunderCats", 2011], ["Voltron: Defender of the Universe", 1984], ["Voltron: The Third Dimension", 1998],
+  ["Robotech", 1985], ["Captain Planet and the Planeteers", 1990], ["The Real Ghostbusters", 1986], ["Extreme Ghostbusters", 1997],
+  ["M.A.S.K.", 1985], ["C.O.P.S.", 1988], ["Dino-Riders", 1988], ["The Adventures of the Galaxy Rangers", 1986],
+  ["Saber Rider and the Star Sheriffs", 1987], ["Ulysses 31", 1981], ["The Mysterious Cities of Gold", 1982], ["Jayce and the Wheeled Warriors", 1985],
+  ["Defenders of the Earth", 1986], ["Bionic Six", 1987], ["Galaxy High School", 1986], ["The New Archies", 1987],
+  ["Archie's Weird Mysteries", 1999], ["Sabrina: The Animated Series", 1999], ["Sabrina's Secret Life", 2003], ["Josie and the Pussycats in Outer Space", 1972],
+  ["The Archie Show", 1968], ["Archie's Funhouse", 1970], ["Everything's Archie", 1973], ["The U.S. of Archie", 1974],
+  ["Fat Albert and the Cosby Kids", 1972], ["The New Fat Albert Show", 1979], ["Heathcliff", 1980], ["Heathcliff and the Catillac Cats", 1984],
+  ["Inspector Gadget", 1983], ["The Littles", 1983], ["The Care Bears", 1985], ["The Care Bears Family", 1986],
+  ["My Little Pony", 1986], ["My Little Pony Tales", 1992], ["Strawberry Shortcake", 1980], ["Rainbow Brite", 1984],
+  ["Jem", 1985], ["The World of David the Gnome", 1985], ["The Adventures of the Gummi Bears", 1985], ["The Wuzzles", 1985],
+  ["Fluppy Dogs", 1986], ["The Littl' Bits", 1980], ["The Smurfs", 1981], ["Snorks", 1984],
+  ["Shirt Tales", 1982], ["Doug", 1991], ["Rugrats", 1991], ["The Ren & Stimpy Show", 1991],
+  ["Rocko's Modern Life", 1993], ["Aaahh!!! Real Monsters", 1994], ["Hey Arnold!", 1996], ["KaBlam!", 1996],
+  ["The Angry Beavers", 1997], ["CatDog", 1998], ["The Wild Thornberrys", 1998], ["Rocket Power", 1999],
+  ["As Told by Ginger", 2000], ["Invader Zim", 2001], ["ChalkZone", 2002], ["My Life as a Teenage Robot", 2003],
+  ["All Grown Up!", 2003], ["The X's", 2005], ["Catscratch", 2005], ["El Tigre: The Adventures of Manny Rivera", 2007],
+  ["Back at the Barnyard", 2007], ["The Mighty B!", 2008], ["Fanboy & Chum Chum", 2009], ["T.U.F.F. Puppy", 2010],
+  ["The Penguins of Madagascar", 2008], ["Monsters vs. Aliens", 2013], ["Dexter's Laboratory", 1996], ["Johnny Bravo", 1997],
+  ["Cow and Chicken", 1997], ["I Am Weasel", 1997], ["Ed, Edd n Eddy", 1999], ["Courage the Cowardly Dog", 1999],
+  ["Samurai Jack", 2001], ["The Grim Adventures of Billy & Mandy", 2001], ["Codename: Kids Next Door", 2002], ["Foster's Home for Imaginary Friends", 2004],
+  ["Hi Hi Puffy AmiYumi", 2004], ["The Life and Times of Juniper Lee", 2005], ["My Gym Partner's a Monkey", 2005], ["Camp Lazlo", 2005],
+  ["Class of 3000", 2006], ["Chowder", 2007], ["The Marvelous Misadventures of Flapjack", 2008], ["Adventure Time", 2010],
+  ["Regular Show", 2010], ["The Amazing World of Gumball", 2011], ["Steven Universe", 2013], ["Clarence", 2014],
+  ["We Bare Bears", 2015], ["Uncle Grandpa", 2013], ["Teen Titans Go!", 2013], ["Ben 10: Alien Force", 2008],
+  ["Ben 10: Ultimate Alien", 2010], ["Ben 10: Omniverse", 2012], ["Generator Rex", 2010], ["Sym-Bionic Titan", 2010],
+  ["Young Justice", 2010], ["Green Lantern: The Animated Series", 2011], ["Beware the Batman", 2013], ["Justice League Unlimited", 2004],
+  ["Batman: The Animated Series", 1992], ["Superman: The Animated Series", 1996], ["Batman Beyond", 1999], ["The Zeta Project", 2001],
+  ["Krypto the Superdog", 2005], ["Legion of Super Heroes", 2006], ["The Batman", 2004], ["Batman: The Brave and the Bold", 2008],
+  ["The Incredible Hulk", 1996], ["Iron Man", 1994], ["Fantastic Four", 1994], ["Silver Surfer", 1998],
+  ["Spider-Man Unlimited", 1999], ["Wolverine and the X-Men", 2008], ["The Spectacular Spider-Man", 2008], ["Ultimate Spider-Man", 2012],
+  ["Iron Man: Armored Adventures", 2009], ["The Super Hero Squad Show", 2009], ["The Avengers: Earth's Mightiest Heroes", 2010], ["Hulk and the Agents of S.M.A.S.H.", 2013],
+  ["Fantastic Four: World's Greatest Heroes", 2006], ["Naruto: Shippuden", 2007], ["Blue Dragon", 2007], ["El Chavo Animado", 2006],
+  ["Turma da Mônica", 2009], ["Peixonauta", 2009], ["Meu Amigãozão", 2010], ["Escola pra Cachorro", 2009],
+  ["Historietas Assombradas (para Crianças Malcriadas)", 2013], ["Irmão do Jorel", 2014]
+];
+
+const PINNED_TV_CATALOGS = {
+  'classificacao-tv-globinho': TV_GLOBINHO,
+  'classificacao-bom-dia-e-companhia': BOM_DIA_E_COMPANHIA
+};
+
 const PINNED_CATALOGS = {
   'classificacao-sessao-da-tarde-v2': SESSAO_DA_TARDE,
   'classificacao-sessao-da-tarde': SESSAO_DA_TARDE,
@@ -5248,6 +5385,12 @@ async function getPinnedPage(cacheKey, kind, list, skip, key, origin, fetchImpl,
 
 async function getPinned(catalogId, skip, key, origin, fetchImpl = fetch) {
   return getPinnedPage(catalogId, 'movie', PINNED_CATALOGS[catalogId], skip, key, origin, fetchImpl, undefined);
+}
+
+async function getPinnedTv(catalogId, skip, key, origin, fetchImpl = fetch) {
+  // DUB forçado: desenho de TV aberta passava dublado (igual novelas
+  // estrangeiras dubladas); selo de idade vem do detalhe TMDB.
+  return getPinnedPage(catalogId, 'tv', PINNED_TV_CATALOGS[catalogId], skip, key, origin, fetchImpl, true);
 }
 
 // Novelas estrangeiras dubladas famosas no Brasil, curadoria por título/ano.
@@ -5612,7 +5755,7 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch,
     'classificacao-series-idade': Object.fromEntries(CATALOG_BANDS.map(b => [b.name, `classificacao-${b.id}`])),
     'classificacao-novelas': { Globo: 'classificacao-novelas-globo-v3', SBT: 'classificacao-novelas-sbt-v2', Record: 'classificacao-novelas-record-v2', 'Estrangeiras Dubladas': 'classificacao-novelas-estrangeiras-dubladas' },
     'classificacao-classicos': { 'Anos 70': 'classificacao-classicos-70-v2', 'Anos 80': 'classificacao-classicos-80-v2', 'Anos 90': 'classificacao-classicos-90-v2', 'Anos 2000': 'classificacao-classicos-2000-v2' },
-    'classificacao-nostalgia-tv': { 'Sessão da Tarde': 'classificacao-sessao-da-tarde-v2', 'Cinema em Casa': 'classificacao-cinema-em-casa-v4' }
+    'classificacao-nostalgia-tv': { 'Sessão da Tarde': 'classificacao-sessao-da-tarde-v2', 'Cinema em Casa': 'classificacao-cinema-em-casa-v4', 'TV Globinho': 'classificacao-tv-globinho', 'Bom Dia e Companhia': 'classificacao-bom-dia-e-companhia' }
   };
   if (GROUPED[catalogId]) {
     const target = GROUPED[catalogId][skip] || Object.values(GROUPED[catalogId])[0];
@@ -5622,6 +5765,7 @@ async function getCatalog(type, catalogId, skip, key, origin, fetchImpl = fetch,
   if (catalogId === 'classificacao-colecoes-v3' || catalogId === 'classificacao-colecoes-v2' || catalogId === 'classificacao-colecoes') return getCollections(skip, key, origin, fetchImpl, isPublic);
   if (catalogId === 'classificacao-generos-v4' || catalogId === 'classificacao-generos-v3' || catalogId === 'classificacao-generos-v2') return getGenres(skip, key, origin, fetchImpl);
   if (PINNED_CATALOGS[catalogId]) return getPinned(catalogId, skip, key, origin, fetchImpl);
+  if (PINNED_TV_CATALOGS[catalogId]) return getPinnedTv(catalogId, skip, key, origin, fetchImpl);
   if (catalogId === 'classificacao-novelas-estrangeiras-dubladas') return getForeignSoaps(skip, key, origin, fetchImpl);
   if (SAGAS[catalogId]) return getSaga(SAGAS[catalogId], key, origin, fetchImpl);
   if (catalogId === 'classificacao-malhacao-anos') return getMalhacao(skip, key, origin, fetchImpl);
@@ -5894,8 +6038,17 @@ function send(res, status, value) {
 // pode contar a mesma pessoa mais de uma vez no dia.
 const STATS_TIMEZONE = 'America/Boa_Vista';
 const statsSalt = process.env.STATS_SALT || crypto.randomBytes(32).toString('hex');
-const accessStats = { startedAt: new Date().toISOString(), timezone: STATS_TIMEZONE, days: {}, uniqueUsers: {} };
+const accessStats = {
+  startedAt: new Date().toISOString(), timezone: STATS_TIMEZONE, days: {}, uniqueUsers: {},
+  // v4.53.0: completa e pública separadas (o total legado acima soma as
+  // duas e continua igual pro resumo diário não quebrar).
+  variants: {
+    full: { days: {}, uniqueUsers: {} },
+    public: { days: {}, uniqueUsers: {} }
+  }
+};
 const uniqueHashesByDay = new Map();
+const uniqueHashesByVariantDay = { full: new Map(), public: new Map() };
 const MAX_UNIQUE_HASHES_PER_DAY = 200000;
 const dayFormatter = new Intl.DateTimeFormat('en-CA', {
   timeZone: STATS_TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit'
@@ -5924,10 +6077,20 @@ function clientIp(req) {
 // de forma transitória, e nunca é guardado.
 const BOT_UA = /bot|crawler|spider|slurp|headless|facebookexternalhit|bingpreview|curl\/|wget\/|python-requests|go-http-client|uptime|monitor/i;
 
-function countUniqueUser(req, day) {
-  if (BOT_UA.test(String(req.headers['user-agent'] || ''))) return;
+// Hash anônimo do dia: IP só transitório aqui dentro, nunca guardado
+// nem exposto; o salt gira por dia, então não acompanha ninguém entre
+// dias. Serve pra únicos e pra correlação curta clique->fileira abaixo.
+function anonHash(req, day) {
+  if (!req || BOT_UA.test(String(req.headers['user-agent'] || ''))) return null;
   const ip = clientIp(req);
-  if (!ip) return;
+  if (!ip) return null;
+  const dailySalt = crypto.createHmac('sha256', statsSalt).update(day).digest('hex');
+  return crypto.createHash('sha256').update(`${dailySalt}:${ip}`).digest('hex').slice(0, 32);
+}
+
+function countUniqueUser(req, day, variant = 'full') {
+  const hash = anonHash(req, day);
+  if (!hash) return;
   let hashes = uniqueHashesByDay.get(day);
   if (!hashes) {
     // Dia novo: apaga os hashes de dias anteriores (só o total fica).
@@ -5935,16 +6098,29 @@ function countUniqueUser(req, day) {
     hashes = new Set();
     uniqueHashesByDay.set(day, hashes);
   }
-  if (hashes.size >= MAX_UNIQUE_HASHES_PER_DAY) return;
-  const dailySalt = crypto.createHmac('sha256', statsSalt).update(day).digest('hex');
-  const hash = crypto.createHash('sha256').update(`${dailySalt}:${ip}`).digest('hex').slice(0, 32);
-  hashes.add(hash);
-  accessStats.uniqueUsers[day] = hashes.size;
+  if (hashes.size < MAX_UNIQUE_HASHES_PER_DAY) {
+    hashes.add(hash);
+    accessStats.uniqueUsers[day] = hashes.size;
+  }
+  const variantMap = uniqueHashesByVariantDay[variant];
+  let variantHashes = variantMap.get(day);
+  if (!variantHashes) {
+    variantMap.clear();
+    variantHashes = new Set();
+    variantMap.set(day, variantHashes);
+  }
+  if (variantHashes.size < MAX_UNIQUE_HASHES_PER_DAY) {
+    variantHashes.add(hash);
+    accessStats.variants[variant].uniqueUsers[day] = variantHashes.size;
+  }
 }
 
 function countAccess(path, req) {
   const day = statsDay();
+  const variant = (path === '/publico' || path.startsWith('/publico/')) ? 'public' : 'full';
   const bucket = accessStats.days[day] || (accessStats.days[day] = {});
+  const variantBucket = accessStats.variants[variant].days[day]
+    || (accessStats.variants[variant].days[day] = {});
   const key = path
     .replace(/^\/publico(?=\/)/, '')
     .replace(/^\/c\/[^/]+(?=\/)/, '/c')
@@ -5952,7 +6128,111 @@ function countAccess(path, req) {
     .replace(/^\/meta\/(movie|series)\/tt\d+\.json$/, '/meta/$1')
     .replace(/^\/poster\/.*$/, '/poster');
   bucket[key] = (bucket[key] || 0) + 1;
-  if (req) countUniqueUser(req, day);
+  variantBucket[key] = (variantBucket[key] || 0) + 1;
+  if (req) countUniqueUser(req, day, variant);
+}
+
+// Medição de clique por fileira (v4.53.0, pedido do Gerson): o protocolo
+// Stremio/Nuvio NÃO informa de qual fileira o título foi aberto — o
+// /meta só traz tipo e id, e a home carrega todas as fileiras sozinha.
+// Então a atribuição é inferida, e o /stats.json diz isso: a borda avisa
+// interações deliberadas (rolar a fileira com skip>0, buscar, abrir
+// coletânea de Gêneros/Coleções) e a abertura de título nos 30 min
+// seguintes, do mesmo usuário anônimo (hash do dia, memória curta), é
+// atribuída à última fileira deliberada da mesma variante. Sem
+// interação deliberada recente, a abertura cai em "unknown" — nunca
+// inventa fileira. Completa e pública sempre separadas; fileira erótica
+// nunca conta na pública. Só agregados saem no /stats.json: sem IP, sem
+// user-agent, sem hash, sem título aberto. Zera em deploy, como o resto.
+const rowClicks = { full: {}, public: {} };
+const rowSessions = new Map(); // hash -> { at, variant, rowKey }
+const rowOpenDedupe = new Map(); // hash:type:id -> at (clique repetido <60s conta 1)
+const ROW_SESSION_TTL = 30 * 60 * 1000;
+const ROW_DEDUPE_TTL = 60 * 1000;
+const ROW_SESSION_MAX = 20000;
+
+function rowCatalog(type, catalogId, isPublic) {
+  const id = String(catalogId || '').replace(/-p100$/, '');
+  if (isPublic && id.includes('erotic')) return null;
+  const catalog = manifest.catalogs.find(c => c.type === type && c.id.replace(/-p100$/, '') === id);
+  return catalog ? { id, name: catalog.name } : null;
+}
+
+function rowDayBucket(variant, day) {
+  const days = rowClicks[variant];
+  for (const old of Object.keys(days)) {
+    if ((Date.parse(day) - Date.parse(old)) / 86400000 > 14) delete days[old];
+  }
+  return days[day] || (days[day] = { totalOpens: 0, attributedOpens: 0, unknownOpens: 0, rows: {} });
+}
+
+function pruneRowMaps(now) {
+  for (const [key, session] of rowSessions) {
+    if (now - session.at > ROW_SESSION_TTL) rowSessions.delete(key);
+  }
+  for (const [key, at] of rowOpenDedupe) {
+    if (now - at > ROW_DEDUPE_TTL) rowOpenDedupe.delete(key);
+  }
+}
+
+// Interação deliberada numa fileira (ping /row da borda): conta o uso da
+// fileira e arma a sessão curta pra atribuir a próxima abertura.
+function recordRowInteraction(type, catalogId, isPublic, kind, req) {
+  const catalog = rowCatalog(type, catalogId, isPublic);
+  if (!catalog || !['skip', 'search', 'coletanea'].includes(kind)) return false;
+  const day = statsDay();
+  const hash = anonHash(req, day);
+  if (!hash) return false;
+  const variant = isPublic ? 'public' : 'full';
+  const rowKey = `${type}:${catalog.id}`;
+  const bucket = rowDayBucket(variant, day);
+  const row = bucket.rows[rowKey] || (bucket.rows[rowKey] = { name: catalog.name, opens: 0, deliberate: 0 });
+  row.deliberate += 1;
+  const now = Date.now();
+  pruneRowMaps(now);
+  if (rowSessions.size >= ROW_SESSION_MAX) rowSessions.delete(rowSessions.keys().next().value);
+  rowSessions.set(hash, { at: now, variant, rowKey });
+  return true;
+}
+
+// Abertura de título (ping /open da borda): atribui à última fileira
+// deliberada da mesma variante dentro da janela, senão "unknown".
+function recordRowOpen(type, id, isPublic, req) {
+  if (!/^tt\d+$/.test(String(id || ''))) return false;
+  const day = statsDay();
+  const hash = anonHash(req, day);
+  if (!hash) return false;
+  const now = Date.now();
+  pruneRowMaps(now);
+  const dedupeKey = `${hash}:${type}:${id}`;
+  if (rowOpenDedupe.has(dedupeKey)) return false;
+  if (rowOpenDedupe.size >= ROW_SESSION_MAX) rowOpenDedupe.delete(rowOpenDedupe.keys().next().value);
+  rowOpenDedupe.set(dedupeKey, now);
+  const variant = isPublic ? 'public' : 'full';
+  const bucket = rowDayBucket(variant, day);
+  bucket.totalOpens += 1;
+  const session = rowSessions.get(hash);
+  if (session && session.variant === variant && now - session.at <= ROW_SESSION_TTL) {
+    const catalog = rowCatalog(session.rowKey.split(':')[0], session.rowKey.split(':').slice(1).join(':'), isPublic);
+    if (catalog) {
+      const row = bucket.rows[session.rowKey]
+        || (bucket.rows[session.rowKey] = { name: catalog.name, opens: 0, deliberate: 0 });
+      row.opens += 1;
+      bucket.attributedOpens += 1;
+      session.at = now; // abrir vários da mesma fileira continua atribuindo
+      return true;
+    }
+  }
+  bucket.unknownOpens += 1;
+  return true;
+}
+
+function rowClicksStats() {
+  return {
+    note: 'Atribuição inferida: abertura de título atribuída à última fileira com interação deliberada (skip>0, busca ou coletânea) do mesmo usuário anônimo em até 30 min, na mesma variante. Sem isso, unknownOpens. O protocolo não informa a fileira de origem; home carregando fileira não conta.',
+    full: rowClicks.full,
+    public: rowClicks.public
+  };
 }
 
 // Cache pensado para o plano Hobby da Vercel: CDN segura a resposta o
@@ -6003,7 +6283,7 @@ function releaseBuildSlot(heavy) {
   const next = lane.waiters.shift();
   if (next) next(); else { lane.active--; buildsActive--; }
 }
-const HEAVY_CATALOG = /erotic|novelas|colecoes|generos|sessao-da-tarde|cinema-em-casa/;
+const HEAVY_CATALOG = /erotic|novelas|colecoes|generos|sessao-da-tarde|cinema-em-casa|tv-globinho|bom-dia-e-companhia/;
 
 async function cachedResponse(key, ttl, builder, shouldCache = value => Boolean(value), heavy = false) {
   const cached = cacheTouch(responseCache, key);
@@ -6119,9 +6399,27 @@ async function handler(req, res) {
   if (openMatch) {
     const isPublicOpen = new URL(req.url, 'http://localhost').searchParams.get('public') === '1';
     recordTopOpen(openMatch[1], openMatch[2], { name: openMatch[2] }, isPublicOpen, req);
+    recordRowOpen(openMatch[1], openMatch[2], isPublicOpen, req);
     return send(res, 204, null);
   }
-  if (rawPath === '/stats.json') { res.setHeader('Cache-Control', 'no-store'); return send(res, 200, { ...accessStats, topWeek: topWeekList(false).slice(0, 10).map(({ type, id, name, count }) => ({ type, id, name, count })) }); }
+  // Ping de interação deliberada numa fileira (v4.53.0): só skip>0, busca
+  // ou coletânea — home carregando fileira NÃO pinga, senão volta o ruído.
+  const rowMatch = rawPath.match(/^\/row\/(movie|series)\/([\w-]+)$/);
+  if (rowMatch) {
+    const params = new URL(req.url, 'http://localhost').searchParams;
+    recordRowInteraction(rowMatch[1], rowMatch[2], params.get('public') === '1', params.get('kind') || '', req);
+    return send(res, 204, null);
+  }
+  if (rawPath === '/stats.json') {
+    res.setHeader('Cache-Control', 'no-store');
+    const topShape = list => list.slice(0, 10).map(({ type, id, name, count }) => ({ type, id, name, count }));
+    return send(res, 200, {
+      ...accessStats,
+      topWeek: topShape(topWeekList(false)),
+      topWeekPublic: topShape(topWeekList(true)),
+      rowClicks: rowClicksStats()
+    });
+  }
   countAccess(rawPath, req);
   // Prefixos: /publico (sem eróticas) e /c/<config> (configuração sem
   // cadastro, pode vir depois de /publico). A configuração nunca libera
@@ -6271,6 +6569,9 @@ module.exports.pickCollection = pickCollection;
 module.exports.getCollections = getCollections;
 module.exports.getCollectionMeta = getCollectionMeta;
 module.exports.recordTopOpen = recordTopOpen;
+module.exports.recordRowInteraction = recordRowInteraction;
+module.exports.recordRowOpen = recordRowOpen;
+module.exports.rowClicksStats = rowClicksStats;
 module.exports.topWeekList = topWeekList;
 module.exports.isCuratedSagaName = isCuratedSagaName;
 module.exports.cleanSagaName = cleanSagaName;
@@ -6283,7 +6584,7 @@ module.exports.parseConfig = parseConfig;
 module.exports.configuredManifest = configuredManifest;
 module.exports.configurePage = configurePage;
 module.exports.metaPassesConfig = metaPassesConfig;
-module.exports.curatedCounts = { sessaoDaTarde: SESSAO_DA_TARDE.length, cinemaEmCasa: CINEMA_EM_CASA.length };
+module.exports.curatedCounts = { sessaoDaTarde: SESSAO_DA_TARDE.length, cinemaEmCasa: CINEMA_EM_CASA.length, tvGlobinho: TV_GLOBINHO.length, bomDiaECompanhia: BOM_DIA_E_COMPANHIA.length };
 
 if (require.main === module) {
   const port = Number(process.env.PORT) || 3000;

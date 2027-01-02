@@ -137,6 +137,30 @@ async function handle(request, ctx) {
     }).catch(() => {}));
   }
 
+  // Medição de clique por fileira (v4.53.0): o /meta não diz de qual
+  // fileira o título saiu, então a borda avisa só interação DELIBERADA —
+  // rolar a fileira (skip>0), buscar, abrir coletânea — e a origem
+  // atribui a abertura seguinte do mesmo usuário anônimo a essa fileira.
+  // Home carregando fileira (skip=0/sem extra) NÃO pinga: é automático
+  // e era o ruído que achatava o ranking. Sem IP guardado: o
+  // X-Client-IP vai como nos outros pings e a origem só faz o hash do dia.
+  if (request.method === 'GET') {
+    const pingRow = (type, id, isPublic, kind) => ctx.waitUntil(
+      fetch(`${ORIGIN}/row/${type}/${id}?kind=${kind}${isPublic ? '&public=1' : ''}`, {
+        headers: originHeaders(request)
+      }).catch(() => {}));
+    const catalogPing = url.pathname.match(/^\/(publico\/)?(?:c\/[^/]+\/)?catalog\/(movie|series)\/([\w-]+)\/(skip|search)=([^/]+)\.json$/);
+    if (catalogPing && (catalogPing[4] === 'search' || Number(catalogPing[5]) > 0)) {
+      pingRow(catalogPing[2], catalogPing[3], Boolean(catalogPing[1]), catalogPing[4]);
+    }
+    const coletaneaPing = url.pathname.match(/^\/(publico\/)?(?:c\/[^/]+\/)?meta\/series\/(colecao|genero)[23]?(?::|%3A)[\w-]+\.json$/i);
+    if (coletaneaPing) {
+      pingRow('series',
+        coletaneaPing[2].toLowerCase() === 'genero' ? 'classificacao-generos-v4' : 'classificacao-colecoes-v3',
+        Boolean(coletaneaPing[1]), 'coletanea');
+    }
+  }
+
   if (request.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: corsHeaders(new Headers()) });
   }
